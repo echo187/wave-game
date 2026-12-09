@@ -21,6 +21,8 @@ var trail_tick := 0
 var ghosts: Array = []
 var charging := false
 var charge := 0.0
+var mouse_aim := false         # set by main while the cursor is the aiming source
+var aim_point := Vector2.ZERO  # world-space point the ship faces while mouse_aim
 var damage_mult := 1.0   # set from Meta upgrades at run start
 var revives_left := 0    # set from Meta upgrades at run start
 var weapon_powerup := 0  # W-pickup count (feeds Meta.recompute so tiers aren't clobbered)
@@ -122,6 +124,9 @@ func update() -> void:
 			var drain := 0.7 if has_mod("afterburner") else 1.05
 			stamina = maxf(0.0, stamina - drain)
 		vel += input_dir * power
+	if mouse_aim:
+		facing = lerp_angle(facing, (aim_point - position).angle(), 0.28)
+	elif input_dir != Vector2.ZERO:
 		facing = lerp_angle(facing, input_dir.angle(), 0.28)
 	position += vel
 	vel *= 0.90

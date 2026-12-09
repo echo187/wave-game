@@ -96,6 +96,9 @@ func _draw() -> void:
 		"continue":
 			_draw_game()
 			_draw_continue()
+	# mouse crosshair: the OS cursor is hidden during gameplay, so draw our own
+	if game.state == "game" and game.mouse_seen:
+		_draw_crosshair()
 	# bullet-time overlay: scanlines + speed lines + cool grade vignette
 	_draw_bullet_time()
 	# vignette over gameplay + hud, under the banner
@@ -103,6 +106,19 @@ func _draw() -> void:
 		draw_texture_rect(vignette_tex, Rect2(0, 0, float(Game.WIDTH), float(Game.HEIGHT)), false)
 	# banner always on top
 	_draw_banner()
+
+# --- mouse crosshair ----------------------------------------------------------------
+# Reticle at the cursor: bright while the ship tracks it, dim once keyboard
+# facing has taken over (mouse idle). Drawn in window space (root canvas).
+func _draw_crosshair() -> void:
+	var p: Vector2 = game.mouse_screen
+	var a := 0.9 if game.mouse_aim else 0.3
+	var col := Color(0.55, 0.95, 1.0, a)
+	draw_arc(p, 9.0, 0.0, TAU, 28, col, 1.5, true)
+	for k in 4:
+		var d := Vector2.from_angle(k * PI / 2.0)
+		draw_line(p + d * 12.0, p + d * 17.0, col, 1.5, true)
+	draw_circle(p, 1.6, col)
 
 # --- bullet-time (chrono) overlay -------------------------------------------------
 func _draw_bullet_time() -> void:

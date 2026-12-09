@@ -31,6 +31,15 @@ var bloom_env: Environment   # world-viewport Environment; glow pulsed on hit/bo
 var bloom_pulse := 0.0       # extra glow intensity on top of the 1.0 baseline, decays
 var flash_col := Color.WHITE
 var hit_stop_frames := 0
+# --- mouse controls (twin-stick): cursor aims, LMB fires/charges, RMB = chrono ---
+var mouse_screen := Vector2.ZERO   # cursor in window coordinates (for the HUD crosshair)
+var mouse_aim := false             # engaged once the mouse moves during a run
+var mouse_seen := false            # any mouse motion at all (enables cursor hiding)
+var mouse_idle := 99.0             # seconds since last mouse activity
+var mouse_hidden := false          # cached Input.mouse_mode state
+var lmb_held := false
+var rmb_held := false
+const MOUSE_AIM_IDLE := 2.5        # keyboard facing takes over after this much mouse silence
 var equip_index := 0
 var pu_drought := 0
 var shop_index := 0
@@ -363,7 +372,50 @@ func _game_over(play_crash: bool) -> void:
 		hud.new_record = true
 		hud.save_high_score()
 
+# Map a window-space point into world space. The world renders 1:1 through the
+# bullet-time SubViewport, so this only needs to undo the camera (shake offset,
+# roll and zoom).
+func _mouse_to_world(p: Vector2) -> Vector2:
+	if cam == null:
+		return p
+	var c := cam.position + cam.offset
+	var s := Vector2(Game.WIDTH * 0.5, Game.HEIGHT * 0.5)
+	return c + (p - s).rotated(-cam.rotation) / cam.zoom
+
+# LMB mirrors SPACE (press = charge, release = fire); RMB mirrors F (chrono).
+func _mouse_button(mb: InputEventMouseButton) -> void:
+	if mb.button_index == MOUSE_BUTTON_LEFT:
+		if mb.pressed:
+			if state == "game" and player:
+				mouse_aim = true
+				mouse_idle = 0.0
+				lmb_held = true
+				player.charging = true
+				player.charge = 0.0
+		elif lmb_held:
+			lmb_held = false
+			if state == "game" and player and player.charging:
+				player.charging = false
+				if player.charge >= 1.0:
+					fire_charge()
+				else:
+					shoot()
+			elif player:
+				player.charging = false   # released outside the game - just cancel
+	elif mb.button_index == MOUSE_BUTTON_RIGHT:
+		rmb_held = mb.pressed and state == "game"
+
 func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventMouseMotion:
+		mouse_screen = (event as InputEventMouseMotion).position
+		mouse_seen = true
+		if state == "game":
+			mouse_aim = true
+			mouse_idle = 0.0
+		return
+	if event is InputEventMouseButton:
+		_mouse_button(event as InputEventMouseButton)
+		return
 	if not (event is InputEventKey):
 		return
 	var kc: int = (event as InputEventKey).keycode
@@ -634,6 +686,10 @@ func _handle_slot_input(kc: int) -> void:
 
 func start_game() -> void:
 	state = "game"
+	mouse_aim = false
+	mouse_idle = MOUSE_AIM_IDLE
+	lmb_held = false
+	rmb_held = false
 	hud.new_record = false
 	if player:
 		player.queue_free()
@@ -878,7 +934,7 @@ func _process(delta: float) -> void:
 	#     active and recharges otherwise; the player keeps moving (chrono_boost) ---
 	chrono_active = false
 	if state == "game" and player:
-		if Input.is_key_pressed(KEY_F) and player.chrono > 0.5:
+		if (Input.is_key_pressed(KEY_F) or rmb_held) and player.chrono > 0.5:
 			chrono_active = true
 			player.chrono = maxf(0.0, player.chrono - player.chrono_drain * delta)
 			player.chrono_boost = 1.75
@@ -935,11 +991,31 @@ func _process(delta: float) -> void:
 		if player and state == "game":
 			target_roll = clampf(player.vel.x * 0.0007, -0.035, 0.035)
 		cam.rotation = lerpf(cam.rotation, target_roll, 0.12)
+	# hide the OS cursor during gameplay (the HUD draws a crosshair instead) and
+	# never let a held mouse button leak across a state change
+	var want_hide := state == "game" and mouse_seen
+	if want_hide != mouse_hidden:
+		mouse_hidden = want_hide
+		Input.mouse_mode = Input.MOUSE_MODE_HIDDEN if want_hide else Input.MOUSE_MODE_VISIBLE
+	if state != "game" and (lmb_held or rmb_held):
+		lmb_held = false
+		rmb_held = false
+		if player and player.charging:
+			player.charging = false
 	queue_redraw()
 
 func step_game() -> void:
 	if state != "game":
 		return
+
+	# mouse aim: recompute the world point under the cursor every step so it stays
+	# true through camera shake/roll; keyboard facing takes over when the mouse idles
+	mouse_idle += STEP
+	if mouse_aim and (mouse_idle < MOUSE_AIM_IDLE or lmb_held or rmb_held):
+		player.mouse_aim = true
+		player.aim_point = _mouse_to_world(mouse_screen)
+	else:
+		player.mouse_aim = false
 
 	player.update()
 
