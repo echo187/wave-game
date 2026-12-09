@@ -206,6 +206,7 @@ func _draw_base(pal: Dictionary) -> void:
 	var cw := w / float(cols)
 	var top: Color = pal["top"]
 	var hor: Color = pal["hor"]
+	var M := 48.0  # overscan: camera look-ahead pan/roll must not expose bare edges
 	for i in cols:
 		var f := float(i) / float(cols)
 		# dark on the left, warm glow toward the right - the scene key light lives
@@ -214,7 +215,12 @@ func _draw_base(pal: Dictionary) -> void:
 		var hor_dark := hor * 0.6
 		hor_dark.a = 1.0
 		c = c.lerp(hor_dark, 0.30)
-		draw_rect(Rect2(float(i) * cw, 0.0, cw + 0.5, h), c)
+		draw_rect(Rect2(float(i) * cw, -M, cw + 0.5, h + M * 2.0), c)
+		# end caps keep the pan clean; stay under 60 or enemy spawn pop-ins show
+		if i == 0:
+			draw_rect(Rect2(-M, -M, M, h + M * 2.0), c)
+		if i == cols - 1:
+			draw_rect(Rect2(w, -M, M, h + M * 2.0), c)
 
 func _draw_sun(_t: float, pal: Dictionary) -> void:
 	var cx := float(Game.WIDTH) * 0.86
@@ -301,32 +307,68 @@ func _draw_stars(t: float) -> void:
 			draw_line(Vector2(px, py - L), Vector2(px, py + L), sc, 1.0)
 		draw_circle(Vector2(px, py), size, col)
 
-func _draw_grid(_t: float, pal: Dictionary) -> void:
+func _draw_grid(t: float, pal: Dictionary) -> void:
+	# True perspective floor (G1.2-lite): a ground plane below the horizon with a
+	# vanishing point under the sun - longitudinal lines fan to the near edge,
+	# cross rungs accelerate toward the camera, fog + sun glitter sell the depth.
 	var w := float(Game.WIDTH)
 	var h := float(Game.HEIGHT)
+	var M := 48.0
 	var vp := Vector2(w * 0.86, h * HORIZON_FRAC)
+	var fh := h - vp.y
 	var grid_col: Color = pal["grid"]
-	# longitudinal lines fanning from the vanishing point to the left edge
-	var cols_n := 9
-	for k in range(-cols_n, cols_n + 1):
-		var y_left := h * 0.5 + float(k) * (h / float(cols_n)) * 0.5
-		var c: Color = grid_col
-		c.a = 0.13
-		draw_line(vp, Vector2(0.0, y_left), c, 1.0)
-	# rungs scrolling toward the viewer (leftward) to sell forward motion
+	# depth fog: smooth haze hugging the horizon (far end of the floor reads
+	# denser) - thin gradient strips, per-vertex alpha so there are no hard edges
+	var fog_bands := 10
+	var fog_h := fh * 0.22
+	for i in fog_bands:
+		var y0 := vp.y + fog_h * float(i) / float(fog_bands)
+		var y1 := vp.y + fog_h * float(i + 1) / float(fog_bands)
+		var a0: float = 0.075 * pow(1.0 - float(i) / float(fog_bands), 2.0)
+		var a1: float = 0.075 * pow(1.0 - float(i + 1) / float(fog_bands), 2.0)
+		var t0 := PackedVector2Array([Vector2(-M, y0), Vector2(w + M, y0), Vector2(w + M, y1 + 1.0), Vector2(-M, y1 + 1.0)])
+		var c0: Color = grid_col
+		c0.a = a0
+		var c1: Color = grid_col
+		c1.a = a1
+		var c0a := PackedColorArray([c0, c0, c1, c1])
+		draw_polygon(t0, c0a)
+	# longitudinal floor lines fanning from the vanishing point to the near edge
+	var n := 26
+	for i in n:
+		var xb := lerpf(-M, w + M, float(i) / float(n - 1))
+		var d := absf(xb - vp.x) / w
+		if d < 0.035:
+			continue
+		var lc: Color = grid_col
+		lc.a = 0.05 + 0.09 * minf(d * 1.7, 1.0)
+		draw_line(vp, Vector2(xb, h + M), lc, 1.0)
+	# cross rungs scrolling toward the viewer: spacing accelerates toward the
+	# camera (true perspective), alpha + width grow with proximity
 	var lines := 16
 	for i in lines:
 		var z := fposmod(float(i) + grid_offset * float(lines), float(lines))
 		var f := z / float(lines)
-		var x := vp.x - f * vp.x
-		var spread := f * (h * 0.5)
-		var c: Color = grid_col
-		c.a = 0.05 + f * f * 0.35
-		draw_line(Vector2(x, vp.y - spread), Vector2(x, vp.y + spread), c, 1.0)
-	# horizon accent
+		var y := vp.y + fh * (f * f * 0.82 + f * 0.18)
+		var rc: Color = grid_col
+		rc.a = 0.07 + f * f * 0.33
+		draw_line(Vector2(-M, y), Vector2(w + M, y), rc, 1.0 + f * 1.6)
+	# sun glitter: shimmering column of dashes under the sun, widening with depth
+	for i in 22:
+		var g := float(i) / 22.0
+		var gy := vp.y + 6.0 + fh * g * g * 0.88
+		var flick := 0.5 + 0.5 * sin(t * 5.0 + float(i) * 2.39)
+		var half := (8.0 + g * g * 96.0) * (0.65 + 0.35 * flick)
+		var gc: Color = pal["sun"]
+		gc.a = (0.05 + 0.13 * (1.0 - g)) * flick
+		draw_line(Vector2(vp.x - half, gy), Vector2(vp.x + half, gy), gc, 1.5 + g * 2.0)
+	# horizon accent + faint above-horizon glow band
 	var hc: Color = pal["acc"]
 	hc.a = 0.5
-	draw_line(Vector2(0.0, vp.y), Vector2(w, vp.y), hc, 2.0)
+	draw_line(Vector2(-M, vp.y), Vector2(w + M, vp.y), hc, 2.0)
+	var hg: Color = pal["sun"]
+	hg.a = 0.07
+	draw_rect(Rect2(-M, vp.y - 3.0, w + M * 2.0, 6.0), hg)
 
 func _draw_distant(t: float) -> void:
 	var par := _parallax()

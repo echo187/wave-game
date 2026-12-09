@@ -31,6 +31,11 @@ var music_on := true
 const POLYPHONY := {"shoot": 4, "enemy_shot": 3, "essence": 3, "boom": 2, "break": 2, "pickup": 2}
 var cam: Camera2D
 var shake := 0.0
+# --- camera director (G1.3): ambient camera life on top of shake/roll ---
+var cam_zoom_base := 1.0         # fit-zoom from apply_display; director multiplies onto it
+var cam_zoom_pulse := 0.0        # impact zoom-punch, decays each frame
+var cam_dolly := 1.0             # eased chrono dolly-in (1 = neutral)
+var cam_look := Vector2.ZERO     # eased look-ahead pan offset from arena center
 var flash_a := 0.0
 var bloom_env: Environment   # world-viewport Environment; glow pulsed on hit/boss (G0.3)
 var bloom_pulse := 0.0       # extra glow intensity on top of the 1.0 baseline, decays
@@ -273,6 +278,7 @@ func apply_display() -> void:
 		bt_quad.size = Vector2(ws)
 	if cam:
 		cam.zoom = Vector2(s, s)
+		cam_zoom_base = s
 	if hud:
 		hud.scale = Vector2(s, s)
 		hud.position = Vector2((float(ws.x) - float(Game.WIDTH) * s) * 0.5, \
@@ -365,6 +371,9 @@ func _setup_post() -> void:
 
 func add_shake(m: float) -> void:
 	shake = maxf(shake, m)
+	# impact zoom-punch rides the shake toggle (it is camera work, not gameplay)
+	if set_shake:
+		cam_zoom_pulse = maxf(cam_zoom_pulse, m * 0.0016)
 
 func add_bloom_pulse(m: float) -> void:
 	bloom_pulse = maxf(bloom_pulse, m)
@@ -537,8 +546,9 @@ func _mouse_to_world(p: Vector2) -> Vector2:
 	if cam == null:
 		return p
 	var c := cam.position + cam.offset
-	# p is in window space; the arena center always maps to the window center
-	# (camera is centered on the arena and the HUD/world are centered too)
+	# p is in window space; the arena center always maps to the window center.
+	# cam.position carries the director's look-ahead pan, so reading it live
+	# here keeps aim true while the camera drifts.
 	var ws := DisplayServer.window_get_size()
 	var s := Vector2(ws) * 0.5
 	return c + (p - s).rotated(-cam.rotation) / cam.zoom
@@ -1266,6 +1276,19 @@ func _process(delta: float) -> void:
 		if set_shake and player and state == "game":
 			target_roll = clampf(player.vel.x * 0.0007, -0.035, 0.035)
 		cam.rotation = lerpf(cam.rotation, target_roll, 0.12)
+		# --- camera director: look-ahead pan + impact punch + chrono dolly.
+		#     _mouse_to_world undoes position/rotation/zoom, so aim stays true.
+		cam_zoom_pulse *= exp(-delta * 7.0)   # impact punch: ~0.15s visible tail
+		var dolly_t := 1.045 if (chrono_active and state == "game") else 1.0
+		cam_dolly = lerpf(cam_dolly, dolly_t, 1.0 - exp(-delta * 5.0))
+		var look_t := Vector2.ZERO
+		if player and state == "game":
+			look_t = (player.position - Game.CENTER) * 0.05 + player.vel * 0.018
+			look_t.x = clampf(look_t.x, -16.0, 16.0)
+			look_t.y = clampf(look_t.y, -12.0, 12.0)
+		cam_look = cam_look.lerp(look_t, 1.0 - exp(-delta * 3.0))
+		cam.position = Game.CENTER + cam_look
+		cam.zoom = Vector2.ONE * cam_zoom_base * cam_dolly * (1.0 + cam_zoom_pulse)
 	# hide the OS cursor during gameplay (the HUD draws a crosshair instead) and
 	# never let a held mouse button leak across a state change
 	# CONFINED: cursor hidden AND captured to the window (win-key / alt-tab still
