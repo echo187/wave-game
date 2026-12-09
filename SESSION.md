@@ -277,13 +277,43 @@ Code audit of the 2026-11-28 sprint (files touched after ROADMAP v2 was written 
   merkaba/sierp/chroma → dodeca's right/upper faces bright, left faces dark, consistent with
   the right-side sun. Harness + PNG deleted afterward.
 
+## Nebula-region backgrounds (ROADMAP v5 item 5) — DONE, verified 2026-12-08
+- **`background.gd`:** new `REGIONS` const — 10 entries (`name`/`tex`/`col_a`/`col_b`) loading
+  NASA/ESA public-domain photos from `assets/nebulae/` (sources credited in CREDITS.txt).
+  `region_for_wave()` = `(wave-1)/2 % 10` → one region per 2 waves, 20-wave cycle. `set_region`
+  drives a 2.6s crossfade: outgoing photo held in `prev_idx` under the incoming one, `fade`
+  runs 0→1, `prev_idx` clears on completion (`instant` flag skips the fade for load/save).
+  Photos render with parallax drift + slow rotation; each region's `col_a`/`col_b` tints the
+  vertical gradient, horizon sun, procedural washes, and grid — Carina's amber ember vs the
+  Crab's cold teal read completely differently.
+- **`main.gd`:** region synced from wave on wave start (instant on save/load); a boss kill that
+  crosses the boundary kicks off the crossfade and sets the banner sub-line `"ENTERING THE %s"`
+  (a weapon-unlock banner on the same wave takes precedence — both draw the sub-line via
+  `hud._draw_banner`). `set_nebulae` setting added to `SETTINGS_OPTS`, cycled in the graphics
+  overlay (`O` from pause, or hangar → SETTINGS), persisted in `user://settings.json`.
+- **`hud.gd`:** `NEBULA PHOTOS` row in the settings overlay; hangar SETTINGS description now
+  mentions nebulae.
+- **Bugs found by the visual pass (both fixed):** (1) `Color * float` in GDScript multiplies
+  **alpha too** — derived palette colors came out semi-transparent and the world viewport's
+  clear color bled through the backdrop; pinned alpha on all derived colors. (2) `_draw_hangar`
+  only dimmed for the mid-run hangar — with a photo behind it the title menu was unreadable;
+  added a dim layer for `state == "menu"` too.
+- **Verified:** `_test_nebulae.gd` **29/29 checks** — all 10 textures load, region mapping
+  (incl. wave-21 wrap), crossfade state machine (mid-crossfade held, completes, prev cleared),
+  instant switch, the real boss-death hook (kill at score 600 → region 0→1 with fade underway),
+  settings JSON round-trip, and any pre-existing user settings backed up/restored around the
+  run. Captures (all real renders, 1600×900): title with Carina behind the menu, mid-crossfade
+  (amber → purple handoff visible), boss WARNING, deep-field region.
+
 ## Next steps
 1. ~~Combo / kill-streak~~ — **DONE 2026-12-08** (see section above).
 2. ~~Chromatic aberration~~ — **DONE 2026-12-08** (see section above).
 3. ~~Bloom pulse + G0.4 light direction~~ — **DONE 2026-12-08** (section above). **G0 is now
    fully complete.**
-4. **Wave archetypes / enemy behavior depth** is the current top pick (ROADMAP §5).
-5. Older, still open: user playtests on Hangar feel + essence balance (System #1) and Tier-2 polish.
+4. ~~Nebula-region backgrounds (ROADMAP v5 item 5)~~ — **DONE 2026-12-08** (section above).
+5. **Audio quality pass (ROADMAP v5 item 6)** — current top pick: bus structure, master
+   compressor + limiter, per-bus trim, before MIDI music (item 7).
+6. Older, still open: user playtests on Hangar feel + essence balance (System #1) and Tier-2 polish.
 
 **Working agreement that has held all session:** one system at a time, verify headlessly, then
 re-evaluate with the user before starting the next. Keep going in that order.
@@ -293,3 +323,29 @@ re-evaluate with the user before starting the next. Keep going in that order.
 - Cares about visual appeal and feel; game is a sacred-geometry-themed arena shooter
   (merkaba, wave walls, etc.).
 - Casual tone ("lookin really good"); keep replies concise.
+
+## Item 6 — Audio quality pass (2026-12-08)
+
+**New `audio_bus.gd`** (`class_name AudioBus`, static, idempotent `setup()` — safe across scene reloads/test reruns):
+- **Master** chain, in order: `AudioEffectEQ10` (−2dB@31Hz sub trim, +1dB@16kHz air) → `AudioEffectCompressor` (threshold −12dB, ratio 3, release 250ms) → `AudioEffectLimiter` (ceiling −1dB, threshold −4dB). Clipping is now impossible at the mix stage.
+- **Music** bus (child of Master): EQ10 carve −6/−4/−3/−2dB @ 31/62/125/250Hz (clears space where boom/crash live), +1/+1.5/+1dB @ 4k/8k/16k lift, bus trim −3dB (music recedes under SFX).
+- **Sfx** bus (child of Master): 30Hz highpass (removes unreproducible sub rumble, reclaims headroom), bus trim −1.5dB. Source player trims (−6dB) unchanged.
+
+**main.gd wiring:** `AudioBus.setup()` first in the audio block of `_ready`; `music_player.bus = "Music"`, all 15 sfx players → `"Sfx"`. **Polyphony fix:** `const POLYPHONY = {shoot:4, enemy_shot:3, essence:3, boom:2, break:2, pickup:2}` via `max_polyphony` — at the default 1, rapid fire restarted the shot and clipped its own tail; now voices stack (they add, which is why the Sfx-bus limiter matters). **Ducking:** `duck_music(depth, dur)` (instant dip + linear release, real-time), hooked in `play_sound` for `crash` (−6dB/1.2s), `level_up` (−4/0.9), `charge_shot` (−4/0.7); `_update_duck(delta)` ticks at top of `_process`.
+
+**API facts probed on 4.7.2 (do not re-guess):** EQ10/EQ21 **do exist** (earlier assumption was wrong); band props are literal names `band_db/31_hz`…`band_db/16000_hz` (−60..24dB). Compressor: `threshold` (hint −60..0), `ratio` (1..48), `attack_us` (20..2000), `release_ms` (20..2000), plus `sidechain` slot. Limiter: `ceiling_db` (−20..−0.1), `threshold_db`, `soft_clip_db/ratio`. HighPass: `cutoff_hz`, `db` slope (6/12/18/24). `max_polyphony` default 1: re-`play()` restarts; >1 stacks voices (docs/forum-confirmed; empirical here via bus-volume asserts). Default layout: single Master bus.
+
+**Gotchas found (record for future runs):**
+1. A new `class_name` file is invisible to `-s` test scripts until the editor rescans: run `Godot --headless --path . --editor --quit` once (updates `.godot/global_script_class_cache.cfg`).
+2. `_test_nebulae.gd` **captures require a windowed run** — under `--headless` the dummy renderer's `get_image()` is null (`save_png on null` errors; logic checks still pass). Not a regression.
+3. First test run caught two real design bugs (duck applied a frame late; `duck_db` not reset when the window drains in the same call) — fixed before shipping.
+
+**Verification:** `_test_audio.gd` → **33/33 OK** (idempotent setup ×3, chain order + every EQ/compressor/limiter param, bus trims, all 16 players routed, polyphony values, duck via real `play_sound("crash")` hook + deterministic 5s release). Nebula regression: 29 checks OK headless; windowed run clean, 4 captures regenerated 22:22. `_probe_audio.gd` deleted after use.
+
+**Next:** items 7–8 (big swings). Item 7 (MIDI-style music) can now build directly on the Music bus (ducking + carve already in place); consider a UI bus if menu SFX get their own sounds.
+
+## 2026-12-08 boss pacing fix
+- Root cause 1: boss reward (1000 x combo, max 5x) always exceeded the flat +600 next-boss threshold -> instant boss chains, no normal waves.
+- Root cause 2: meta.gd save/restore never persisted next_boss_score/boss_count -> loading an autosave re-triggered the chain.
+- Fix: boss_gap() anchors next threshold to live post-reward score (600 + 60/level, cap 3000); _capture/_apply persist+sanitize pacing fields.
+- Verified: _test_pacing.gd 14/14 (no-chain 240f window, region advances at wave 3, legacy-save load safe).

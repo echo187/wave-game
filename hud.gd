@@ -90,6 +90,12 @@ func _draw() -> void:
 		"paused":
 			_draw_game()
 			_draw_pause()
+		"settings":
+			# keep the frozen run visible behind the overlay when it was opened
+			# mid-game (hangar / pause); from the start menu, plain backdrop
+			if game.settings_back != "menu":
+				_draw_game()
+			_draw_settings()
 		"gameover":
 			_draw_game()
 			_draw_gameover()
@@ -206,6 +212,10 @@ func _draw_hangar() -> void:
 			_draw_menu_main()
 
 func _draw_menu_main() -> void:
+	# title screen: dim the nebula photos behind the menu rows so text stays
+	# readable (mid-run hangar gets its full dim in _draw_hangar)
+	if game.state == "menu":
+		draw_rect(Rect2(0, 0, float(Game.WIDTH), Game.HEIGHT), Color(0.0, 0.0, 0.04, 0.45))
 	var f := ThemeDB.fallback_font
 	var cx := float(Game.WIDTH) / 2.0
 	var pulse := 0.6 + 0.4 * sin(Time.get_ticks_msec() * 0.003)
@@ -218,8 +228,8 @@ func _draw_menu_main() -> void:
 	_center(f, cx, 172.0, "ESSENCE   %d" % Meta.essence, 24, eg)
 	_center(f, cx, 172.0, "ESSENCE   %d" % Meta.essence, 24, Color(0.85, 0.95, 1.0))
 	var opts: Array = game.hangar_options()
-	var y := 240.0
-	var row_h := 48.0
+	var y := 232.0
+	var row_h := 42.0  # 11 options must fit above the footer hints (game is 800 tall)
 	var labels := {
 		"resume": ["RESUME RUN", "continue where you left off"],
 		"save": ["SAVE GAME", "store this run in a slot"],
@@ -231,6 +241,7 @@ func _draw_menu_main() -> void:
 		"overclock": ["OVERCLOCK", "hyper only: push the speed further"],
 		"weapons": ["WEAPONS", "select your blaster"],
 		"upgrades": ["UPGRADES", "buy permanent upgrades"],
+		"settings": ["SETTINGS", "graphics: bloom / nebulae / shake / particles / fps"],
 	}
 	for i in opts.size():
 		var opt: String = opts[i]
@@ -254,6 +265,14 @@ func _draw_menu_main() -> void:
 			desc = "current: %s" % Game.mode_name()
 		elif opt == "overclock":
 			desc = ("ON" if Game.overclock else "OFF") + ("  \u00b7  hyper" if Game.mode == "hyper" else "  \u00b7  standard")
+		elif opt == "settings":
+			desc = "bloom %s  \u00b7  nebulae %s  \u00b7  shake %s  \u00b7  particles %s  \u00b7  %s  \u00b7  fullscreen %s" % [
+				("on" if game.set_bloom else "off"),
+				("on" if game.set_nebulae else "off"),
+				("on" if game.set_shake else "off"),
+				("on" if game.set_particles else "off"),
+				("fps unlimited" if game.set_fps_cap == 0 else "%d fps cap" % game.set_fps_cap),
+				("on" if game.fullscreen_on else "off")]
 		if confirm:
 			desc = "PRESS AGAIN TO CONFIRM"
 		draw_string(f, Vector2(192.0, y + 15.0), desc, HORIZONTAL_ALIGNMENT_LEFT, 320, 13, Color(0.6, 0.7, 0.85))
@@ -502,7 +521,7 @@ func _draw_pause() -> void:
 		if modid != "":
 			_center(f, sx + slot_w / 2.0, y + 54.0, Game.MOD_DESC[modid], 12, Color(0.7, 0.8, 0.9))
 	y += 110.0
-	_center(f, cx, y, "A/D  select slot      W/S  cycle mod      P / ESC  resume      F11  fullscreen", 16, Color(0.6, 0.7, 0.8))
+	_center(f, cx, y, "A/D  select slot      W/S  cycle mod      O  options      P / ESC  resume      F11  fullscreen", 16, Color(0.6, 0.7, 0.8))
 	y += 34.0
 	var unlocked := Game.unlocked_mods(p.level)
 	if unlocked.is_empty():
@@ -512,6 +531,47 @@ func _draw_pause() -> void:
 		for id in unlocked:
 			names.append(Game.MOD_NAME[id])
 		_center(f, cx, y, "Unlocked:  " + ", ".join(names), 15, Color(0.6, 0.8, 1.0))
+
+# --- graphics settings overlay (opened from the hangar or pause with O) --------
+func _draw_settings() -> void:
+	var f := ThemeDB.fallback_font
+	var w := float(Game.WIDTH)
+	var cx := w / 2.0
+	draw_rect(Rect2(0, 0, w, Game.HEIGHT), Color(0.0, 0.0, 0.05, 0.9))
+	var pulse := 0.6 + 0.4 * sin(Time.get_ticks_msec() * 0.003)
+	var title := Color(0.0, 1.0, 1.0)
+	title.a = pulse
+	_center(f, cx, 118.0, "S E T T I N G S", 38, title)
+	_center(f, cx, 152.0, "graphics options  -  saved automatically", 15, Color(0.7, 0.75, 1.0))
+	var rows := [
+		["BLOOM", "neon glow post-processing"],
+		["SCREEN SHAKE", "camera kick + roll on hits and explosions"],
+		["PARTICLES", "sparks, engine trails and shockwave rings"],
+		["NEBULA PHOTOS", "NASA deep-space imagery  -  parallax backdrop"],
+		["FPS LIMIT", "cycle: off / 60 / 120 / 144"],
+		["FULLSCREEN", "exclusive fullscreen  -  also toggled with F11"],
+	]
+	var y := 232.0
+	var row_h := 72.0
+	for i in rows.size():
+		var sel: bool = i == game.settings_index
+		if sel:
+			var band := Color(0.0, 0.0, 0.09)
+			band.a = 0.55
+			draw_rect(Rect2(215.0, y - 26.0, w - 430.0, row_h - 10.0), band)
+			_diamond(203.0, y - 4.0, 6.0, Color(0.0, 1.0, 1.0))
+			_diamond(w - 203.0, y - 4.0, 6.0, Color(0.0, 1.0, 1.0))
+		var nc := Color(1.0, 1.0, 1.0) if sel else Color(0.88, 0.92, 1.0)
+		draw_string(f, Vector2(245.0, y - 4.0), rows[i][0], HORIZONTAL_ALIGNMENT_LEFT, 340, 19, nc)
+		draw_string(f, Vector2(245.0, y + 15.0), rows[i][1], HORIZONTAL_ALIGNMENT_LEFT, 340, 12, Color(0.6, 0.7, 0.85))
+		# value: green = on/unlimited, dim grey = off, amber = an active fps cap
+		var v: String = game.settings_value(i)
+		var vcol := Color(0.45, 1.0, 0.65) if v == "ON" or v == "UNLIMITED" else (Color(0.55, 0.62, 0.75) if v == "OFF" else Color(1.0, 0.85, 0.35))
+		_right(f, w - 245.0, y - 4.0, v, 19, vcol)
+		y += row_h
+	var c := Color(1.0, 1.0, 1.0)
+	c.a = pulse
+	_center(f, cx, y + 12.0, "W/S  select      SPACE  toggle      H / ESC  back", 17, c)
 
 func _draw_menu_weapons() -> void:
 	var f := ThemeDB.fallback_font

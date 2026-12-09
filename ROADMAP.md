@@ -19,13 +19,13 @@ Added 2026-12-08 from playtest feedback. **Tier 1 = do first.** Effort: S / M / 
 | 1 | ✅ done | **Mouse capture** — **DONE 2026-12-08** | S | high | `MOUSE_MODE_CONFINED` while `state == "game" and mouse_seen`, else `VISIBLE` (`main.gd` `_process`). Alt-Tab / Win key break out at the OS level; focus-loss auto-pause via `NOTIFICATION_APPLICATION_FOCUS_OUT`. Verified live: `Input.mouse_mode == 3` in a running game |
 | 2 | ✅ done | **Fullscreen without quality loss** — **DONE 2026-12-08** | S | high | F11 toggles; exclusive fullscreen = `window_set_flag(FULLSCREEN)` + keep size (no stretch mode → zero blur, pure re-raster). Window mode = `canvas_items`/`keep` letterbox scaling centered via `hud.position`/`cam.zoom`/`bt_vp.size`. `_mouse_to_world`/crosshair corrected for scale+offset. Verified 1600×900 window: bars + centered HUD, `screen_s=1.125` |
 | 3 | ✅ done | **3D powerups** — **DONE 2026-12-08** | S–M | medium | Each drop is now a shaded Fx3d solid (tetra/octa/ico/dodeca/stellated/chroma-hue) spinning on the pickup axis + halo + label. 2D glyph code removed. Verified via 1600×900 capture |
-| 4 | ⬜ | **Graphics settings menu** | M | medium | Toggles for bloom / screen-shake / particles / FPS cap / fullscreen; persist to `user://settings.cfg`; most hooks already exist |
-| 5 | ⬜ | **Per-level backgrounds (nebula imagery)** | M | high | NASA/ESA public-domain nebula photos as parallax layers + per-level palette tint so each wave feels like a new region |
-| 6 | ⬜ | **Audio quality pass** | S–M | medium | Master bus compressor + limiter, per-bus EQ, headroom trim — cheap lift before adding music |
+| 4 | ✅ done | **Graphics settings menu** — **DONE 2026-12-08** | M | medium | SETTINGS row in hangar + `O` from pause; overlay (`state == "settings"`, `hud._draw_settings`) toggles bloom (glow env), screen shake (incl. clearing in-flight shake), particles (spawner gate), FPS cap (0/60/120/144 → `Engine.max_fps`), fullscreen (shares F11). Persists to `user://settings.json`, applied in `_ready` before `apply_display()`. 26/26 checks pass (`_test_settings.gd`) incl. JSON round-trip + 1600×900 captures |
+| 5 | ✅ done | **Per-level backgrounds (nebula imagery)** — **DONE 2026-12-08** | M | high | 10 NASA/ESA public-domain photos (`assets/nebulae/`, CREDITS.txt) = one region per 2 waves, 20-wave cycle: Carina Reach → Eagle Depths → Orion Gate → Crab Field → Deep Field → Whirlpool Spiral → Helix Eye → Lagoon Shallows → Butterfly Strait → Trifid Crossing. Per-region palette tints gradient/sun/grid/washes; parallax drift + slow rotation; 2.6s crossfade + "ENTERING THE X" banner sub-line when a boss kill crosses the boundary; `NEBULA PHOTOS` toggle in graphics settings (settings.json). `_test_nebulae.gd` 29/29 checks + 4 real-render captures |
+| 6 | ✅ | **Audio quality pass** | S–M | medium | DONE 2026-12-08 (`audio_bus.gd` + main.gd wiring + `_test_audio.gd`, 33 checks): Master = EQ10 (−2dB@31Hz, +1dB@16k) → Compressor (−12dB, 3:1) → Limiter (−1dB ceiling — clipping impossible); **Music** bus (EQ10 carve −6/−4/−3/−2dB @31–250Hz, top lift, −3dB trim) + **Sfx** bus (30Hz highpass, −1.5dB trim); music duck on crash/level_up/charge_shot; `max_polyphony` fix (shoot 4, enemy_shot/essence 3, boom/break/pickup 2) so rapid fire no longer cuts its own tail; setup idempotent |
 | 7 | ⬜ | **MIDI-style music** | M–L | high | Godot has no native `.mid` playback: pre-render OGG loops offline (fluidsynth) or extend the procedural SFX engine into layered synth music; per-level tracks |
 | 8 | ⬜ | **Map / progression system** | M | medium | Arena is single-screen — decide between a wave-progression track ("where am I in the run") vs an enemy/boss radar; scope TBD |
 
-**Recommended order:** ~~1 → 2 → 3 (quick wins first)~~ **done 2026-12-08**; next 4 → 5 → 6, with 7–8 as the big swing.
+**Recommended order:** ~~1 → 2 → 3 → 4 (quick wins first)~~ ~~5 (nebula regions)~~ ~~6 (audio pass)~~ **done 2026-12-08**; **7–8 are the big swings** (7 = MIDI-style music now has clean buses + ducking to build on), 5 + 9 medium polish, 10+ deferred.
 
 ---
 
@@ -67,7 +67,7 @@ Added 2026-12-08 from playtest feedback. **Tier 1 = do first.** Effort: S / M / 
 | 19 | **Fx3d depth-aware renderer** | `fx3d.gd` (~700L) | 🟢 | **REWRITTEN 2026-11-28**: perspective `_project_full`, `_faces_fill`/`_edges_draw` with z-range width+alpha, painter pass. Primitives: `tetra`, `merkaba`, `dart` (yaw/pitch/roll), `sierp`, `bubble`, `halo`, `poly`, `octa`, `ico`, `dodeca`, `stellated`, `star`, `chroma`/`sat` helpers |
 | 20 | Particles (trails / rings / sparks) | `particle.gd` | 🟢 | — |
 | 21 | Juice: shake / hit-stop / flash / banners | `main.gd` | 🟢 | solid; dynamic-bloom is the missing piece |
-| 22 | Background 2.5D (gradient, nebulae, parallax starfield, synthwave grid, merkaba) | `background.gd`, `background_generator.gd` | 🟢 | strong; reflections would extend it |
+| 22 | Background 2.5D (gradient, nebulae, parallax starfield, synthwave grid, merkaba) + **10 NASA photo regions** | `background.gd`, `background_generator.gd` | 🟢 | **2026-12-08**: region palette tint, parallax photos, 2.6s crossfade, `NEBULA PHOTOS` toggle; reflections would extend it |
 | 23 | Post-processing | `main.gd::_setup_post`, `bullet_time.gdshader` | 🟢 | bloom + **full bullet-time grade** (desat, cold push, radial smear, bloom, **radial CA** 2026-12-08). HUD adds scanlines/grain/vignette |
 | 24 | HUD + 8 screens (menu, hangar, shop, save/load, pause, gameover, continue, banner) | `hud.gd` (554L) | 🟢 | complete |
 | 25 | SFX (procedural, 15+) | `sfx.gd` (229L) | 🟢 | — |
@@ -194,7 +194,7 @@ the global `time_scale`.
 - [ ] **Dynamic music** — intensity layers on danger/boss state (biggest gap in audio). Impact: med–high, Effort: L
 
 ### P2 — Breadth
-- [ ] Settings menu (volumes, shake toggle, colorblind palettes) — Effort: S
+- [ ] Settings menu — **partial**: graphics toggles shipped 2026-12-08 (v5 item 4: bloom/nebulae/shake/particles/fps/fullscreen); still open: volumes + colorblind palettes — Effort: S
 - [ ] Achievements / run stats screen
 - [ ] New game+ / endless scaling
 - [ ] New enemy types (torus, stellated forms)
@@ -203,7 +203,7 @@ the global `time_scale`.
 
 ## 5. Explicit asks, answered
 
-**Easiest to enhance (S effort):** ~~Fx3d depth cues (G0.1) · post-processing (G0.3)~~ (done) · ~~combo system~~ (done) · settings menu · more mods.
+**Easiest to enhance (S effort):** ~~Fx3d depth cues (G0.1) · post-processing (G0.3)~~ (done) · ~~combo system~~ (done) · ~~settings menu~~ (done) · more mods.
 
 **Most impact:** Fx3d depth + face shading (G0.1/G0.2 — every entity upgrades at once) · combo (game feel) · wave archetypes (gameplay variety) · dynamic music (atmosphere).
 

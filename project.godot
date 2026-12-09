@@ -16,6 +16,7 @@ config/features=PackedStringArray("4.7", "Forward Plus")
 config/icon="res://icon.svg"
 
 [autoload]
+
 Game="*res://game_constants.gd"
 Meta="*res://meta.gd"
 

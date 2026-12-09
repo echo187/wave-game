@@ -25,6 +25,10 @@ var acc := 0.0
 var hud: Hud
 var music_player: AudioStreamPlayer
 var music_on := true
+# Overlapping voices allowed per SFX (item 6): at max_polyphony 1 (the default)
+# rapid fire restarts the shot and clips its tail; sized per sound as
+# length / shortest trigger gap, rounded up.
+const POLYPHONY := {"shoot": 4, "enemy_shot": 3, "essence": 3, "boom": 2, "break": 2, "pickup": 2}
 var cam: Camera2D
 var shake := 0.0
 var flash_a := 0.0
@@ -42,6 +46,16 @@ var fullscreen_on := false         # persisted in user://settings.json
 var screen_s := 1.0                # world->window fit scale (cam zoom + HUD scale)
 var last_win_size := Vector2i.ZERO # window-size watcher (resize / fullscreen toggle)
 const SETTINGS_PATH := "user://settings.json"
+# --- graphics settings (persisted in settings.json, edited in the SETTINGS overlay) ---
+var set_bloom := true          # neon glow post-processing
+var set_shake := true          # camera shake + roll
+var set_particles := true      # sparks / trails / shockwave rings
+var set_nebulae := true        # NASA nebula photo backdrop layers
+var set_fps_cap := 0           # 0 = unlimited; otherwise an Engine.max_fps cap
+const FPS_CAPS := [0, 60, 120, 144]
+const SETTINGS_OPTS := ["bloom", "shake", "particles", "nebulae", "fps", "fullscreen"]
+var settings_index := 0        # cursor in the SETTINGS overlay
+var settings_back := "menu"    # state to return to when the overlay closes
 var lmb_held := false
 var rmb_held := false
 const MOUSE_AIM_IDLE := 2.5        # keyboard facing takes over after this much mouse silence
@@ -87,6 +101,12 @@ func combo_mult() -> int:
 	return mini(m, COMBO_MAX_MULT)
 
 # Award a kill: extend the chain, apply the multiplier, escalate the SFX pitch.
+# Score that must be earned after a boss dies before the next one may spawn.
+# Anchored to live score at kill time, so the boss reward (1000 x combo,
+# up to 5x) can never satisfy the next threshold - no more instant chains.
+func boss_gap() -> int:
+	return mini(3000, 600 + 60 * level)
+
 func register_kill(base_points: int, at: Vector2, col: Color) -> void:
 	combo += 1
 	combo_timer = COMBO_WINDOW
@@ -119,18 +139,22 @@ const BT_LAYER := 1        # world layer (2D render layers); HUD/menu stay on la
 var bt_vp: SubViewport
 var bt_quad: TextureRect
 var bt_mat: ShaderMaterial
+var bg: Background          # deep-space backdrop (region crossfades, ROADMAP item 5)
 
 func _ready() -> void:
 	randomize()
 	_setup_bullet_time()
-	bt_vp.add_child(Background.new())
+	bg = Background.new()
+	bt_vp.add_child(bg)
 	_setup_post()
 	hud = Hud.new()
 	hud.game = self
 	add_child(hud)   # HUD draws to the window, ungraded
+	AudioBus.setup()   # buses + master chain first: players route onto them below
 	music_player = AudioStreamPlayer.new()
 	music_player.stream = Music.load_wav("res://music.wav")
 	music_player.volume_db = -7.0
+	music_player.bus = AudioBus.MUSIC_BUS
 	add_child(music_player)
 	music_player.play()
 	var defs := {
@@ -154,9 +178,16 @@ func _ready() -> void:
 		var sp := AudioStreamPlayer.new()
 		sp.stream = defs[k]
 		sp.volume_db = -6.0
+		sp.bus = AudioBus.SFX_BUS
+		# voices overlap instead of cutting each other off (item 6); the
+		# Sfx-bus limiter keeps the additive stack from clipping
+		sp.max_polyphony = POLYPHONY.get(k, 1)
 		add_child(sp)
 		sfx[k] = sp
 	_load_settings()
+	_apply_gfx()
+	if bg != null:
+		bg.photos_on = set_nebulae
 	if fullscreen_on:
 		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
 	apply_display()
@@ -268,11 +299,29 @@ func _load_settings() -> void:
 	var parsed = JSON.parse_string(f.get_as_text())
 	if parsed is Dictionary:
 		fullscreen_on = bool(parsed.get("fullscreen", false))
+		set_bloom = bool(parsed.get("bloom", true))
+		set_shake = bool(parsed.get("shake", true))
+		set_particles = bool(parsed.get("particles", true))
+		set_nebulae = bool(parsed.get("nebulae", true))
+		set_fps_cap = int(parsed.get("fps_cap", 0))
 
 func _save_settings() -> void:
 	var f := FileAccess.open(SETTINGS_PATH, FileAccess.WRITE)
 	if f:
-		f.store_string(JSON.stringify({"fullscreen": fullscreen_on}))
+		f.store_string(JSON.stringify({
+			"fullscreen": fullscreen_on,
+			"bloom": set_bloom,
+			"shake": set_shake,
+			"particles": set_particles,
+			"nebulae": set_nebulae,
+			"fps_cap": set_fps_cap,
+		}))
+
+# Push the graphics toggles into the engine: glow on/off + frame-rate cap.
+func _apply_gfx() -> void:
+	if bloom_env != null:
+		bloom_env.glow_enabled = set_bloom
+	Engine.max_fps = set_fps_cap
 
 # Push the grade + radial center into the shader every frame. Cheap: three
 # parameter writes, and skipped entirely while blend is zero.
@@ -306,7 +355,7 @@ func _setup_post() -> void:
 
 	var we := WorldEnvironment.new()
 	var env := Environment.new()
-	env.glow_enabled = true
+	env.glow_enabled = set_bloom
 	env.glow_intensity = 1.0
 	env.glow_bloom = 0.45
 	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_ADDITIVE
@@ -337,6 +386,8 @@ func add_hit_stop(n: int) -> void:
 	hit_stop_frames = maxi(hit_stop_frames, n)
 
 func spawn_trail(x: Vector2, col: Color, sz: float = 1.6, lf: int = 35) -> void:
+	if not set_particles:
+		return
 	var p := Particle.new()
 	p.as_trail = true
 	p.col = col
@@ -347,6 +398,8 @@ func spawn_trail(x: Vector2, col: Color, sz: float = 1.6, lf: int = 35) -> void:
 	particles.append(p)
 
 func spawn_ring(x: Vector2, col: Color, r: float = 8.0) -> void:
+	if not set_particles:
+		return
 	var p := Particle.new()
 	p.as_ring = true
 	p.col = col
@@ -356,6 +409,8 @@ func spawn_ring(x: Vector2, col: Color, r: float = 8.0) -> void:
 	particles.append(p)
 
 func spawn_sparks(x: Vector2, col: Color, n: int = 4) -> void:
+	if not set_particles:
+		return
 	for _i in n:
 		var p := Particle.new()
 		p.as_spark = true
@@ -369,6 +424,37 @@ func play_sound(n: String, pitch: float = 1.0) -> void:
 		var p := sfx[n] as AudioStreamPlayer
 		p.pitch_scale = pitch
 		p.play()
+		# big moments dip the Music bus so the hit reads through (item 6)
+		match n:
+			"crash": duck_music(-6.0, 1.2)
+			"level_up": duck_music(-4.0, 0.9)
+			"charge_shot": duck_music(-4.0, 0.7)
+
+# --- music ducking: instant dip, linear release back to the bus trim ---
+var duck_left := 0.0   # seconds of duck remaining
+var duck_dur := 0.0    # duration of the active duck (release ramp)
+var duck_db := 0.0     # depth of the active duck (negative dB)
+
+func duck_music(depth_db: float, dur: float) -> void:
+	if duck_left <= 0.0 or depth_db < duck_db:
+		duck_db = depth_db
+		duck_dur = dur
+	duck_left = maxf(duck_left, dur)
+	_update_duck(0.0)   # instant attack: the dip lands on the trigger frame
+
+func _update_duck(delta: float) -> void:
+	var mi := AudioBus.bus_index(AudioBus.MUSIC_BUS)
+	if mi < 0:
+		return
+	if duck_left > 0.0:
+		duck_left = maxf(0.0, duck_left - delta)
+		var k := duck_left / maxf(duck_dur, 0.001)
+		AudioServer.set_bus_volume_db(mi, AudioBus.MUSIC_TRIM_DB + duck_db * k)
+		if duck_left == 0.0:
+			duck_db = 0.0   # window fully drained: clean state for the next duck
+	elif duck_db != 0.0:
+		duck_db = 0.0
+		AudioServer.set_bus_volume_db(mi, AudioBus.MUSIC_TRIM_DB)
 
 func _end_game(play_crash: bool) -> void:
 	# Lost your shield: spend a life and respawn (full shield + brief invincibility).
@@ -499,6 +585,10 @@ func _unhandled_input(event: InputEvent) -> void:
 	if kc == KEY_F11 and pressed:
 		toggle_fullscreen()
 		return
+	if state == "settings":
+		if pressed:
+			_handle_settings_input(kc)
+		return
 	if state == "paused":
 		if pressed:
 			_handle_pause_input(kc)
@@ -561,6 +651,8 @@ func _unhandled_input(event: InputEvent) -> void:
 func _handle_pause_input(kc: int) -> void:
 	if kc == KEY_P or kc == KEY_ESCAPE:
 		state = "game"
+	elif kc == KEY_O:
+		open_settings("paused")
 	elif kc == KEY_A or kc == KEY_LEFT:
 		equip_index = (equip_index + 2) % 3
 	elif kc == KEY_D or kc == KEY_RIGHT:
@@ -568,6 +660,74 @@ func _handle_pause_input(kc: int) -> void:
 	elif kc == KEY_W or kc == KEY_UP or kc == KEY_S or kc == KEY_DOWN:
 		var dir := 1 if (kc == KEY_S or kc == KEY_DOWN) else -1
 		_cycle_equip(dir)
+
+# --- graphics settings overlay --------------------------------------------------
+# Opened from the hangar menu (SETTINGS) or the pause screen (O). W/S moves,
+# SPACE/ENTER/D cycles a value, H/ESC returns to the state that opened it.
+# Every change is persisted to user://settings.json immediately.
+func open_settings(back: String) -> void:
+	settings_back = back
+	settings_index = 0
+	state = "settings"
+	play_sound("pickup")
+
+# Human-readable current value of option i, drawn right-aligned by the HUD.
+func settings_value(i: int) -> String:
+	match SETTINGS_OPTS[i]:
+		"bloom":
+			return "ON" if set_bloom else "OFF"
+		"shake":
+			return "ON" if set_shake else "OFF"
+		"particles":
+			return "ON" if set_particles else "OFF"
+		"nebulae":
+			return "ON" if set_nebulae else "OFF"
+		"fps":
+			return "UNLIMITED" if set_fps_cap == 0 else "%d FPS" % set_fps_cap
+		"fullscreen":
+			return "ON" if fullscreen_on else "OFF"
+	return "?"
+
+func _settings_cycle(i: int) -> void:
+	match SETTINGS_OPTS[i]:
+		"bloom":
+			set_bloom = not set_bloom
+			if bloom_env != null:
+				bloom_env.glow_enabled = set_bloom
+		"shake":
+			set_shake = not set_shake
+			if not set_shake:
+				shake = 0.0  # kill any in-flight shake immediately
+		"particles":
+			set_particles = not set_particles
+		"nebulae":
+			set_nebulae = not set_nebulae
+			if bg != null:
+				bg.photos_on = set_nebulae
+		"fps":
+			var idx := FPS_CAPS.find(set_fps_cap)
+			set_fps_cap = FPS_CAPS[(idx + 1) % FPS_CAPS.size()]
+			Engine.max_fps = set_fps_cap
+		"fullscreen":
+			set_fullscreen(not fullscreen_on)  # persists itself
+			play_sound("pickup")
+			return
+	play_sound("pickup")
+	_save_settings()
+
+func _handle_settings_input(kc: int) -> void:
+	var n := SETTINGS_OPTS.size()
+	if kc == KEY_W or kc == KEY_UP:
+		settings_index = (settings_index + n - 1) % n
+		play_sound("pickup")
+	elif kc == KEY_S or kc == KEY_DOWN:
+		settings_index = (settings_index + 1) % n
+		play_sound("pickup")
+	elif kc == KEY_SPACE or kc == KEY_ENTER or kc == KEY_D or kc == KEY_RIGHT:
+		_settings_cycle(settings_index)
+	elif kc == KEY_H or kc == KEY_P or kc == KEY_ESCAPE:
+		state = settings_back
+		play_sound("pickup")
 
 func _cycle_equip(dir: int) -> void:
 	var avail := [""] + Game.unlocked_mods(player.level)
@@ -592,6 +752,7 @@ func hangar_options() -> Array:
 	opts.append("overclock")
 	opts.append("weapons")
 	opts.append("upgrades")
+	opts.append("settings")
 	return opts
 
 func _handle_hangar_input(kc: int) -> void:
@@ -667,6 +828,9 @@ func _select_option(opt: String) -> void:
 			confirm_opt = ""
 			menu_mode = "shop"
 			play_sound("pickup")
+		"settings":
+			confirm_opt = ""
+			open_settings(state)
 		"save":
 			confirm_opt = ""
 			menu_mode = "save"
@@ -730,10 +894,12 @@ func _handle_slot_input(kc: int) -> void:
 				if menu_index < Meta.SLOT_COUNT:
 					if Meta.load_slot(menu_index + 1, self):
 						play_sound("level_up")
+						sync_region(true)
 					else:
 						play_sound("denied")
 				elif Meta.load_autosave(self):
 					play_sound("level_up")
+					sync_region(true)
 				else:
 					play_sound("denied")
 			else:
@@ -762,6 +928,11 @@ func _handle_slot_input(kc: int) -> void:
 		menu_mode = "main"
 		play_sound("pickup")
 
+# Snap the backdrop to the region for the current wave (new run / loaded save).
+func sync_region(instant: bool) -> void:
+	if bg != null:
+		bg.set_region(bg.region_for_wave(level), instant)
+
 func start_game() -> void:
 	state = "game"
 	mouse_aim = false
@@ -787,6 +958,7 @@ func start_game() -> void:
 	next_boss_score = 600
 	reset_combo()
 	level = 1
+	sync_region(true)
 	spawn_timer = 0
 	boss_count = 0
 	pu_drought = 0
@@ -998,6 +1170,8 @@ func spawn_shards(pos: Vector2, base_value: int, count: int, spread: float = 14.
 		spawn_shard(pos + Vector2(randf_range(-spread, spread), randf_range(-spread, spread)), base_value)
 
 func spawn_particle(x: Vector2, col: Color) -> void:
+	if not set_particles:
+		return
 	var p := Particle.new()
 	p.position = x
 	p.col = col
@@ -1030,6 +1204,7 @@ func _process(delta: float) -> void:
 	var ws := DisplayServer.window_get_size()
 	if ws != last_win_size:
 		apply_display()
+	_update_duck(delta)
 	# --- time dilation (chrono): hold F to slow the world. The meter drains while
 	#     active and recharges otherwise; the player keeps moving (chrono_boost) ---
 	chrono_active = false
@@ -1082,13 +1257,13 @@ func _process(delta: float) -> void:
 	if combo_pop > 0.0:
 		combo_pop = maxf(0.0, combo_pop - delta * 4.0)
 	if cam:
-		if shake > 0.0:
+		if set_shake and shake > 0.0:
 			cam.offset = Vector2(randf_range(-shake, shake), randf_range(-shake, shake))
 		else:
 			cam.offset = Vector2.ZERO
-		# subtle 3D camera roll toward the direction of travel
+		# subtle 3D camera roll toward the direction of travel (part of the shake toggle)
 		var target_roll := 0.0
-		if player and state == "game":
+		if set_shake and player and state == "game":
 			target_roll = clampf(player.vel.x * 0.0007, -0.035, 0.035)
 		cam.rotation = lerpf(cam.rotation, target_roll, 0.12)
 	# hide the OS cursor during gameplay (the HUD draws a crosshair instead) and
@@ -1141,7 +1316,7 @@ func step_game() -> void:
 	# Boss trigger
 	if score >= next_boss_score and boss == null:
 		boss_count += 1
-		next_boss_score += 600
+		next_boss_score = score + boss_gap()
 		match boss_count % 3:
 			1:
 				boss = BOSS_SOLSTICE.new()
@@ -1305,6 +1480,9 @@ func step_game() -> void:
 			boss = null
 			register_kill(1000, boss_pos, Color(1.0, 0.9, 0.4))
 			level += 1
+			# re-anchor the next boss to post-reward score so the payout
+			# can't instantly summon the next one
+			next_boss_score = score + boss_gap()
 			Meta.save_autosave(self)  # wave-clear checkpoint
 			play_sound("level_up")
 			add_shake(20.0)
@@ -1313,12 +1491,19 @@ func step_game() -> void:
 			var banner_text := "WAVE %d" % level
 			var banner_sub := "ENEMIES GROW STRONGER"
 			var banner_col := Color(0.4, 1.0, 1.0)
+			# new region every WAVES_PER_REGION waves: photos + palette crossfade
+			var region_changed := false
+			if bg != null and bg.region_for_wave(level) != bg.region_idx:
+				bg.set_region(bg.region_for_wave(level))
+				region_changed = true
 			if not Meta.is_weapon_unlocked(boss_weapon):
 				Meta.unlock_weapon(boss_weapon)
 				var wname: String = Game.BOSS_WEAPONS[boss_weapon]["name"]
 				banner_text = "WAVE %d  -  %s ACQUIRED" % [level, wname]
 				banner_sub = "equip it in the HANGAR"
 				banner_col = Color(0.3, 0.8, 1.0)
+			elif region_changed:
+				banner_sub = "ENTERING THE %s" % bg.region_name()
 			show_banner(banner_text, banner_sub, banner_col, 3.0, true)
 			spawn_ring(Game.CENTER, Color(1.0, 1.0, 1.0), 12.0)
 			spawn_ring(Game.CENTER, Color(1.0, 0.784, 0.0), 24.0)

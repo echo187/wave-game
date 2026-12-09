@@ -1,0 +1,14 @@
+Nebula backdrop textures - processed from NASA/ESA public-domain imagery
+(nasa.gov images are not copyrighted; processed here: center-crop, star
+suppression, saturation/gamma lift, soft radial alpha falloff, 512x512 RGBA)
+
+carina     NASA carina_nebula                     JWST NIRCam "Cosmic Cliffs"
+eagle      NASA PIA03096                          Hubble "Towering Infernos" (Pillars of Creation)
+orion      NASA PIA04227                          Hubble Orion Nebula + Bow Shock
+crab       NASA PIA03606                          Hubble Crab Nebula
+deepfield  NASA GSFC_20171208_Archive_e001651     Hubble eXtreme Deep Field
+whirlpool  NASA PIA04230                          Hubble Whirlpool Galaxy
+helix      NASA PIA18164                          Hubble Helix Nebula
+lagoon     NASA PIA14728                          Hubble Lagoon Nebula
+butterfly  NASA GSFC_20171208_Archive_e000637     Hubble Butterfly (NGC 6302)
+trifid     NASA PIA17834                          Hubble Trifid Nebula

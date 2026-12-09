@@ -115,6 +115,8 @@ func _capture(game) -> Dictionary:
 		"ranks": ranks,
 		"level": p.level if p else 1,
 		"score": game.score if game else 0,
+		"boss_count": game.boss_count if game else 0,
+		"next_boss_score": game.next_boss_score if game else 0,
 		"position": [p.position.x, p.position.y] if p else [220.0, 400.0],
 		"weapon_powerup": p.weapon_powerup if p else 0,
 		"xp": p.xp if p else 0,
@@ -196,6 +198,10 @@ func _apply(parsed: Dictionary, game) -> void:
 			game.player.position = Vector2(float(pos[0]), float(pos[1]))
 	game.score = maxi(0, int(parsed.get("score", 0)))
 	game.level = maxi(1, int(parsed.get("level", 1)))
+	# boss pacing: restore the threshold + type-cycle position; a stale or
+	# missing value must never sit below the restored score (instant chain)
+	game.boss_count = maxi(0, int(parsed.get("boss_count", maxi(0, game.level - 1))))
+	game.next_boss_score = maxi(game.score + 600, int(parsed.get("next_boss_score", 0)))
 
 func load_slot(slot: int, game) -> bool:
 	var parsed := _read(slot_path(slot))

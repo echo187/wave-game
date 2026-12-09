@@ -1,0 +1,50 @@
+=== level increments ===
+954:	level = 1
+1476:			level += 1
+=== background region fns ===
+13:# WAVES_PER_REGION waves - photos crossfade and the whole palette (gradient,
+30:const WAVES_PER_REGION := 2   # 10 regions x 2 waves = a 20-wave cycle
+34:var region_idx := 0           # current region
+36:var fade := 1.0               # 0..1 crossfade progress toward region_idx
+60:func region_for_wave(wave: int) -> int:
+61:	return int((wave - 1) / float(WAVES_PER_REGION)) % REGIONS.size()
+64:	return str(REGIONS[clampi(idx if idx >= 0 else region_idx, 0, REGIONS.size() - 1)]["name"])
+67:func set_region(idx: int, instant: bool = false) -> void:
+69:	if idx == region_idx:
+75:		prev_idx = region_idx
+77:	region_idx = idx
+139:func _process(delta: float) -> void:
+192:	var cur := _palette(region_idx)
+240:	if photos[region_idx] != null:
+241:		_draw_photo(region_idx, t, par, a)
+=== boss kill block ===
+		if not boss.active:
+			var boss_weapon: String = boss.weapon_id
+			var boss_pos: Vector2 = boss.position   # capture before freeing
+			boss.queue_free()
+			boss = null
+			register_kill(1000, boss_pos, Color(1.0, 0.9, 0.4))
+			level += 1
+			Meta.save_autosave(self)  # wave-clear checkpoint
+			play_sound("level_up")
+			add_shake(20.0)
+			add_hit_stop(8)
+			add_bloom_pulse(2.0)
+			var banner_text := "WAVE %d" % level
+			var banner_sub := "ENEMIES GROW STRONGER"
+			var banner_col := Color(0.4, 1.0, 1.0)
+			# new region every WAVES_PER_REGION waves: photos + palette crossfade
+			var region_changed := false
+			if bg != null and bg.region_for_wave(level) != bg.region_idx:
+				bg.set_region(bg.region_for_wave(level))
+				region_changed = true
+			if not Meta.is_weapon_unlocked(boss_weapon):
+				Meta.unlock_weapon(boss_weapon)
+				var wname: String = Game.BOSS_WEAPONS[boss_weapon]["name"]
+				banner_text = "WAVE %d  -  %s ACQUIRED" % [level, wname]
+				banner_sub = "equip it in the HANGAR"
+				banner_col = Color(0.3, 0.8, 1.0)
+			elif region_changed:
+				banner_sub = "ENTERING THE %s" % bg.region_name()
+			show_banner(banner_text, banner_sub, banner_col, 3.0, true)
+			spawn_ring(Game.CENTER, Color(1.0, 1.0, 1.0), 12.0)
