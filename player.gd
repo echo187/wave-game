@@ -1,6 +1,9 @@
 class_name Player
 extends Node2D
 
+var game  # back-ref to main: world entities live in the bullet-time
+# SubViewport, so get_parent() is NOT main (that once silently broke boss/enemy fire + SFX)
+
 var facing := 0.0
 var vel := Vector2.ZERO
 var spin_phase := 0.0
@@ -64,7 +67,7 @@ func _process(_delta: float) -> void:
 	if vel.length() > 3.0:
 		trail_tick += 1
 		if trail_tick % 2 == 0:
-			var g = get_parent()
+			var g = game
 			if g and g.has_method("spawn_trail"):
 				var dir := Vector2.from_angle(facing)
 				var boosting := Input.is_key_pressed(KEY_SHIFT) and stamina > 1.0
@@ -100,7 +103,7 @@ func update() -> void:
 		var was_full := charge >= 1.0
 		charge = minf(1.0, charge + 1.0 / 54.0)
 		if charge >= 1.0 and not was_full:
-			var g = get_parent()
+			var g = game
 			if g and g.has_method("play_sound"):
 				g.play_sound("charge_ready")
 

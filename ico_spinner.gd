@@ -1,6 +1,8 @@
 class_name IcoSpinner
 extends Node2D
 
+var game  # back-ref to main (set at spawn; parent is the bullet-time SubViewport)
+
 # A violet icosahedron that weaves in a wide sine. Medium HP, drops Speed.
 var active := true
 var hit_flash := 0.0

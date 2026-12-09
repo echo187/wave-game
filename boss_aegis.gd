@@ -1,6 +1,9 @@
 class_name BossAegis
 extends Node2D
 
+var game  # back-ref to main: world entities live in the bullet-time
+# SubViewport, so get_parent() is NOT main (that once silently broke boss/enemy fire + SFX)
+
 # Third boss: Aegis Prime. Icosahedron projection — pentagonal symmetry
 # (10-pointed star, nested pentagons, counter-rotating pentagram), emerald.
 # Signature: homing pressure. Drops the HOMING LANCE blaster (Mega Man style).
@@ -40,7 +43,7 @@ func update(target: Vector2) -> void:
 	match state:
 		"enter":
 			position.x -= 2.5
-			var g = get_parent()
+			var g = game
 			if g and g.has_method("spawn_trail"):
 				g.spawn_trail(position + Vector2(54.0, 0.0), Color(0.2, 0.95, 0.6), 2.4, 24)
 			if position.x < Game.WIDTH * 0.68:
@@ -61,7 +64,7 @@ func _enter_phase(p: int) -> void:
 	phase = p
 	state = "fight"
 	attack_timer = 60
-	var g = get_parent()
+	var g = game
 	if g:
 		if g.has_method("show_banner"):
 			g.show_banner("AEGIS  PHASE  %d" % p, "THE ICOSAHEDRON TURNS", Color(0.2, 0.95, 0.6), 1.6, false)
@@ -93,7 +96,7 @@ func _update_fight(target: Vector2) -> void:
 		current_pattern = patterns[randi() % patterns.size()]
 
 func _execute_pattern(_target: Vector2) -> void:
-	var g = get_parent()
+	var g = game
 	if not g:
 		return
 	match current_pattern:
@@ -162,7 +165,7 @@ func check_hit(b: Vector2, dmg: int, wid: String = "") -> bool:
 			active = false
 			state = "dying"
 			dying_timer = 60
-			var g = get_parent()
+			var g = game
 			if g:
 				if g.has_method("add_shake"):
 					g.add_shake(25.0)

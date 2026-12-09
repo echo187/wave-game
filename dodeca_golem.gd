@@ -1,6 +1,8 @@
 class_name DodecaGolem
 extends Node2D
 
+var game  # back-ref to main (set at spawn; parent is the bullet-time SubViewport)
+
 # A slow crimson dodecahedron tank. High HP, drops Shield, and splits into
 # two OctaDarts when destroyed.
 var active := true

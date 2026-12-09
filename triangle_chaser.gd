@@ -1,6 +1,8 @@
 class_name TriangleChaser
 extends Node2D
 
+var game  # back-ref to main (set at spawn; parent is the bullet-time SubViewport)
+
 var active := true
 var angle := 0.0
 var hit_flash := 0.0

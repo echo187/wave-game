@@ -1,6 +1,8 @@
 class_name OctaDart
 extends Node2D
 
+var game  # back-ref to main (set at spawn; parent is the bullet-time SubViewport)
+
 # A fast octahedron that darts across in a tight zigzag. Fragile, quick, drops XP.
 var active := true
 var hit_flash := 0.0

@@ -1,6 +1,9 @@
 class_name Boss
 extends Node2D
 
+var game  # back-ref to main: world entities live in the bullet-time
+# SubViewport, so get_parent() is NOT main (that once silently broke boss/enemy fire + SFX)
+
 var hp := 200
 var max_hp := 200
 var active := true
@@ -36,7 +39,7 @@ func _process(_delta: float) -> void:
 func update(target: Vector2) -> void:
 	if state == "enter":
 		position.x -= 2.5
-		var g = get_parent()
+		var g = game
 		if g and g.has_method("spawn_trail"):
 			g.spawn_trail(position + Vector2(46.0, 0.0), Color(1.0, 0.7, 0.3), 2.2, 22)
 		if position.x < Game.WIDTH * 0.72:
@@ -58,7 +61,7 @@ func update(target: Vector2) -> void:
 func _enter_phase(p: int) -> void:
 	phase = p
 	attack_timer = 0
-	var g = get_parent()
+	var g = game
 	if g:
 		if g.has_method("add_shake"):
 			g.add_shake(10.0 + p * 5.0)
@@ -94,7 +97,7 @@ func _update_fight(target: Vector2) -> void:
 		current_pattern = patterns[randi() % patterns.size()]
 
 func _execute_attack(target: Vector2) -> void:
-	var g = get_parent()
+	var g = game
 	match current_pattern:
 		"aimed_spread":
 			_fire_aimed_spread(g, target)

@@ -1,6 +1,8 @@
 class_name WaveWall
 extends Node2D
 
+var game  # back-ref to main (set at spawn; parent is the bullet-time SubViewport)
+
 # A vertical barrier that sweeps in from the right. Solid cells can be shot
 # open; open cells are safe gaps. If a solid cell reaches the player, it hits.
 var x := 0.0
