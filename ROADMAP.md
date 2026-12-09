@@ -22,7 +22,7 @@ How to read: **Maturity** = how fleshed out it is today (🟢 solid / 🟡 funct
 | 6 | XP / leveling (per run) | `player.gd` | 🟢 | level-ups unlock mods + scale stats |
 | 7 | Mods / equipment (3 slots) | `game_constants.gd` | 🟡 | only 5 mods; unlock-by-level |
 | 8 | Lives + continues + revives | `main.gd` | 🟢 | base 3/3, continue prompt |
-| 9 | Score + high score | `main.gd`, `hud.gd` | 🟢 | present; no multipliers (see combo, P0) |
+| 9 | Score + high score | `main.gd`, `hud.gd` | 🟢 | present; combo multiplier landed 2026-12-08 (see P0) |
 | 10 | Difficulty (E/N/H) **+ Hyper mode** | `main.gd`, `game_constants.gd:64-99` | 🟢 | mults on HP/spawn/drop/essence/lives; **Hyper mode verified shipped 2026-12-04** — standard/hyper pace mults + hyper-only OVERCLOCK toggle, HUD menu entries, own E/N/H on top |
 
 ### Enemies & bosses
@@ -162,7 +162,7 @@ the global `time_scale`.
 ## 4. Gameplay roadmap (still open)
 
 ### P0 — Quick wins
-- [ ] **Combo / kill-streak** — chain kills → score multiplier + juice (SFX pitch, flash). **Not in code today.** Impact: **high**, Effort: **S** — cheapest feel-bump left.
+- [x] **Combo / kill-streak** — **DONE 2026-12-08.** Chain kills inside a 2.5s window build a multiplier (2x/3x/4x/5x at 5/10/20/35 kills); taking a hit breaks the chain. Score = base × mult; SFX pitch climbs with the chain; HUD shows a color-ramping multiplier chip + draining window bar. Verified: `_test_combo.gd`, 22/22 checks, plus a real-render HUD capture. (`main.gd` + `hud.gd` + `sfx.gd`)
 - [ ] **Wave archetypes** — 3 set-piece flavors (wall gauntlet / swarm / nova storm) to replace linear `spawn_interval`. Impact: **high**, Effort: M
 - [ ] **Enemy behavior depth** — 2–3 more archetypes (strafe-burst, slow tank, dodge) + formations. Impact: med–high, Effort: M
 
@@ -187,7 +187,8 @@ the global `time_scale`.
 
 **Focus first (cheapest × highest impact, no file collisions):**
 1. ~~**G0.1 + G0.2**~~ — **DONE 2026-11-28** (`fx3d.gd`).
-2. **Combo / kill-streak** — `main.gd` + `hud.gd`; independent of graphics work. **← current top pick**
+2. ~~**Combo / kill-streak**~~ — **DONE 2026-12-08** (`main.gd` + `hud.gd` + `sfx.gd`).
+2a. **Wave archetypes / enemy behavior depth** — `main.gd` spawn section. **← current top pick**
 3. **G0.4 + the CA half of G0.3** — `fx3d.gd` light dir + chromatic aberration in the bullet-time
    shader (the infrastructure now exists, so CA is a few uniform + tap changes).
 4. **Wave archetypes** — `main.gd` spawn section.

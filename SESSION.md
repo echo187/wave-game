@@ -227,10 +227,30 @@ Code audit of the 2026-11-28 sprint (files touched after ROADMAP v2 was written 
   a null texture (`Parameter "t" is null` at `texture_2d_get`, then `save_png` on null). The
   documented pattern deliberately omits `--headless`. Keep it that way.
 
+## Combo / kill-streak — DONE, verified 22/22 (2026-12-08)
+- **Mechanics** (`main.gd`): `register_kill(base, at, col)` on both score sites (enemy +10,
+  boss +1000) — extends chain, score = base × `combo_mult()`. Tiers `COMBO_TIERS = [5,10,20,35]`
+  → 2x/3x/4x/5x cap; `COMBO_WINDOW = 2.5`s, decayed with **unscaled delta** so the chain
+  expires in real time even in bullet-time. Taking a shield hit calls `break_combo()`
+  (both collision sites). `combo_max` tracks the best chain; `reset_combo()` on new run.
+- **Feel** (`sfx.gd` + `hud.gd`): new `Sfx.combo()` 55ms blip, registered as `"combo"`,
+  **pitch_scale ramps 0.85→1.6 with chain length** (play_sound() gained a pitch param).
+  HUD: multiplier chip after SCORE — cyan→gold→amber→red by tier, swells via `combo_pop` —
+  plus quiet raw kill count and a 2px draining window bar.
+- **Verified:** `_test_combo.gd` (kept in repo — uses the `_initialize()` + frame-callback
+  pattern, **never `quit()` from `_init()`, that hangs the engine**) — 22/22 checks incl.
+  ladder, score math, break-on-damage, pitch ramp. Plus real-render capture (225KB) showing
+  the 3x chip mid-chain; 0 script errors. Harness deleted after, per house rules.
+- **Env gotchas this session:** (1) `--headless` can't capture screenshots in this build —
+  use the windowed binary (re-confirms the bullet-time note). (2) git started refusing the
+  repo with "dubious ownership" (dir owned by a different Windows SID than the shell user);
+  fixed via `git config --global --add safe.directory C:/wave-game`. (3) `--check-only` can't
+  see autoloads (`Meta`/`Game` errors are false positives).
+
 ## Next steps
-1. **Combo / kill-streak** is the current top pick (ROADMAP §5) — `main.gd` + `hud.gd`, no collision
-   with graphics work. Needs user sign-off on the design before implementation.
-2. Then: chromatic aberration in the bullet-time shader (infra now exists) + G0.4 light direction.
+1. ~~Combo / kill-streak~~ — **DONE 2026-12-08** (see section above).
+2. **Wave archetypes / enemy behavior depth** is the current top pick (ROADMAP §5). Or:
+   chromatic aberration in the bullet-time shader (infra now exists) + G0.4 light direction.
 3. Then: wave archetypes (replaces the linear `spawn_interval` director).
 4. Older, still open: user playtests on Hangar feel + essence balance (System #1) and Tier-2 polish.
 

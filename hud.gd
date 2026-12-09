@@ -359,6 +359,33 @@ func _draw_game() -> void:
 	draw_string(f, Vector2(20, 32), "SCORE  %d" % game.score, HORIZONTAL_ALIGNMENT_LEFT, 300, 20, sg)
 	draw_string(f, Vector2(20, 32), "SCORE  %d" % game.score, HORIZONTAL_ALIGNMENT_LEFT, 300, 20, Color(0.9, 0.9, 1.0))
 	draw_string(f, Vector2(20, 56), "WAVE  %d" % game.level, HORIZONTAL_ALIGNMENT_LEFT, 300, 15, Color(0.6, 0.7, 1.0))
+	# --- combo / kill-streak: multiplier chip + depleting chain-window bar ---
+	if game.combo > 0:
+		var mult: int = game.combo_mult()
+		# ramp: cyan base -> gold -> amber -> hot red as the chain escalates
+		var cc := Color(0.5, 0.95, 1.0)
+		if mult >= 5:
+			cc = Color(1.0, 0.35, 0.25)
+		elif mult >= 3:
+			cc = Color(1.0, 0.6, 0.2)
+		elif mult >= 2:
+			cc = Color(1.0, 0.9, 0.3)
+		# the chip swells briefly on each kill so a gained kill reads instantly
+		var pop: float = 1.0 + game.combo_pop * 0.4
+		var chip := "%dx" % mult
+		var sw := f.get_string_size("SCORE  %d" % game.score, HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x
+		var mx := 20.0 + sw + 14.0
+		var cg := cc
+		cg.a = 0.25
+		draw_string(f, Vector2(mx, 32), chip, HORIZONTAL_ALIGNMENT_LEFT, 200, int(15.0 * pop) + 3, cg)
+		draw_string(f, Vector2(mx, 32), chip, HORIZONTAL_ALIGNMENT_LEFT, 200, int(15.0 * pop), cc)
+		# raw kill count, quieter, tucked just after the multiplier
+		draw_string(f, Vector2(mx + 30.0, 31), "%d" % game.combo, HORIZONTAL_ALIGNMENT_LEFT, 120, 12, Color(0.75, 0.8, 0.95, 0.65))
+		# chain window draining - tells you how long you have to land the next kill
+		var bw := 90.0
+		var frac := clampf(game.combo_timer / game.COMBO_WINDOW, 0.0, 1.0)
+		draw_rect(Rect2(20.0, 39.0, bw, 2.0), Color(0.13, 0.18, 0.3, 0.8))
+		draw_rect(Rect2(20.0, 39.0, bw * frac, 2.0), Color(cc.r, cc.g, cc.b, 0.9))
 	# run essence (banked as you collect shards)
 	var er := Color(0.45, 0.9, 1.0)
 	er.a = 0.85

@@ -208,6 +208,22 @@ static func charge_ready() -> AudioStreamWAV:
 		out[i] = sin(TAU * f * float(i % per) / float(RATE)) * env * 0.5
 	return _stream(out)
 
+# Combo tick: very short bright blip. Kept short (~55ms) and quiet because it fires on
+# every single kill; the rising PITCH is applied by the caller via pitch_scale, so this is
+# rendered at a base note and pitched up as the chain grows.
+static func combo() -> AudioStreamWAV:
+	var n := int(RATE * 0.055)
+	var out := PackedFloat32Array()
+	out.resize(n)
+	var phase := 0.0
+	var f := 880.0   # A5 - pitched up per chain step by main.gd
+	for i in n:
+		var t := float(i) / float(n)
+		phase += TAU * (f * (1.0 + t * 0.35)) / float(RATE)   # slight upward chirp
+		var env := pow(1.0 - t, 2.2) * minf(t * 30.0, 1.0)   # fast attack, snappy tail
+		out[i] = (sin(phase) * 0.6 + sin(phase * 2.0) * 0.25) * env * 0.5
+	return _stream(out)
+
 # Charge shot: heavy falling zap (saw sweep) + noise crack
 static func charge_shot() -> AudioStreamWAV:
 	var n := int(RATE * 0.45)

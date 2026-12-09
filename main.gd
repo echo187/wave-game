@@ -47,6 +47,53 @@ var lives := 3
 var continues := 3
 var chrono_active := false
 var chrono_blend := 0.0   # 0..1 smoothed fade for the bullet-time look
+
+# --- Combo / kill-streak -------------------------------------------------------
+# Chain kills inside the window to build a score multiplier; getting hit drops it.
+# combo     = kills in the current chain
+# combo_timer = seconds left before the chain expires (0 = no chain)
+# combo_pop = 0..1 decaying "just gained a kill" pulse used by the HUD for a pop
+const COMBO_WINDOW := 2.5          # seconds between kills to keep the chain alive
+const COMBO_TIERS := [5, 10, 20, 35]   # kill counts that raise the multiplier
+const COMBO_MAX_MULT := 5
+
+var combo := 0
+var combo_timer := 0.0
+var combo_max := 0                # best chain this run (shown on gameover)
+var combo_pop := 0.0              # HUD flourish: spikes to 1 on each kill, decays
+
+# Score multiplier for the current chain. 0 kills = 1x, then 2x/3x/4x/5x by tier.
+func combo_mult() -> int:
+	var m := 1
+	for threshold in COMBO_TIERS:
+		if combo >= int(threshold):
+			m += 1
+	return mini(m, COMBO_MAX_MULT)
+
+# Award a kill: extend the chain, apply the multiplier, escalate the SFX pitch.
+func register_kill(base_points: int, at: Vector2, col: Color) -> void:
+	combo += 1
+	combo_timer = COMBO_WINDOW
+	combo_pop = 1.0
+	combo_max = maxi(combo_max, combo)
+	score += base_points * combo_mult()
+	# pitch climbs with the chain so escalation is audible, not just numeric
+	play_sound("combo", lerpf(0.85, 1.6, clampf(float(combo) / 35.0, 0.0, 1.0)))
+	spawn_ring(at, col, 6.0 + float(combo_mult()) * 2.0)
+
+# Chain broken by taking a hit. Returns true if a chain was actually lost.
+func break_combo() -> bool:
+	var had := combo >= 3   # only worth celebrating a lost 3+ chain
+	combo = 0
+	combo_timer = 0.0
+	return had
+
+# Reset on a new run.
+func reset_combo() -> void:
+	combo = 0
+	combo_timer = 0.0
+	combo_pop = 0.0
+	combo_max = 0
 # --- Bullet-time grade.
 # A SubViewport re-renders the world layer (background + entities + particles) and a
 # full-screen quad samples that texture through bullet_time.gdshader. The HUD is
@@ -84,6 +131,7 @@ func _ready() -> void:
 		"pickup": Sfx.pickup_whoosh(),
 		"denied": Sfx.denied(),
 		"essence": Sfx.essence(),
+		"combo": Sfx.combo(),
 		"enemy_shot": Sfx.enemy_shot(),
 	}
 	for k in defs:
@@ -228,9 +276,11 @@ func spawn_sparks(x: Vector2, col: Color, n: int = 4) -> void:
 		add_world(p)
 		particles.append(p)
 
-func play_sound(n: String) -> void:
+func play_sound(n: String, pitch: float = 1.0) -> void:
 	if sfx.has(n):
-		(sfx[n] as AudioStreamPlayer).play()
+		var p := sfx[n] as AudioStreamPlayer
+		p.pitch_scale = pitch
+		p.play()
 
 func _end_game(play_crash: bool) -> void:
 	# Lost your shield: spend a life and respawn (full shield + brief invincibility).
@@ -591,6 +641,7 @@ func start_game() -> void:
 		boss.queue_free()
 		boss = null
 	score = 0
+	reset_combo()
 	level = 1
 	spawn_timer = 0
 	boss_count = 0
@@ -852,6 +903,15 @@ func _process(delta: float) -> void:
 	# banner countdown
 	if banner_t > 0.0:
 		banner_t = maxf(banner_t - delta, 0.0)
+	# --- combo: decay the chain window and the HUD pop (unscaled delta, so the
+	#     chain expires in real time even while chrono/bullet-time is active) ---
+	if combo > 0:
+		combo_timer -= delta
+		if combo_timer <= 0.0:
+			combo = 0
+			combo_timer = 0.0
+	if combo_pop > 0.0:
+		combo_pop = maxf(0.0, combo_pop - delta * 4.0)
 	if cam:
 		if shake > 0.0:
 			cam.offset = Vector2(randf_range(-shake, shake), randf_range(-shake, shake))
@@ -935,7 +995,7 @@ func step_game() -> void:
 		for e in enemies:
 			if e.check_hit(b.position):
 				play_sound("break")
-				score += 10
+				register_kill(10, e.position, Color(1.0, 0.6, 0.3))
 				if e is WaveWall:
 					# cell shattered — burst at the seam
 					spawn_sparks(b.position, Color(1.0, 0.45, 0.45), 5)
@@ -1007,6 +1067,7 @@ func step_game() -> void:
 		elif player.invuln == 0 and player.invincible == 0 and e.check_col(player.position):
 			if player.shield_hp > 0:
 				player.shield_hp -= 1
+				break_combo()   # getting hit costs you the streak
 				player.invuln = 60
 				play_sound("break")
 				add_shake(10.0)
@@ -1032,6 +1093,7 @@ func step_game() -> void:
 			spawn_sparks(eb.position, Color(1.0, 0.4, 0.5), 4)
 			if player.shield_hp > 0:
 				player.shield_hp -= 1
+				break_combo()   # enemy fire costs you the streak too
 				player.invuln = 60
 				add_shake(10.0)
 				add_flash(Color(1.0, 0.25, 0.25), 0.30)
@@ -1043,9 +1105,10 @@ func step_game() -> void:
 		boss.update(player.position)
 		if not boss.active:
 			var boss_weapon: String = boss.weapon_id
+			var boss_pos: Vector2 = boss.position   # capture before freeing
 			boss.queue_free()
 			boss = null
-			score += 1000
+			register_kill(1000, boss_pos, Color(1.0, 0.9, 0.4))
 			level += 1
 			Meta.save_autosave(self)  # wave-clear checkpoint
 			play_sound("level_up")
