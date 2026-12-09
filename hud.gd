@@ -468,7 +468,7 @@ func _draw_game() -> void:
 	# boss bar
 	if game.boss:
 		var bf := clampf(float(game.boss.hp) / float(game.boss.max_hp), 0.0, 1.0)
-		_center(f, w / 2.0, 40.0, "BOSS", 18, Color(1.0, 0.4, 0.4))
+		_center(f, w / 2.0, 40.0, game.boss.boss_name, 18, Color(1.0, 0.4, 0.4))
 		var bc := Color(1.0, 0.0, 1.0).lerp(Color(1, 1, 0), 1.0 - bf)
 		_bar(180.0, 50.0, w - 360.0, 12.0, bf, bc)
 		_diamond(172.0, 56.0, 5.0, bc)

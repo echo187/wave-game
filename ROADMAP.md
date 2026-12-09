@@ -1,4 +1,4 @@
-# Sacred Geometry — Development Roadmap (v4)
+# Sacred Geometry — Development Roadmap (v5)
 
 _Last updated: 2026-12-08 — v4: documents the **bullet-time / chrono post-processing system**
 (shipped 2026-12-04 but absent from v3), corrects two stale claims about it, and records the
@@ -6,6 +6,26 @@ project's first git commit. v1 preserved in `ROADMAP_v1.md`._
 
 How to read: **Maturity** = how fleshed out it is today (🟢 solid / 🟡 functional-but-thin / 🔴 thin).
 **Impact** = how much it improves the game. **Effort** = S / M / L.
+
+---
+
+## 0. v5 Backlog — Playtest Requests (ranked by ease × impact)
+
+Added 2026-12-08 from playtest feedback. **Tier 1 = do first.** Effort: S / M / L.
+
+| # | Status | Idea | Effort | Impact | Notes |
+|---|--------|------|--------|--------|-------|
+| 0a | ✅ done | Boss-spawn skip bug: `score % 600 == 0` only fired on the *exact* frame score hit a multiple of 600; variable score chunks skipped windows, so bosses "never appeared" | S | critical | Replaced with `next_boss_score` threshold counter; verified score 655→1255 both spawn. HUD bar now shows the boss **name**, not generic "BOSS" |
+| 1 | ⬜ | **Mouse capture**: `Input.mouse_mode = MOUSE_MODE_CONFINED` during gameplay — cursor locked to window, auto-released by Alt-Tab / Win key exactly as desired | S | high | One-liner at state transitions in `main.gd`; restore `MOUSE_MODE_VISIBLE` in menus/pause |
+| 2 | ⬜ | **Fullscreen without quality loss** | S | high | Game is 100% vector `_draw()` — set stretch mode `canvas_items` + aspect `keep`: re-rasterizes at output resolution, zero blur. Add F11 toggle + window-mode switch |
+| 3 | ⬜ | **3D powerups** | S–M | medium | `fx3d.gd` already has the software 3D renderer — spin wireframe platonic solids on pickup crates |
+| 4 | ⬜ | **Graphics settings menu** | M | medium | Toggles for bloom / screen-shake / particles / FPS cap / fullscreen; persist to `user://settings.cfg`; most hooks already exist |
+| 5 | ⬜ | **Per-level backgrounds (nebula imagery)** | M | high | NASA/ESA public-domain nebula photos as parallax layers + per-level palette tint so each wave feels like a new region |
+| 6 | ⬜ | **Audio quality pass** | S–M | medium | Master bus compressor + limiter, per-bus EQ, headroom trim — cheap lift before adding music |
+| 7 | ⬜ | **MIDI-style music** | M–L | high | Godot has no native `.mid` playback: pre-render OGG loops offline (fluidsynth) or extend the procedural SFX engine into layered synth music; per-level tracks |
+| 8 | ⬜ | **Map / progression system** | M | medium | Arena is single-screen — decide between a wave-progression track ("where am I in the run") vs an enemy/boss radar; scope TBD |
+
+**Recommended order:** 1 → 2 → 3 (quick wins first), then 4 → 5 → 6, with 7–8 as the big swing.
 
 ---
 

@@ -1,6 +1,9 @@
 class_name StarNova
 extends Node2D
 
+var game  # back-ref to main: world entities live in the bullet-time
+# SubViewport, so get_parent() is NOT main (that once silently broke boss/enemy fire + SFX)
+
 # A gold stellated-dodecahedron star. Drifts in slowly and fires aimed shots
 # at the player. The first shooter in the game. Drops Weapon.
 var active := true
@@ -36,7 +39,7 @@ func update(target: Vector2) -> void:
 	fire_timer -= 1.0
 	if fire_timer <= 0.0 and position.x < Game.WIDTH - 60.0 and position.x > 100.0:
 		var dir := (target - position).normalized()
-		var g = get_parent()
+		var g = game
 		if g and g.has_method("spawn_enemy_bullet"):
 			g.spawn_enemy_bullet(position, dir * 5.2 * Game.total_mult("bullet_speed"))
 			g.play_sound("enemy_shot")

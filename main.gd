@@ -6,6 +6,7 @@ var state := "menu"
 var player
 var boss
 var boss_count := 0
+var next_boss_score := 600
 const BOSS_SOLSTICE := preload("res://boss.gd")
 const BOSS_MERKABA := preload("res://boss_merkaba.gd")
 const BOSS_AEGIS := preload("res://boss_aegis.gd")
@@ -694,6 +695,7 @@ func start_game() -> void:
 	if player:
 		player.queue_free()
 	player = Player.new()
+	player.game = self
 	player.position = Vector2(220.0, Game.HEIGHT * 0.5)
 	add_world(player)
 	Meta.apply_to_player(player)
@@ -705,6 +707,7 @@ func start_game() -> void:
 		boss.queue_free()
 		boss = null
 	score = 0
+	next_boss_score = 600
 	reset_combo()
 	level = 1
 	spawn_timer = 0
@@ -848,6 +851,7 @@ func _spawn_of(kind: String) -> void:
 		"golem":
 			e = DodecaGolem.new()
 			e.setup(player.level)
+	e.game = self
 	add_world(e)
 	enemies.append(e)
 	# difficulty: scale enemy HP and drop chance
@@ -1037,8 +1041,9 @@ func step_game() -> void:
 				powerups.append(pu)
 
 	# Boss trigger
-	if score > 0 and score % 600 == 0 and boss == null:
+	if score >= next_boss_score and boss == null:
 		boss_count += 1
+		next_boss_score += 600
 		match boss_count % 3:
 			1:
 				boss = BOSS_SOLSTICE.new()
@@ -1046,6 +1051,7 @@ func step_game() -> void:
 				boss = BOSS_MERKABA.new()
 			_:
 				boss = BOSS_AEGIS.new()
+		boss.game = self
 		add_world(boss)
 		boss.setup(player.level)
 		boss.hp = int(ceil(float(boss.hp) * Game.total_mult("enemy_hp")))
