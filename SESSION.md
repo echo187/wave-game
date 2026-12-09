@@ -24,6 +24,15 @@ verified working and documented in ROADMAP v4 §3a._
 - `game_constants.gd` — autoload (WIDTH/HEIGHT/CENTER, mod data)
 
 ## Done + approved by user
+- **3D-fidelity sprint part 1** (2026-12-09, commit `811ccea`): **G1.3 camera director** in
+  `main.gd` (look-ahead pan `cam_look`, impact zoom-punch `cam_zoom_pulse` via `add_shake`,
+  chrono dolly `cam_dolly`; `_mouse_to_world` reads cam live → aim unaffected) + **G1.2-lite
+  perspective floor** in `background.gd` (true floor plane + fog gradient + sun glitter replaces
+  the side-fan grid; base gradient overscans 48px + end caps — must stay <60px or spawn pop-ins
+  show past the letterbox bars). Verified via windowed capture: pan/roll/punch/dolly telemetry +
+  `_g1_move.png` / `_g1_chrono.png`. Godot 4 API gotchas hit: `lerp()` → Variant (use `lerpf`),
+  no `Color.with_alpha` (use `copy()` + `.a`), per-vertex colors need `draw_polygon` (the
+  `draw_colored_polygon` overload takes a single Color).
 - **Tier-1 visual polish** (all in `main.gd`): neon bloom (WorldEnvironment), bullet trails,
   particle bursts, shockwave rings, screen shake, hit-stop, screen flash. User approved.
 - **Powerup spawn fix** (they had been missing). User approved.

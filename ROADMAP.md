@@ -171,7 +171,8 @@ the global `time_scale`.
 ### G1 — Depth & stage (M effort)
 - [ ] **G1.1 Depth layers** — z on enemies/shards/particles → parallax + scale + fade. Impact: **high**, Effort: M
 - [ ] **G1.2 Grid-floor reflections** — mirror entities below horizon with falloff. Impact: med–high, Effort: M
-- [ ] **G1.3 Camera work** — look-ahead toward player, zoom pulse on hit/boss, subtle tilt on banners. Impact: med, Effort: S–M
+  - **G1.2-lite DONE 2026-12-09** (`background.gd`): the side-fan grid replaced with a true perspective floor — horizon at `HORIZON_FRAC`, vanishing point under the sun, longitudinal fan to the near edge, accelerating cross rungs, smooth per-vertex fog gradient, sun-glitter column. Base gradient gets 48px overscan + end caps (stay <60px or enemy spawn pop-ins show past the letterbox bars) so camera pan/roll never exposes bare edges.
+- [x] **G1.3 Camera work** — **DONE 2026-12-09** (`main.gd` director block): eased look-ahead pan toward player travel (`cam_look`, ±16px), impact zoom-punch riding `add_shake` (`cam_zoom_pulse`, exp decay), chrono dolly-in (`cam_dolly` → 1.045), layered on the existing shake/roll. `_mouse_to_world` reads `cam.position`/`zoom` live so aim stays true. Verified: pan tracks travel, punch zoom 1.022 at impact, dolly eases 1.0→1.045.
 - [ ] **G1.4 3-D trails** — projectile/boss trails as depth-projected ribbons. Impact: med, Effort: M
 - [ ] **G1.5 Boss spectacle** — god-rays / lens flare on entrance + phase transitions. Impact: med, Effort: S–M
 - [ ] **G1.6 Enemy/boss restyle carryover** — ship sprint intent (mined from old chat `3bw5xLi`, 2026-11-28): apply the ship's rotating-3D + color-gradient style to ALL enemies/bosses, and sacred-geometry pattern (flower-of-life) on outer rings. Only partially landed. Impact: med–high, Effort: M
