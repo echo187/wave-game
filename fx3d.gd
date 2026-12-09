@@ -851,3 +851,64 @@ static func stellated(c: CanvasItem, center: Vector2, size: float, ax: float, ay
 # (legacy name) — now a true small stellated dodecahedron.
 static func star(c: CanvasItem, center: Vector2, size: float, ax: float, ay: float, az: float, col: Color, width: float, glow: float, persp: float = 3.2, face_alpha: float = 0.30, depth: float = 1.0) -> void:
 	stellated(c, center, size, ax, ay, az, col, width, glow, maxf(persp, 3.2), maxf(face_alpha, 0.25), depth)
+
+
+# --- Sacred-geometry rings (G1.6) ------------------------------------------
+# Star rings, hexagrams, pentagrams and the flower-of-life rosette, drawn as
+# glow + core polyline passes so they sit with the chroma style. Bosses wear
+# these as outer sigil rings; spin is radians, alpha scales the whole sigil.
+enum Sacred { STAR = 0, HEXAGRAM, PENTAGRAM, FLOWER }
+
+static func sacred_ring(c: CanvasItem, center: Vector2, radius: float, spin: float, col: Color, pattern: int, width: float = 1.4, alpha: float = 1.0, points: int = 12) -> void:
+	if alpha <= 0.01 or radius <= 0.5:
+		return
+	var a := clampf(alpha, 0.0, 1.0)
+	var gc := col
+	gc.a = 0.16 * a
+	var mc := col
+	mc.a = 0.8 * a
+	match pattern:
+		Sacred.STAR:
+			var n := maxi(4, points) * 2
+			var ps := PackedVector2Array()
+			for i in n:
+				var ang := spin + TAU * float(i) / float(n)
+				var rr := radius if i % 2 == 0 else radius * 0.82
+				ps.append(center + Vector2.from_angle(ang) * rr)
+			ps.append(ps[0])
+			c.draw_polyline(ps, gc, width + 4.0)
+			c.draw_polyline(ps, mc, width)
+		Sacred.HEXAGRAM:
+			for k in 2:
+				var ph := PackedVector2Array()
+				for i in 3:
+					var ang := spin + TAU * float(i) / 3.0 + float(k) * PI / 3.0
+					ph.append(center + Vector2.from_angle(ang) * radius)
+				ph.append(ph[0])
+				c.draw_polyline(ph, gc, width + 4.0)
+				c.draw_polyline(ph, mc, width)
+		Sacred.PENTAGRAM:
+			var pp := PackedVector2Array()
+			for i in [0, 2, 4, 1, 3, 0]:
+				var ang := spin + TAU * float(i) / 5.0
+				pp.append(center + Vector2.from_angle(ang) * radius)
+			c.draw_polyline(pp, gc, width + 4.0)
+			c.draw_polyline(pp, mc, width)
+		Sacred.FLOWER:
+			# Flower of Life: centre circle + six petals (radius r/2, centres
+			# one r/2 out) inside a bounding rim — the classic 7+1 rosette.
+			var pr := radius * 0.5
+			for i in 7:
+				var cc := center
+				if i > 0:
+					cc = center + Vector2.from_angle(spin + TAU * float(i - 1) / 6.0) * pr
+				var pf := PackedVector2Array()
+				for k in 29:
+					pf.append(cc + Vector2.from_angle(TAU * float(k) / 28.0) * pr)
+				c.draw_polyline(pf, gc, width + 3.0)
+				c.draw_polyline(pf, mc, width)
+			var rim := PackedVector2Array()
+			for k in 49:
+				rim.append(center + Vector2.from_angle(TAU * float(k) / 48.0) * radius)
+			c.draw_polyline(rim, gc, width + 3.0)
+			c.draw_polyline(rim, mc, width * 0.8)

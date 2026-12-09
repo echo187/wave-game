@@ -229,6 +229,14 @@ func _draw() -> void:
 	# 3D Solstice: chroma dodecahedron core (the sacred solid)
 	var d := Fx3d.solid_data("dodeca")
 	Fx3d.chroma(self, Vector2.ZERO, R * 0.6, spin, -0.5, hue, sat, 1.0, 2.0, 0.2, 0.8, d["verts"], d["faces"], d["edges"])
+	# Sacred-geometry sigil rings (G1.6): 12-point star + hexagram + flower
+	# rosette, counter-rotating; flare on telegraph, burst outward on death.
+	var dpr := float(death_timer) / 60.0
+	var ra := (1.0 - dpr) * (0.5 + 0.45 * telegraph_glow)
+	var rx := 1.0 + dpr * 0.9 + telegraph_glow * 0.1
+	Fx3d.sacred_ring(self, Vector2.ZERO, R * 1.22 * rx, t * 0.3, base_col, Fx3d.Sacred.STAR, 1.5, ra, 12)
+	Fx3d.sacred_ring(self, Vector2.ZERO, R * 1.0 * rx, -t * 0.45, base_col.lerp(Color.WHITE, 0.25), Fx3d.Sacred.HEXAGRAM, 1.2, ra * 0.9)
+	Fx3d.sacred_ring(self, Vector2.ZERO, R * 0.74 * rx, t * 0.18, base_col, Fx3d.Sacred.FLOWER, 1.0, ra * 0.65)
 	# Center glow core
 	var glow := base_col
 	glow.a = 0.25 + 0.15 * sin(t * 4.0)

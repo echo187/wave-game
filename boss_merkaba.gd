@@ -207,6 +207,19 @@ func _draw() -> void:
 	# 3D Merkaba: two interpenetrating chroma tetrahedra
 	Fx3d.chroma(self, Vector2.ZERO, R * 0.62, spin, -0.5, hue, sat, 1.0, 2.0, 0.2, 0.8, du["verts"], du["faces"], du["edges"])
 	Fx3d.chroma(self, Vector2.ZERO, R * 0.62, spin, -0.5, fposmod(hue + 0.5, 1.0), sat, 1.0, 2.0, 0.2, 0.8, dd["verts"], dd["faces"], dd["edges"])
+	# Sacred-geometry sigil rings (G1.6): twin counter-rotating hexagrams
+	# frame the merkaba; a slow flower rosette turns inside them.
+	var mpr := 0.0
+	if state == "dying":
+		mpr = 1.0 - float(dying_timer) / 60.0
+	var mtg := 0.0
+	if state == "telegraph":
+		mtg = 0.5 + 0.5 * sin(t * 20.0)
+	var ma := (1.0 - mpr) * (0.5 + 0.45 * mtg)
+	var mx := 1.0 + mpr * 0.9 + mtg * 0.12
+	Fx3d.sacred_ring(self, Vector2.ZERO, R * 1.2 * mx, t * 0.35, base_col, Fx3d.Sacred.HEXAGRAM, 1.6, ma)
+	Fx3d.sacred_ring(self, Vector2.ZERO, R * 1.2 * mx, -t * 0.35 + PI / 6.0, base_col.lerp(Color.WHITE, 0.2), Fx3d.Sacred.HEXAGRAM, 1.1, ma * 0.6)
+	Fx3d.sacred_ring(self, Vector2.ZERO, R * 0.78 * mx, -t * 0.2, base_col, Fx3d.Sacred.FLOWER, 1.0, ma * 0.6)
 	# Center core
 	var glow := base_col
 	glow.a = 0.3 + 0.2 * sin(t * 4.0)

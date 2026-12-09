@@ -218,6 +218,19 @@ func _draw() -> void:
 	var d := Fx3d.solid_data("ico")
 	# 3D Aegis: chroma icosahedron shield dome
 	Fx3d.chroma(self, Vector2.ZERO, R * 0.6, spin, -0.5, hue, sat, 1.0, 2.0, 0.2, 0.8, d["verts"], d["faces"], d["edges"])
+	# Sacred-geometry sigil rings (G1.6): 10-point star ring (the icosahedron's
+	# vertex count) + pentagram + flower rosette — the shield's sigil layers.
+	var apr := 0.0
+	if state == "dying":
+		apr = 1.0 - float(dying_timer) / 60.0
+	var atg := 0.0
+	if state == "telegraph":
+		atg = 0.5 + 0.5 * sin(t * 20.0)
+	var aa := (1.0 - apr) * (0.5 + 0.45 * atg)
+	var ax := 1.0 + apr * 0.9 + atg * 0.12
+	Fx3d.sacred_ring(self, Vector2.ZERO, R * 1.22 * ax, -t * 0.25, base_col, Fx3d.Sacred.STAR, 1.5, aa, 10)
+	Fx3d.sacred_ring(self, Vector2.ZERO, R * 1.0 * ax, t * 0.4, base_col.lerp(Color.WHITE, 0.2), Fx3d.Sacred.PENTAGRAM, 1.3, aa * 0.85)
+	Fx3d.sacred_ring(self, Vector2.ZERO, R * 0.72 * ax, -t * 0.2, base_col, Fx3d.Sacred.FLOWER, 1.0, aa * 0.6)
 	# Center core
 	var glow := base_col
 	glow.a = 0.3 + 0.2 * sin(t * 4.0)
