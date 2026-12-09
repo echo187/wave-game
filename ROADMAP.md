@@ -178,8 +178,44 @@ the global `time_scale`.
   - **Veil half of item 3 DONE 2026-12-09** (`atmosphere.gd`, z_index 6 in the graded world): two slow drifting foreground nebula veils + a vignette wash that dim the starfield behind, giving camera-side parallax separation. Boss god-rays/flare still open.
 - [x] **G1.6 Enemy/boss restyle carryover** — **DONE 2026-12-09**: new `fx3d.gd::sacred_ring` (STAR/HEXAGRAM/PENTAGRAM/FLOWER-of-life polylines, glow+core two-pass, chroma style). Bosses wear counter-rotating sigil rings — Solstice: 12-pt star + hexagram + rosette; Merkaba: twin hexagrams + rosette; Aegis: 10-pt star (icosahedron vertex count) + pentagram + rosette. Rings flare with telegraph, swell + burst outward on death. Gotcha found: `(ps as PackedVector2Array).append(...)` appends to a copy-on-write temp and vanishes — never cast Packed arrays. Verified via `_cap6.gd` (9 snaps, 0 errors). Impact: med–high, Effort: M
 
-### G2 — Decision point (L effort)
-- [ ] **G2.1 Path C true 3-D** (or hybrid SubViewport environment) — only after A+B land and the look is evaluated. Impact: high (if wanted), Effort: **L–XL**
+### G2 — True 3-D conversion (the current focus — user decision 2026-12-09)
+
+> **Status: DECIDED — go real 3-D.** The fake-3D line systems are **removed** (G2.0 below).
+> Godot is a first-class 3-D engine; the 2.5-D layer was an architectural choice, not a
+> capability limit. The arena is a fixed play-plane, so this is the *easy* case: gameplay
+> math stays 2-D, only the **rendering** becomes real 3-D under a `Camera3D`.
+
+- [x] **G2.0 Strip the fake-3-D lines** — **DONE 2026-12-09** (`background.gd`): removed the
+  perspective floor grid (`_draw_grid` + dead `grid_offset`), the background merkaba deco
+  (`_draw_structure`) and the wireframe distant props (`_draw_distant` + `_init_distant`), and
+  the star sparkle cross-lines (now halo-only). Backdrop is pure space (nebula/bokeh/stars) —
+  verified via `_cap8.gd` (`_g20_menu.png` / `_g20_play.png`), 0 parse errors, 300→286 lines.
+  *Left in place for now:* entity wireframes (player ship, enemies, aegis hex) — these are the
+  current art and get replaced by real meshes in G2.3–G2.5.
+- [ ] **G2.1 Camera3D + World3D shell** (M effort) — add a `Camera3D` looking down the fixed
+  arena plane; keep `_mouse_to_world` mapping mouse→plane through the real camera. Port the
+  G1.3 director (look-ahead pan, zoom-punch, chrono dolly) onto real camera transforms. This is
+  the foundation every later slice hangs on.
+- [ ] **G2.2 Real floor + sky** (M effort) — a textured/emissive plane mesh receding to a true
+  vanishing point + a skybox/gradient environment, replacing the 2-D floor. Fog + depth-of-field
+  come free from the 3-D renderer (no more y→scale + alpha-haze hacks).
+- [ ] **G2.3 Ship as a mesh** (M effort) — replace the player's canvas polyline with a
+  `MeshInstance3D` (real normals + material), lit by scene lights. Keeps 2-D collision/aim.
+- [ ] **G2.4 Enemies & bosses as meshes** (L effort) — icosahedron/dodecahedron/custom meshes for
+  ico_spinner, chasers, merkaba, aegis, solstice; the G1.6 sigil rings become emissive 3-D
+  geometry. Wireframes retire as meshes land.
+- [ ] **G2.5 Lighting, bloom & materials** (M effort) — real emissive materials + WorldEnvironment
+  bloom/glow (replaces fake glow rings), per-region light rigs, optional real-time shadows.
+- [ ] **G2.6 Particles, bullets & trails in 3-D** (M effort) — `GPUParticles3D` for the effect
+  pool; bullets/trails as 3-D geometry (retires the G1.4 2-D depth ribbon + `fx3d.gd` projection).
+- [ ] **G2.7 HUD/overlay reconciliation** (S–M) — canvas HUD stays on top (correct), but banner /
+  vignette / flash layers must sit above the 3-D viewport cleanly.
+
+**Sequencing rule:** each slice ships behind a verified windowed capture snap before the next
+begins (the `_cap*.gd` pattern). No big-bang rewrites. If any slice looks worse than the
+wireframe it replaces, revert that slice.
+
+- [ ] ~~**G2.1 Path C true 3-D** (or hybrid SubViewport environment)~~ — **superseded** by G2.1–G2.7 above.
 
 ---
 

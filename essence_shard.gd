@@ -19,6 +19,10 @@ func update() -> void:
 		active = false
 		position += vel
 		vel *= 0.94
+	# Depth staging (G1.1): drops read far when they land high on the floor.
+	var st := Fx3d.stage(position.y)
+	scale = Vector2(st.x, st.x)
+	modulate = Color(1.0, 1.0, 1.0, st.y)
 
 func check_collect(p: Vector2) -> bool:
 	if p.distance_to(position) < 32.0:

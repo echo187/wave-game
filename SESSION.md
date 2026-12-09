@@ -24,6 +24,16 @@ verified working and documented in ROADMAP v4 §3a._
 - `game_constants.gd` — autoload (WIDTH/HEIGHT/CENTER, mod data)
 
 ## Done + approved by user
+- **G2.0 fake-3-D line strip + true-3-D plan** (2026-12-09): user rejected the 2.5-D line
+  look ("lines someone drew on the screen") and chose **real 3-D** as the go-forward path.
+  `background.gd` lost the perspective floor grid (`_draw_grid`/`grid_offset`), the merkaba
+  deco (`_draw_structure`), the wireframe distant props (`_draw_distant`/`_init_distant`), and
+  star sparkle cross-lines (halo-only now) — 401→286 lines, backdrop is pure nebula/bokeh/space.
+  Verified via `_cap8.gd` (`_g20_menu.png`/`_g20_play.png`), 0 errors. ROADMAP §G2 rewritten as
+  a phased **G2.0–G2.7** conversion plan (Camera3D shell → floor/sky → ship mesh → enemy meshes
+  → lighting/bloom → particles → HUD), each slice capture-verified before the next. Entity
+  wireframes (ship/enemies/aegis) intentionally left until meshes replace them (G2.3+).
+  Gotcha: `--headless` capture hangs on `get_viewport().get_texture()` — run windowed + `timeout`.
 - **3D-fidelity sprint part 2** (2026-12-09): `atmosphere.gd` (NEW, z_index 6 in the graded
   world) — two drifting foreground nebula veils + vignette wash (parallax separation, ROADMAP
   item-3 veil half) and radial warp streaks swept from the vanishing point while sprinting

@@ -912,3 +912,14 @@ static func sacred_ring(c: CanvasItem, center: Vector2, radius: float, spin: flo
 				rim.append(center + Vector2.from_angle(TAU * float(k) / 48.0) * radius)
 			c.draw_polyline(rim, gc, width + 3.0)
 			c.draw_polyline(rim, mc, width * 0.8)
+
+
+# --- Depth staging (G1.1) ---------------------------------------------------
+# Maps world-space y to a depth factor: entities near the horizon read far
+# (small + hazy), entities near the bottom edge read close to camera (big +
+# crisp). Returns Vector2(scale, haze_alpha). Shares Background.HORIZON_FRAC
+# so entities stage on the same ground plane the perspective floor draws.
+static func stage(y: float) -> Vector2:
+	var hz := float(Game.HEIGHT) * Background.HORIZON_FRAC
+	var n := clampf((y - hz) / maxf(float(Game.HEIGHT) - hz, 1.0), -0.25, 1.0)
+	return Vector2(0.92 + 0.2 * n, 1.0 - 0.28 * clampf(-n, 0.0, 1.0))

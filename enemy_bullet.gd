@@ -14,6 +14,9 @@ func update(target: Vector2 = Vector2.ZERO) -> void:
 	life -= 1
 
 func _process(_delta: float) -> void:
+	# Depth staging (G1.1): bullets shrink with distance like everything else.
+	var s := Fx3d.stage(position.y).x
+	scale = Vector2(s, s)
 	queue_redraw()
 
 func _draw() -> void:

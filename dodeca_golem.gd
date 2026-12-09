@@ -11,6 +11,7 @@ var hp := 6
 var drop_type := "shield"
 var drop_chance := 0.35
 var shard_base := 6
+var df := 1.0  # depth-staging scale (G1.1)
 
 func _ready() -> void:
 	position = Vector2(Game.WIDTH + 80.0, randf_range(140.0, Game.HEIGHT - 140.0))
@@ -24,6 +25,11 @@ func _process(_delta: float) -> void:
 
 func update() -> void:
 	position.x -= 0.85 * Game.total_mult("enemy_speed")
+	# Depth staging (G1.1): floor-anchored scale + horizon haze.
+	var st := Fx3d.stage(position.y)
+	df = st.x
+	scale = Vector2(df, df)
+	modulate = Color(1.0, 1.0, 1.0, st.y)
 	if position.x < -80.0:
 		active = false
 
@@ -35,7 +41,7 @@ func _draw() -> void:
 	Fx3d.chroma(self, Vector2.ZERO, 42.0, t * 0.25, -0.45, hue, sat, 1.0, 1.5, 0.15, 0.85, d["verts"], d["faces"], d["edges"])
 
 func check_hit(b: Vector2) -> bool:
-	if b.distance_to(position) < 36.0:
+	if b.distance_to(position) < 36.0 * df:
 		hit_flash = 1.0
 		hp -= 1
 		if hp <= 0:
@@ -44,4 +50,4 @@ func check_hit(b: Vector2) -> bool:
 	return false
 
 func check_col(p: Vector2) -> bool:
-	return p.distance_to(position) < 38.0
+	return p.distance_to(position) < 38.0 * df

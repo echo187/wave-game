@@ -39,8 +39,6 @@ var stars: Array = []
 var nebulae: Array = []
 var mverts: Array = []
 var medges: Array = []
-var distant: Array = []
-var grid_offset := 0.0
 
 const STAR_COUNT := 380
 const HORIZON_FRAC := 0.42
@@ -50,7 +48,6 @@ func _ready() -> void:
 	_init_stars()
 	_init_nebulae()
 	_init_structure()
-	_init_distant()
 	for r in REGIONS:
 		var tex: Texture2D = load(r["tex"])
 		if tex == null:
@@ -124,20 +121,7 @@ func _init_structure() -> void:
 			edges.append([i + 4, j + 4])
 	medges = edges
 
-func _init_distant() -> void:
-	# a scatter of small far-off merkabas for depth (parallax per depth)
-	var spots := [
-		{"x": 0.16, "y": 0.30, "s": 24.0, "d": 0.5},
-		{"x": 0.84, "y": 0.78, "s": 32.0, "d": 0.7},
-		{"x": 0.06, "y": 0.68, "s": 20.0, "d": 0.4},
-		{"x": 0.72, "y": 0.14, "s": 28.0, "d": 0.6},
-		{"x": 0.45, "y": 0.90, "s": 22.0, "d": 0.45},
-	]
-	for sp in spots:
-		distant.append(sp)
-
 func _process(delta: float) -> void:
-	grid_offset = fposmod(grid_offset + delta * 0.55, 1.0)
 	if fade < 1.0:
 		fade = minf(1.0, fade + delta / FADE_TIME)
 		if fade >= 1.0:
@@ -152,9 +136,6 @@ func _draw() -> void:
 	_draw_photos(t)
 	_draw_nebulae(t, pal)
 	_draw_stars(t)
-	_draw_distant(t)
-	_draw_grid(t, pal)
-	_draw_structure(t)
 
 # --- subtle parallax: backdrop shifts slightly against the player (2.5D cue)
 func _parallax() -> Vector2:
@@ -300,102 +281,6 @@ func _draw_stars(t: float) -> void:
 			var glow: Color = col
 			glow.a = col.a * 0.35
 			draw_circle(Vector2(px, py), size * 3.2, glow)
-			var sc: Color = col
-			sc.a = col.a * 0.7
-			var L := size * 4.5
-			draw_line(Vector2(px - L, py), Vector2(px + L, py), sc, 1.0)
-			draw_line(Vector2(px, py - L), Vector2(px, py + L), sc, 1.0)
+			# (G2.0: sparkle cross-lines removed - halo only)
 		draw_circle(Vector2(px, py), size, col)
 
-func _draw_grid(t: float, pal: Dictionary) -> void:
-	# True perspective floor (G1.2-lite): a ground plane below the horizon with a
-	# vanishing point under the sun - longitudinal lines fan to the near edge,
-	# cross rungs accelerate toward the camera, fog + sun glitter sell the depth.
-	var w := float(Game.WIDTH)
-	var h := float(Game.HEIGHT)
-	var M := 48.0
-	var vp := Vector2(w * 0.86, h * HORIZON_FRAC)
-	var fh := h - vp.y
-	var grid_col: Color = pal["grid"]
-	# depth fog: smooth haze hugging the horizon (far end of the floor reads
-	# denser) - thin gradient strips, per-vertex alpha so there are no hard edges
-	var fog_bands := 10
-	var fog_h := fh * 0.22
-	for i in fog_bands:
-		var y0 := vp.y + fog_h * float(i) / float(fog_bands)
-		var y1 := vp.y + fog_h * float(i + 1) / float(fog_bands)
-		var a0: float = 0.075 * pow(1.0 - float(i) / float(fog_bands), 2.0)
-		var a1: float = 0.075 * pow(1.0 - float(i + 1) / float(fog_bands), 2.0)
-		var t0 := PackedVector2Array([Vector2(-M, y0), Vector2(w + M, y0), Vector2(w + M, y1 + 1.0), Vector2(-M, y1 + 1.0)])
-		var c0: Color = grid_col
-		c0.a = a0
-		var c1: Color = grid_col
-		c1.a = a1
-		var c0a := PackedColorArray([c0, c0, c1, c1])
-		draw_polygon(t0, c0a)
-	# longitudinal floor lines fanning from the vanishing point to the near edge
-	var n := 26
-	for i in n:
-		var xb := lerpf(-M, w + M, float(i) / float(n - 1))
-		var d := absf(xb - vp.x) / w
-		if d < 0.035:
-			continue
-		var lc: Color = grid_col
-		lc.a = 0.05 + 0.09 * minf(d * 1.7, 1.0)
-		draw_line(vp, Vector2(xb, h + M), lc, 1.0)
-	# cross rungs scrolling toward the viewer: spacing accelerates toward the
-	# camera (true perspective), alpha + width grow with proximity
-	var lines := 16
-	for i in lines:
-		var z := fposmod(float(i) + grid_offset * float(lines), float(lines))
-		var f := z / float(lines)
-		var y := vp.y + fh * (f * f * 0.82 + f * 0.18)
-		var rc: Color = grid_col
-		rc.a = 0.07 + f * f * 0.33
-		draw_line(Vector2(-M, y), Vector2(w + M, y), rc, 1.0 + f * 1.6)
-	# sun glitter: shimmering column of dashes under the sun, widening with depth
-	for i in 22:
-		var g := float(i) / 22.0
-		var gy := vp.y + 6.0 + fh * g * g * 0.88
-		var flick := 0.5 + 0.5 * sin(t * 5.0 + float(i) * 2.39)
-		var half := (8.0 + g * g * 96.0) * (0.65 + 0.35 * flick)
-		var gc: Color = pal["sun"]
-		gc.a = (0.05 + 0.13 * (1.0 - g)) * flick
-		draw_line(Vector2(vp.x - half, gy), Vector2(vp.x + half, gy), gc, 1.5 + g * 2.0)
-	# horizon accent + faint above-horizon glow band
-	var hc: Color = pal["acc"]
-	hc.a = 0.5
-	draw_line(Vector2(-M, vp.y), Vector2(w + M, vp.y), hc, 2.0)
-	var hg: Color = pal["sun"]
-	hg.a = 0.07
-	draw_rect(Rect2(-M, vp.y - 3.0, w + M * 2.0, 6.0), hg)
-
-func _draw_distant(t: float) -> void:
-	var par := _parallax()
-	for d in distant:
-		var depth: float = float(d["d"])
-		var pos := Vector2(float(d["x"]) * float(Game.WIDTH), float(d["y"]) * float(Game.HEIGHT)) + par * depth * 2.5
-		var hue := fposmod(t * 0.02 + float(d["x"]) * 0.7, 1.0)
-		var col := Color.from_hsv(hue, 0.45, 0.75)
-		Fx3d.merkaba(self, pos, float(d["s"]), t * 0.25 + float(d["y"]) * 7.0, t * 0.35, t * 0.12, col, col, 1.0, 0.055, 2.8, 0.10)
-
-func _draw_structure(t: float) -> void:
-	var w := float(Game.WIDTH)
-	var h := float(Game.HEIGHT)
-	# slow orbital drift so it feels alive, not fixed in place
-	var drift := Vector2(cos(t * 0.10) * 46.0, sin(t * 0.13) * 34.0)
-	var center := Vector2(w * 0.5, h * 0.5) + drift
-	# breathing scale
-	var breath := 1.0 + 0.09 * sin(t * 0.5)
-	# tamed: smaller + dimmer so the ship stays the hero
-	var base := 95.0 * breath
-	# three-axis rotation for richer motion
-	var ax := t * 0.35
-	var ay := t * 0.55
-	var az := t * 0.20
-	# hue-cycling colors that slowly transition (the two tetrahedra stay offset)
-	var hueA := fposmod(t * 0.03, 1.0)
-	var hueB := fposmod(t * 0.03 + 0.5, 1.0)
-	var colA := Color.from_hsv(hueA, 0.50, 0.80)
-	var colB := Color.from_hsv(hueB, 0.50, 0.80)
-	Fx3d.merkaba(self, center, base, ax, ay, az, colA, colB, 1.1, 0.07, 2.8, 0.12)
