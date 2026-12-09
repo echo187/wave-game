@@ -1,7 +1,7 @@
 # Wave Game — Session Continuation File
-_Last updated: 2026-12-09 — roadmap slice 6b–6e all landed (living backdrop, epic boss music,
-3-D chroma boss rings, powerup geometry polish); verified via headless parse + runtime smoke
-+ `_cap11.gd` captures. Next: G3.1._
+_Last updated: 2026-12-09 — **G3.1 pipeline proof landed**: octa_dart renders as a real
+MeshInstance3D inside world3d's scene, projected pixel-exact onto a camera-locked gameplay
+plane (0.00 px proj error, ≤1.2 px rendered-centroid error, `_cap12.gd`). Next: G3.2._
 
 > **Read this first:** ROADMAP.md is the source of truth for what exists and what's open.
 > This file is the running log of decisions + gotchas. Both were refreshed 2026-12-08.
@@ -25,6 +25,21 @@ _Last updated: 2026-12-09 — roadmap slice 6b–6e all landed (living backdrop,
 - `game_constants.gd` — autoload (WIDTH/HEIGHT/CENTER, mod data)
 
 ## Done + approved by user
+- **G3.1 pipeline proof — octa_dart in true 3-D** (2026-12-09): dart 2-D nodes self-register a
+  `MeshInstance3D` proxy with `world3d` (`_ready`/`_exit_tree`); `world3d` re-projects every proxy
+  each frame onto a **camera-locked gameplay plane** (PLANE_DIST 2.0 in front of the backdrop
+  camera; `_px2u = screen_s · 2·PLANE_DIST·tan(fov/2) / vp_h`, y-flipped for CanvasItem). The
+  plane anchors on the **live 2-D camera** (`world3d.cam2d` = main's `cam`, pushed from both
+  `_setup_post` and `_setup_world3d`) so darts stay glued through look-ahead pans, chrono dolly,
+  zoom punch and shake. Entity scale parity via unit-octa AABB span → `ENTITY_PX` (40 px); chroma
+  hue/desat-on-hit + spin `Basis` mirrored per-frame; 2-D `_draw` gated off by `has_entity()`.
+  Shared `OmniLight3D` rides the first dart as the lighting proof. **Verification** (`_cap12.gd`,
+  windowed+timeout): `unproject_position` vs expected 2-D layer px = **0.00 px on all 3 darts**;
+  rendered green-pixel centroids within 1.2 px; zero runtime errors. Godot 4.7 API gotchas found
+  the hard way: `OmniLight3D.light_energy` (not `energy_multiplier`), `mi.basis` (not
+  `mi.rotation`), `Camera3D.unproject_position(Vector3)` is world→screen (2 args total; the
+  `project_position` name is the inverse), packed-index `PackedInt32Array` flat format.
+  Collision/hit math untouched — still pure 2-D. Next: G3.2 (ship + bosses as meshes).
 - **G2.0 fake-3-D line strip + true-3-D plan** (2026-12-09): user rejected the 2.5-D line
   look ("lines someone drew on the screen") and chose **real 3-D** as the go-forward path.
   `background.gd` lost the perspective floor grid (`_draw_grid`/`grid_offset`), the merkaba

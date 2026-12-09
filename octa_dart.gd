@@ -13,13 +13,28 @@ var shard_base := 2
 var phase := 0.0
 var base_y := 0.0
 
+func setup(lvl: int) -> void:
+	hp = 1 + (lvl - 1) / 4
+
+# G3.1 pipeline proof: this enemy's VISUALS are a real MeshInstance3D proxy in
+# world3d's 3-D scene (depth, lighting, emission vs the backdrop); the 2-D
+# _draw and all collision stay exactly as they were. register/unregister are
+# called from _ready/_exit_tree so every spawn path wires itself up.
 func _ready() -> void:
 	position = Vector2(Game.WIDTH + 60.0, randf_range(80.0, Game.HEIGHT - 80.0))
 	base_y = position.y
 	phase = randf() * TAU
+	if game != null and game.world3d != null:
+		game.world3d.register_entity(self)
 
-func setup(lvl: int) -> void:
-	hp = 1 + (lvl - 1) / 4
+func _exit_tree() -> void:
+	if game != null and game.world3d != null:
+		game.world3d.unregister_entity(self)
+
+# spin/tilt handed to the 3-D proxy each frame (same language as the old draw)
+func dart_visual() -> Basis:
+	var t := float(Time.get_ticks_msec()) / 1000.0
+	return Basis(Vector3.UP, t * 0.7) * Basis(Vector3.RIGHT, -0.5)
 
 func _process(_delta: float) -> void:
 	hit_flash = maxf(hit_flash - 0.18, 0.0)
@@ -33,6 +48,10 @@ func update() -> void:
 		active = false
 
 func _draw() -> void:
+	# G3.1: once the 3-D proxy owns this enemy, the 2-D chroma draw is retired
+	# (collision/hit math stays 2-D exactly as before)
+	if game != null and game.world3d != null and game.world3d.has_entity(self):
+		return
 	var t := float(Time.get_ticks_msec()) / 1000.0
 	var hue := fposmod(0.25 + t * 0.05, 1.0)
 	var sat := 0.9 * (1.0 - hit_flash)

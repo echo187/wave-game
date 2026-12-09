@@ -300,6 +300,10 @@ func apply_display() -> void:
 	if s <= 0.0:
 		s = 1.0
 	screen_s = s
+	# G3.1: the 3-D gameplay plane needs the 2-D layer's screen scale to stay
+	# pixel-exact (1 arena px == screen_s screen px) at any window size.
+	if world3d != null:
+		world3d.screen_s = s
 	if bt_vp:
 		bt_vp.size = ws
 	if bt_quad:
@@ -362,6 +366,9 @@ func _save_settings() -> void:
 func _apply_gfx() -> void:
 	if bloom_env != null:
 		bloom_env.glow_enabled = set_bloom
+	# G3.1: gameplay proxies bloom in the backdrop viewport's own env
+	if world3d != null and world3d.we != null:
+		world3d.we.environment.glow_enabled = set_bloom
 	Engine.max_fps = set_fps_cap
 
 # Push the grade + radial center into the shader every frame. Cheap: three
@@ -393,6 +400,8 @@ func _setup_post() -> void:
 	cam.zoom = Vector2.ONE
 	bt_vp.add_child(cam)
 	cam.make_current()
+	if world3d != null:
+		world3d.cam2d = cam   # G3.1: live 2-D camera = gameplay-plane anchor/zoom
 
 	var we := WorldEnvironment.new()
 	var env := Environment.new()
@@ -1113,6 +1122,8 @@ func _setup_world3d() -> void:
 	world3d = Node3D.new()
 	world3d.set_script(load("res://world3d.gd"))
 	bg3d_vp.add_child(world3d)
+	if cam != null:
+		world3d.cam2d = cam   # G3.1: live 2-D camera = gameplay-plane anchor/zoom
 	add_child(bg3d_vp)
 	bg3d_rect = TextureRect.new()
 	bg3d_rect.texture = bg3d_vp.get_texture()
@@ -1621,6 +1632,7 @@ func step_game() -> void:
 						for _k in 2:
 							var d := OctaDart.new()
 							d.setup(player.level)
+							d.game = self
 							add_world(d)
 							enemies.append(d)
 							d.position = e.position + Vector2(randf_range(-12.0, 12.0), randf_range(-34.0, 34.0))

@@ -37,6 +37,9 @@ func _ready() -> void:
 	var env := Environment.new()
 	env.background_mode = Environment.BG_COLOR
 	env.background_color = Color(0.006, 0.008, 0.024)
+	# G3.1: gameplay proxies live in THIS viewport, so glow must be on here too
+	# or their emissive meshes won't bloom (the 2-D world env is a separate env)
+	env.glow_enabled = true
 	we.environment = env
 	add_child(we)
 	cam = Camera3D.new()
@@ -189,6 +192,9 @@ func _process(delta: float) -> void:
 			sin(t * 0.019) * 0.7 - sway.x * 0.04)
 	nebs[0].rotate_z(delta * 0.020)    # swirl you can actually see
 	nebs[1].rotate_z(-delta * 0.030)
+	# G3.1: entities live in this scene on the gameplay plane, so keep the
+	# projection fresh while the camera drifts/sways/pulses (cheap: one matrix).
+	_sync_entity_proj()
 	# region crossfade: dip alpha out, swap the photo, dip back in
 	if pending >= 0:
 		xfade = maxf(xfade - delta / 0.7, 0.0)
@@ -206,3 +212,149 @@ func _process(delta: float) -> void:
 		for k in nebs.size():
 			(nebs[k].material_override as StandardMaterial3D).albedo_color.a = \
 				NEB_A[k] * xfade * (1.0 - focus * 0.45) * breathe
+
+# --- G3.1: gameplay-plane projection (pipeline proof) ----------------------
+# The 2-D arena lives on a virtual gameplay plane inside THIS scene: a plane
+# held PLANE_DIST in front of the backdrop camera, parallel to its image plane.
+# The plane is CAMERA-LOCKED - re-derived from the live camera transform every
+# frame - so one arena pixel projects to exactly one screen pixel no matter how
+# the camera drifts, and a future tilt (G3.4) is compensated for free. Collision
+# stays 2-D: meshes are pinned to the plane, nothing else. (world3d's transform
+# is identity, so cam.position/cam.basis ARE the camera's world transform.)
+var _ents: Dictionary = {}      # Node2D -> MeshInstance3D (one proxy per entity)
+var _ent_light: OmniLight3D     # single shared light: proof the lighting path works
+var screen_s := 1.0             # 2-D layer screen scale, pushed by main.apply_display
+var cam2d: Camera2D             # G3.1: live 2-D game camera (pushed by main): the
+                                # plane anchors on its view centre and scales by its
+                                # zoom, so darts stay glued to the 2-D world through
+                                # look-ahead pans, chrono dolly, zoom punch and shake
+var _px2u := 0.003              # world units per arena px on the plane (per frame)
+var _octa_span := 0.0           # local width of the unit octa mesh (measured once)
+
+const PLANE_DIST := 2.0         # plane distance in front of the camera
+const ENTITY_PX := 40.0         # on-screen width parity with the old 2-D chroma octa
+
+# arena px -> world-space position on the camera-locked gameplay plane. The
+# camera basis maps camera-space x/y into the world; y is flipped (CanvasItem is
+# +y-down, the camera is +y-up); -z is "in front of" the camera.
+func arena_to_world(p: Vector2) -> Vector3:
+	# anchor on the 2-D camera's live view centre (position + shake offset, the
+	# same convention main.gd uses) so darts track the 2-D world through pans
+	var c: Vector2 = Game.CENTER
+	if is_instance_valid(cam2d):
+		c = cam2d.position + cam2d.offset
+	return cam.position + cam.basis * Vector3(
+			(p.x - c.x) * _px2u,
+			(c.y - p.y) * _px2u,
+			-PLANE_DIST)
+
+# re-derive the plane's px->unit scale each frame from the LIVE cameras so the
+# projection stays pixel-exact through drift, fov pulses, dolly/punch and shake:
+# 1 arena px = cam2d.zoom screen px, and a plane at PLANE_DIST spans
+# 2*PLANE_DIST*tan(fov/2) world units over vp_h px -> invert for units per px.
+func _update_plane() -> void:
+	var vp_h := float(get_viewport().size.y)
+	if vp_h <= 0.0 or cam == null:
+		return
+	# scale by the 2-D camera's LIVE zoom (fit-scale x chrono dolly x impact
+	# punch), not the static fit-scale, or darts would slide against the 2-D
+	# world whenever the director zooms or pans.
+	var zs := screen_s
+	if is_instance_valid(cam2d):
+		zs = cam2d.zoom.x
+	_px2u = zs * 2.0 * PLANE_DIST * tan(deg_to_rad(cam.fov) * 0.5) / vp_h
+
+# does this 2-D node currently own a 3-D proxy? (draw-side gate)
+func has_entity(n: Node2D) -> bool:
+	return _ents.has(n)
+
+func _ent_mat() -> StandardMaterial3D:
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_PER_PIXEL
+	mat.albedo_color = Color(1.0, 0.55, 0.20)
+	mat.emission_enabled = true
+	mat.emission = Color(1.0, 0.45, 0.15)
+	mat.emission_energy_multiplier = 1.6
+	return mat
+
+func _sync_entity_proj() -> void:
+	if cam == null:
+		return
+	_update_plane()
+	if _ent_light != null and not is_instance_valid(_ent_light):
+		_ent_light = null
+	if _ent_light == null:
+		_ent_light = OmniLight3D.new()
+		_ent_light.light_color = Color(1.0, 0.72, 0.45)
+		_ent_light.omni_range = 6.0
+		_ent_light.light_energy = 1.6
+		add_child(_ent_light)
+	var lit := false
+	for n in _ents.keys():
+		if not is_instance_valid(n):
+			_ents.erase(n)
+			continue
+		var mi: MeshInstance3D = _ents[n]
+		if not is_instance_valid(mi):
+			_ents.erase(n)
+			continue
+		var w := arena_to_world(n.position)
+		mi.global_position = w
+		# uniform scale: make the unit octa span ENTITY_PX arena px on the plane
+		var k := ENTITY_PX * _px2u / _octa_span
+		var rot := Basis()
+		if n.has_method("dart_visual"):
+			rot = n.dart_visual()
+			var mat := mi.material_override as StandardMaterial3D
+			var hitf: float = n.hit_flash
+			var tt := float(Time.get_ticks_msec()) / 1000.0
+			# same chroma hue language as the old 2-D draw (slow drift, desat on hit)
+			mat.albedo_color = Color.from_hsv(fposmod(0.25 + tt * 0.05, 1.0), 0.9 * (1.0 - hitf), 1.0)
+			mat.emission = mat.albedo_color
+		mi.basis = rot.scaled(Vector3.ONE * k)
+		if not lit:
+			lit = true
+			# light rides just in front of the first dart, toward the camera
+			_ent_light.global_position = w + cam.basis.z * 0.5
+	if not lit and is_instance_valid(_ent_light):
+		_ent_light.global_position = cam.position + cam.basis * Vector3(0, 0, -PLANE_DIST)
+
+# register/unregister a 2-D node's 3-D proxy; called from the owning node's
+# _ready / _exit_tree so spawns and frees wire themselves up automatically.
+func register_entity(n: Node2D) -> void:
+	if _ents.has(n):
+		return
+	var mi := MeshInstance3D.new()
+	mi.mesh = _octa_mesh()
+	mi.material_override = _ent_mat()
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mi)
+	_ents[n] = mi
+	if _octa_span <= 0.0:
+		var aabb := mi.mesh.get_aabb()
+		_octa_span = maxf(aabb.size.x, maxf(aabb.size.y, aabb.size.z))
+		if _octa_span <= 0.0:
+			_octa_span = 2.0
+
+func unregister_entity(n: Node2D) -> void:
+	var mi: MeshInstance3D = _ents.get(n)
+	if mi != null and is_instance_valid(mi):
+		mi.queue_free()
+	_ents.erase(n)
+
+func _octa_mesh() -> ArrayMesh:
+	# built at unit scale; _sync_entity_proj scales the instance to ENTITY_PX
+	var verts := PackedVector3Array()
+	for v in Fx3d.solid_data("octa")["verts"]:
+		verts.append(Vector3(v.x, v.y, v.z))
+	var idx := PackedInt32Array()
+	for f in Fx3d.solid_data("octa")["faces"]:
+		for vi in f["idx"]:
+			idx.append(int(vi))
+	var st := []
+	st.resize(ArrayMesh.ARRAY_MAX)
+	st[ArrayMesh.ARRAY_VERTEX] = verts
+	st[ArrayMesh.ARRAY_INDEX] = idx
+	var am := ArrayMesh.new()
+	am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, st)
+	return am
