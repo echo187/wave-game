@@ -39,9 +39,9 @@ const GHOSTS := [          # lens-flare ghosts: k along the boss->screen-centre 
 ]
 
 const VEILS := [
-	{"c": Color(0.45, 0.62, 0.85), "r": 420.0, "sp": 0.021, "ph": 0.0, "a": 0.055},
-	{"c": Color(0.85, 0.60, 0.45), "r": 330.0, "sp": 0.016, "ph": 2.1, "a": 0.045},
-	{"c": Color(0.55, 0.45, 0.85), "r": 520.0, "sp": 0.012, "ph": 4.4, "a": 0.050},
+	{"c": Color(0.45, 0.62, 0.85), "r": 420.0, "sp": 0.021, "ph": 0.0, "a": 0.030},
+	{"c": Color(0.85, 0.60, 0.45), "r": 330.0, "sp": 0.016, "ph": 2.1, "a": 0.024},
+	{"c": Color(0.55, 0.45, 0.85), "r": 520.0, "sp": 0.012, "ph": 4.4, "a": 0.028},
 ]
 
 func _ready() -> void:
@@ -51,7 +51,7 @@ func _ready() -> void:
 
 func _make_veil_tex() -> void:
 	# one shared soft radial sprite; per-veil colour/alpha via the modulate param
-	var n := 96
+	var n := 256   # 96px banded into visible concentric rings when stretched
 	var img := Image.create(n, n, false, Image.FORMAT_RGBA8)
 	var half := float(n) * 0.5
 	for y in n:

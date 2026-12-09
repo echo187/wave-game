@@ -181,6 +181,7 @@ func _ready() -> void:
 	music_player.stream = music_tracks[0]
 	music_movement = 0
 	music_player.play()
+	_setup_world3d.call_deferred()
 	var defs := {
 		"shoot": Sfx.shoot(),
 		"boom": Sfx.boom(),
@@ -971,16 +972,26 @@ func sync_region(instant: bool) -> void:
 	if bg != null:
 		bg.set_region(bg.region_for_wave(level), instant)
 		set_movement(bg.region_for_wave(level) % MUSIC_MOVEMENTS, 0.0 if instant else MUSIC_FADE)
+		if world3d != null:
+			world3d.set_region(bg.region_idx)
 
 # --- region music: 4 movements crossfaded as regions cycle (region % 4) -----
+var world3d: Node3D            # G2.1: real-3-D backdrop layer (SubViewport)
+var bg3d_vp: SubViewport
+var bg3d_rect: TextureRect
+
 func _init_music_tracks() -> void:
-	for i in MUSIC_MOVEMENTS:
+	# slot 0 is the ORIGINAL hand-made track (menu + region 0); slots 1-3 are the
+	# generated movements for later regions, so the signature tune returns on every
+	# region-0 crossing and the crossings themselves stay distinct.
+	music_tracks.append(Music.load_wav("res://music.wav"))
+	for i in range(1, MUSIC_MOVEMENTS):
 		var p := "res://assets/music/movement_%d.wav" % i
 		var stream: AudioStreamWAV = null
 		if FileAccess.file_exists(p):
 			stream = Music.load_wav(p)
 		if stream == null:
-			stream = Music.load_wav("res://music.wav")
+			stream = music_tracks[0]
 		music_tracks.append(stream)
 
 func set_movement(idx: int, fade_s: float = MUSIC_FADE) -> void:
@@ -1004,6 +1015,26 @@ func set_movement(idx: int, fade_s: float = MUSIC_FADE) -> void:
 	music_tween.tween_property(music_active, "volume_db", -60.0, fade_s)
 	music_tween.tween_property(nxt, "volume_db", MUSIC_VOL, fade_s)
 	music_active = nxt
+
+func _setup_world3d() -> void:
+	# G2.1 slice 1: the backdrop becomes a real 3-D scene. world3d.gd renders a
+	# drifting camera through a true 3-D star cloud + nebula billboards into a
+	# SubViewport; a TextureRect parks it behind every 2-D node and the flat
+	# 2-D backdrop node is retired (entities convert in later G2 slices).
+	bg3d_vp = SubViewport.new()
+	bg3d_vp.size = Vector2i(Game.WIDTH, Game.HEIGHT)
+	bg3d_vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	world3d = Node3D.new()
+	world3d.set_script(load("res://world3d.gd"))
+	bg3d_vp.add_child(world3d)
+	add_child(bg3d_vp)
+	bg3d_rect = TextureRect.new()
+	bg3d_rect.texture = bg3d_vp.get_texture()
+	bg3d_rect.size = Vector2(Game.WIDTH, Game.HEIGHT)
+	bg3d_rect.z_index = -100
+	add_child(bg3d_rect)
+	if bg != null:
+		bg.visible = false
 
 func start_game() -> void:
 	state = "game"
@@ -1581,6 +1612,8 @@ func step_game() -> void:
 			if bg != null and bg.region_for_wave(level) != bg.region_idx:
 				bg.set_region(bg.region_for_wave(level))
 				region_changed = true
+				if world3d != null:
+					world3d.set_region(bg.region_idx)
 				# region-family music change: crossfade + make the crossing felt
 				var mov := bg.region_for_wave(level) % MUSIC_MOVEMENTS
 				if mov != music_movement:

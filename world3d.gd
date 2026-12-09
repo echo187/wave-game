@@ -1,0 +1,176 @@
+extends Node3D
+# G2.1 slice 1: the backdrop becomes a real 3-D scene. main.gd renders this into
+# a SubViewport on a TextureRect behind the 2-D world: a slowly drifting camera
+# flying through a true 3-D star cloud (real parallax + depth falloff), with the
+# NASA nebula photos re-lit as alpha billboards at real distances. The flat 2-D
+# backdrop node is retired while this runs.
+
+const STAR_N := 160            # per palette cluster
+const STAR_PAL := [
+	Color(0.82, 0.88, 1.00),
+	Color(0.45, 0.80, 1.00),
+	Color(1.00, 0.62, 0.92),
+	Color(1.00, 0.88, 0.52),
+	Color(1.00, 1.00, 1.00),
+]
+const NEB_A := [0.34, 0.22]    # far / near billboard base alphas
+
+var cam: Camera3D
+var we: WorldEnvironment
+var nebs: Array = []           # [far MeshInstance3D, near MeshInstance3D]
+var neb_tex: Array = []
+var region_idx := -1
+var pending := -1
+var xfade := 1.0
+var t := 0.0
+
+func _ready() -> void:
+	we = WorldEnvironment.new()
+	var env := Environment.new()
+	env.background_mode = Environment.BG_COLOR
+	env.background_color = Color(0.006, 0.008, 0.024)
+	we.environment = env
+	add_child(we)
+	cam = Camera3D.new()
+	cam.fov = 70.0
+	cam.position = Vector3(0.0, 0.0, 10.0)
+	add_child(cam)
+	for r in Background.REGIONS:
+		neb_tex.append(load(r["tex"]))
+	_build_stars()
+	_build_nebs()
+
+func _build_stars() -> void:
+	for ci in STAR_PAL.size():
+		var mat := StandardMaterial3D.new()
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mat.albedo_color = STAR_PAL[ci]
+		mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.instance_count = STAR_N
+		var qm := QuadMesh.new()
+		qm.size = Vector2.ONE
+		mm.mesh = qm
+		var mmi := MultiMeshInstance3D.new()
+		mmi.multimesh = mm
+		mmi.material_override = mat
+		add_child(mmi)
+		var xf := Transform3D()
+		for i in STAR_N:
+			var zz := randf_range(-240.0, -24.0)
+			var s := randf_range(0.22, 0.7) * (-zz / 90.0)
+			xf.origin = Vector3(randf_range(-160.0, 160.0), randf_range(-100.0, 100.0), zz)
+			xf.basis = Basis(Vector3(0.0, 0.0, 1.0), randf() * TAU).scaled(Vector3(s, s, s))
+			mm.set_instance_transform(i, xf)
+
+func _bake(tex: Texture2D) -> ImageTexture:
+	# Bake the nebula photo over a dark space gradient into one OPAQUE image.
+	# The 2D photo alpha is soft (radial falloff); as a live 3D-alpha billboard it
+	# composites over the bright env colour and blows out to a white veil. Baking
+	# here means alpha=1 everywhere: no transparency sort, no washout, and the
+	# photo reads as nebula clouds at true depth.
+	var W := 512
+	var H := 512
+	var src := tex.get_image()
+	var img := Image.create(W, H, false, Image.FORMAT_RGBA8)
+	if src == null:
+		return ImageTexture.create_from_image(img)
+	for y in H:
+		var ty := float(y) / float(H - 1)
+		# radial falloff to pure black: the quad edges vanish into the dark space
+		# colour instead of showing a hard seam (the old square-quad tell)
+		var sky := Color(0.010, 0.012, 0.028).lerp(Color(0.026, 0.030, 0.058), ty)
+		for x in W:
+			var dx := float(x) / float(W - 1) - 0.5
+			var dy := float(y) / float(H - 1) - 0.5
+			# feather alpha to 0 at the quad border so the billboard blends to
+			# nothing instead of showing a hard (dark-cornered) square edge
+			var fall := clampf(1.0 - (dx * dx + dy * dy) * 2.6, 0.0, 1.0)
+			fall = fall * fall
+			var px := src.get_pixel(clampi(int(float(x) / float(W) * src.get_width()), 0, src.get_width() - 1),
+					clampi(int((1.0 - float(y) / float(H - 1)) * src.get_height()), 0, src.get_height() - 1))
+			var v := sky.lerp(Color(px.r, px.g, px.b), clampf(px.a * 0.92, 0.0, 1.0))
+			img.set_pixel(x, y, Color(v.r, v.g, v.b, fall))
+	return ImageTexture.create_from_image(img)
+
+func _build_nebs() -> void:
+	for k in 2:
+		var mi := MeshInstance3D.new()
+		var qm := QuadMesh.new()
+		qm.size = Vector2(360.0, 360.0) if k == 0 else Vector2(180.0, 180.0)
+		mi.mesh = qm
+		var mat := StandardMaterial3D.new()
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		# real alpha blend: the feathered nebula composites over the star field
+		# instead of punching an opaque (dark-cornered) rectangle through it
+		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+		mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+		mat.albedo_color = Color(0.62, 0.62, 0.66, NEB_A[k])
+		mi.material_override = mat
+		mi.position = Vector3(0.0 if k == 0 else -46.0, 0.0 if k == 0 else 26.0, -240.0 if k == 0 else -120.0)
+		add_child(mi)
+		nebs.append(mi)
+	# soft dark disc behind the far nebula: reads as depth without a hard quad edge
+	var disc_mat := StandardMaterial3D.new()
+	disc_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	disc_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	disc_mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+	disc_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	disc_mat.albedo_color = Color(0.0, 0.0, 0.004, 0.55)
+	disc_mat.albedo_texture = _soft_disc_tex()
+	var disc := MeshInstance3D.new()
+	var dqm := QuadMesh.new()
+	dqm.size = Vector2(430.0, 430.0)
+	disc.mesh = dqm
+	disc.material_override = disc_mat
+	disc.position = Vector3(0.0, 0.0, -244.0)
+	add_child(disc)
+
+func _soft_disc_tex() -> ImageTexture:
+	# radial alpha: 1 at centre -> 0 at the border, so the disc fades to nothing
+	var W := 128
+	var img := Image.create(W, W, false, Image.FORMAT_RGBA8)
+	for y in W:
+		var dy := float(y) / float(W - 1) - 0.5
+		for x in W:
+			var dx := float(x) / float(W - 1) - 0.5
+			var d := sqrt(dx * dx + dy * dy) * 2.0
+			img.set_pixel(x, y, Color(0, 0, 0, clampf(1.0 - d, 0.0, 1.0)))
+	return ImageTexture.create_from_image(img)
+
+func set_region(idx: int) -> void:
+	if idx < 0 or idx == region_idx:
+		return
+	if region_idx < 0:
+		region_idx = idx
+		_apply(idx)
+	else:
+		pending = idx
+
+func _apply(idx: int) -> void:
+	for mi in nebs:
+		(mi.material_override as StandardMaterial3D).albedo_texture = _bake(neb_tex[idx])
+	we.environment.background_color = Background.REGIONS[idx]["col_a"].darkened(0.97)
+
+func _process(delta: float) -> void:
+	t += delta
+	# slow drift + gentle roll: the star cloud parallaxes past the camera, so the
+	# backdrop has real depth instead of scrolling like wallpaper
+	cam.position = Vector3(sin(t * 0.05) * 7.0, cos(t * 0.041) * 5.0, 10.0)
+	cam.rotation_degrees = Vector3(sin(t * 0.031) * 1.4, cos(t * 0.026) * 1.4, sin(t * 0.019) * 0.7)
+	nebs[0].rotate_z(delta * 0.008)
+	nebs[1].rotate_z(-delta * 0.013)
+	# region crossfade: dip alpha out, swap the photo, dip back in
+	if pending >= 0:
+		xfade = maxf(xfade - delta / 0.7, 0.0)
+		if xfade <= 0.0:
+			region_idx = pending
+			pending = -1
+			_apply(region_idx)
+			xfade = 0.001
+	elif xfade < 1.0:
+		xfade = minf(xfade + delta / 0.7, 1.0)
+	for k in nebs.size():
+		(nebs[k].material_override as StandardMaterial3D).albedo_color.a = NEB_A[k] * xfade
