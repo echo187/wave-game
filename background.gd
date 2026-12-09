@@ -121,7 +121,8 @@ func _draw_base() -> void:
 	var cw := w / float(cols)
 	for i in cols:
 		var f := float(i) / float(cols)
-		# dark on the left, a warm glow toward the right (direction of travel)
+		# dark on the left, warm glow toward the right — the scene key light lives on
+		# this side (Fx3d.LIGHT_DIR x > 0; the sun is drawn at 0.86 * WIDTH)
 		var c := G_TOP.lerp(G_HOR, f * f)
 		c = c.lerp(Color(0.10, 0.03, 0.12), 0.30)
 		draw_rect(Rect2(float(i) * cw, 0.0, cw + 0.5, h), c)

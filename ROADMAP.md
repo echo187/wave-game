@@ -143,8 +143,10 @@ the global `time_scale`.
 ### G0 — Quick wins (S effort, biggest visual payoff — do first)
 - [x] **G0.1 Fx3d depth cues** — z-based width/alpha + painter's edge sort. 1 file, whole game upgrades. Impact: **very high**, Effort: **S** — **DONE 2026-11-28** (`fx3d.gd`: `_project_full` keeps z, `_edges_pass` sorts far→near + depth width/brightness)
 - [x] **G0.2 Fx3d face shading** — shaded translucent faces + one global light dir. Impact: **very high**, Effort: **S–M** — **DONE 2026-11-28** (`fx3d.gd`: generic `_face_data` extraction + backface-cull + Lambert `_faces_pass`; all solids incl. merkaba/star; verified via `_3d_panel_*.png` + `_3d_game.png`)
-- [~] **G0.3 Post-processing pass** — **~90% DONE** via the bullet-time system (§3a): desat + cold grade + radial smear + grain + scanlines + radial CA all landed. **Remaining: bloom pulse on hit/boss.** Impact: med, Effort: **S**
-- [ ] **G0.4 Consistent lighting** — same light direction across all entities + background for scene cohesion. Impact: med, Effort: **S**
+- [x] **G0.3 Post-processing pass** — **DONE 2026-12-08** via the bullet-time system (§3a): desat + cold grade + radial smear + grain + scanlines + radial CA, plus bloom pulse on hit/boss/life-loss (`main.gd` `add_bloom_pulse` → world-viewport glow). Impact: med, Effort: **S**
+- [x] **G0.4 Consistent lighting** — **DONE 2026-12-08**: `Fx3d.LIGHT_DIR` (already the single
+  source for all four shaded paths) flipped upper-left → **upper-right** so entities agree with
+  the background's right-side sun + warm horizon. Impact: med, Effort: **S**
 
 ### G1 — Depth & stage (M effort)
 - [ ] **G1.1 Depth layers** — z on enemies/shards/particles → parallax + scale + fade. Impact: **high**, Effort: M
@@ -181,7 +183,7 @@ the global `time_scale`.
 
 ## 5. Explicit asks, answered
 
-**Easiest to enhance (S effort):** Fx3d depth cues (G0.1) · post-processing (G0.3) · combo system · settings menu · more mods.
+**Easiest to enhance (S effort):** ~~Fx3d depth cues (G0.1) · post-processing (G0.3)~~ (done) · ~~combo system~~ (done) · settings menu · more mods.
 
 **Most impact:** Fx3d depth + face shading (G0.1/G0.2 — every entity upgrades at once) · combo (game feel) · wave archetypes (gameplay variety) · dynamic music (atmosphere).
 
@@ -189,10 +191,10 @@ the global `time_scale`.
 1. ~~**G0.1 + G0.2**~~ — **DONE 2026-11-28** (`fx3d.gd`).
 2. ~~**Combo / kill-streak**~~ — **DONE 2026-12-08** (`main.gd` + `hud.gd` + `sfx.gd`).
 2a. **Wave archetypes / enemy behavior depth** — `main.gd` spawn section. **← current top pick**
-3. **G0.4 + the CA half of G0.3** — `fx3d.gd` light dir + chromatic aberration in the bullet-time
-   shader (the infrastructure now exists, so CA is a few uniform + tap changes).
-4. **Wave archetypes** — `main.gd` spawn section.
-5. **G1 batch** (depth layers, reflections, camera) once G0 is verified.
+3. ~~**G0.4 + the CA half of G0.3**~~ — **DONE 2026-12-08** (CA in the bullet-time shader;
+   light dir unified upper-right across entities + background). **G0 is complete.**
+4. **Wave archetypes** — `main.gd` spawn section. **← current top pick**
+5. **G1 batch** (depth layers, reflections, camera) — unblocked, G0 is verified.
 
 Workstream note: G0.1/G0.2/G0.4 live in `fx3d.gd`; combo + wave archetypes live in `main.gd` — they can be done in parallel or interleaved without collisions.
 

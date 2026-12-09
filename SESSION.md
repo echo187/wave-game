@@ -261,12 +261,29 @@ Code audit of the 2026-11-28 sprint (files touched after ROADMAP v2 was written 
 - **Gotcha learned:** GDScript line comments are `#`, NOT `//` — a stray `//` produces
   "Expected expression after '/' operator" at parse time.
 
+## G0 wrap-up — bloom pulse + unified light (DONE, verified 2026-12-08)
+- **Bloom pulse (finishes G0.3):** `main.gd` keeps `bloom_env` (the WorldEnvironment's
+  `Environment` from `_setup_post`) + `bloom_pulse` value; `add_bloom_pulse(m)` takes max, the
+  decay runs in `_process` in real time (glow_intensity = 1.0 + pulse, −3.0/s) and the env
+  write is skipped entirely once the pulse settles, so idle play never touches it. Wired to:
+  shield hit ×2 sites (0.7), `_lose_life` (1.3), boss kill (2.0). Uses the existing glow —
+  no new shader.
+- **Unified light (G0.4):** `Fx3d.LIGHT_DIR` was already the single source of truth in fx3d
+  (all four shading paths read it — tetra/merkaba, dart, sierp, chroma). The scene already lit
+  from **upper-left** (`-0.4`), while the background's gradient + sun both sit at screen **right**
+  (sun at 0.86 × WIDTH). Fixed the mismatch by flipping the entity key to upper-right
+  (`+0.4, -0.65, -0.65`) so lights agree; `background.gd` comment now names the agreement.
+- **Verified:** headless 240-frame run, 0 script errors; capture harness panel of tetra/
+  merkaba/sierp/chroma → dodeca's right/upper faces bright, left faces dark, consistent with
+  the right-side sun. Harness + PNG deleted afterward.
+
 ## Next steps
 1. ~~Combo / kill-streak~~ — **DONE 2026-12-08** (see section above).
 2. ~~Chromatic aberration~~ — **DONE 2026-12-08** (see section above).
-3. **Wave archetypes / enemy behavior depth** is the current top pick (ROADMAP §5), or the quick
-   **bloom pulse on hit/boss** (last G0.3 remnant) + **G0.4 light direction**.
-4. Older, still open: user playtests on Hangar feel + essence balance (System #1) and Tier-2 polish.
+3. ~~Bloom pulse + G0.4 light direction~~ — **DONE 2026-12-08** (section above). **G0 is now
+   fully complete.**
+4. **Wave archetypes / enemy behavior depth** is the current top pick (ROADMAP §5).
+5. Older, still open: user playtests on Hangar feel + essence balance (System #1) and Tier-2 polish.
 
 **Working agreement that has held all session:** one system at a time, verify headlessly, then
 re-evaluate with the user before starting the next. Keep going in that order.

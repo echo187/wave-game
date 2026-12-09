@@ -29,7 +29,11 @@ static func _edges() -> Array:
 # --- Depth-aware rendering core ---------------------------------------------
 # Projecting keeps z so edges/faces can be shaded by depth and sorted far->near.
 
-static var LIGHT_DIR := Vector3(-0.4, -0.65, -0.65).normalized()  # upper-left, camera side
+# G0.4 single source of truth for scene lighting: every shaded path below (tetra/
+# merkaba, dart, sierp, chroma) reads this one vector, and the background agrees —
+# the sun sits at 0.86 * WIDTH (background.gd _draw_sun), so the key light comes
+# from the upper-right, camera side.
+static var LIGHT_DIR := Vector3(0.4, -0.65, -0.65).normalized()  # upper-right, camera side
 static var _face_cache := {}
 
 static func _project_full(verts: Array, ax: float, ay: float, az: float, center: Vector2, size: float, persp: float) -> Array:

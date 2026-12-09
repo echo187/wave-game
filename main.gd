@@ -27,6 +27,8 @@ var music_on := true
 var cam: Camera2D
 var shake := 0.0
 var flash_a := 0.0
+var bloom_env: Environment   # world-viewport Environment; glow pulsed on hit/boss (G0.3)
+var bloom_pulse := 0.0       # extra glow intensity on top of the 1.0 baseline, decays
 var flash_col := Color.WHITE
 var hit_stop_frames := 0
 var equip_index := 0
@@ -227,11 +229,15 @@ func _setup_post() -> void:
 	env.glow_intensity = 1.0
 	env.glow_bloom = 0.45
 	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_ADDITIVE
+	bloom_env = env
 	we.environment = env
 	bt_vp.add_child(we)
 
 func add_shake(m: float) -> void:
 	shake = maxf(shake, m)
+
+func add_bloom_pulse(m: float) -> void:
+	bloom_pulse = maxf(bloom_pulse, m)
 
 func add_flash(col: Color, a: float) -> void:
 	flash_col = col
@@ -304,6 +310,7 @@ func _lose_life() -> void:
 	add_flash(Color(0.4, 1.0, 1.0), 0.5)
 	add_shake(14.0)
 	add_hit_stop(4)
+	add_bloom_pulse(1.3)
 	spawn_ring(player.position, Color(0.4, 1.0, 1.0), 16.0)
 	spawn_ring(player.position, Color(1.0, 1.0, 1.0), 8.0)
 
@@ -901,6 +908,11 @@ func _process(delta: float) -> void:
 	shake = maxf(shake - delta * 26.0, 0.0)
 	# screen flash decay
 	flash_a = maxf(flash_a - delta * 3.5, 0.0)
+	# bloom pulse (G0.3): glow spike on hit/boss, decays in real time. The write is
+	# skipped entirely once the pulse settles so idle play never touches the environment.
+	if bloom_env != null and (bloom_pulse > 0.0 or bloom_env.glow_intensity > 1.0):
+		bloom_pulse = maxf(bloom_pulse - delta * 3.0, 0.0)
+		bloom_env.glow_intensity = 1.0 + bloom_pulse
 	# banner countdown
 	if banner_t > 0.0:
 		banner_t = maxf(banner_t - delta, 0.0)
@@ -1074,6 +1086,7 @@ func step_game() -> void:
 				add_shake(10.0)
 				add_hit_stop(4)
 				add_flash(Color(1.0, 0.25, 0.25), 0.30)
+				add_bloom_pulse(0.7)
 				if not (e is WaveWall):
 					e.queue_free()
 					enemies.erase(e)
@@ -1098,6 +1111,7 @@ func step_game() -> void:
 				player.invuln = 60
 				add_shake(10.0)
 				add_flash(Color(1.0, 0.25, 0.25), 0.30)
+				add_bloom_pulse(0.7)
 			else:
 				_end_game(true)
 
@@ -1115,6 +1129,7 @@ func step_game() -> void:
 			play_sound("level_up")
 			add_shake(20.0)
 			add_hit_stop(8)
+			add_bloom_pulse(2.0)
 			var banner_text := "WAVE %d" % level
 			var banner_sub := "ENEMIES GROW STRONGER"
 			var banner_col := Color(0.4, 1.0, 1.0)
