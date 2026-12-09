@@ -38,6 +38,10 @@ var mouse_aim := false             # engaged once the mouse moves during a run
 var mouse_seen := false            # any mouse motion at all (enables cursor hiding)
 var mouse_idle := 99.0             # seconds since last mouse activity
 var mouse_hidden := false          # cached Input.mouse_mode state
+var fullscreen_on := false         # persisted in user://settings.json
+var screen_s := 1.0                # world->window fit scale (cam zoom + HUD scale)
+var last_win_size := Vector2i.ZERO # window-size watcher (resize / fullscreen toggle)
+const SETTINGS_PATH := "user://settings.json"
 var lmb_held := false
 var rmb_held := false
 const MOUSE_AIM_IDLE := 2.5        # keyboard facing takes over after this much mouse silence
@@ -152,11 +156,23 @@ func _ready() -> void:
 		sp.volume_db = -6.0
 		add_child(sp)
 		sfx[k] = sp
+	_load_settings()
+	if fullscreen_on:
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
+	apply_display()
 
 func _notification(what: int) -> void:
 	# window closed: keep the last state recoverable
 	if what == NOTIFICATION_WM_CLOSE_REQUEST:
 		Meta.save_autosave(self)
+	elif what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+		# alt-tab / win-key away (or minimized): checkpoint + pause so the run
+		# is safe while the window is unlocked
+		if state == "game" and player:
+			player.charging = false
+			player.charge = 0.0
+			Meta.save_autosave(self)
+			state = "paused"
 
 # --- Bullet-time world layer (see bullet_time.gdshader) ---
 # The world is rendered into a SubViewport; a full-screen TextureRect samples that
@@ -202,6 +218,61 @@ func add_world(n: Node) -> void:
 		bt_vp.add_child(n)
 	else:
 		add_child(n)
+
+# --- display: fullscreen + resolution-independent scaling -------------------
+# The world is a fixed 1000x800 logical arena. In fullscreen the window becomes
+# the monitor size and everything is re-fitted: the world SubViewport renders at
+# native resolution (so vectors rasterize crisp, zero blur), the camera zooms
+# to match, and the HUD is scaled + centered onto the arena rect. Non-4:3
+# windows get black letterbox bars (drawn under the world quad, which is
+# transparent outside the arena). Idempotent; also runs on any window resize.
+func apply_display() -> void:
+	var ws := DisplayServer.window_get_size()
+	# headless / not-yet-mapped windows report (0,0): fall back to the logical size
+	if ws.x <= 0 or ws.y <= 0:
+		ws = Vector2i(Game.WIDTH, Game.HEIGHT)
+	last_win_size = ws
+	var s := minf(float(ws.x) / float(Game.WIDTH), float(ws.y) / float(Game.HEIGHT))
+	if s <= 0.0:
+		s = 1.0
+	screen_s = s
+	if bt_vp:
+		bt_vp.size = ws
+	if bt_quad:
+		bt_quad.size = Vector2(ws)
+	if cam:
+		cam.zoom = Vector2(s, s)
+	if hud:
+		hud.scale = Vector2(s, s)
+		hud.position = Vector2((float(ws.x) - float(Game.WIDTH) * s) * 0.5, \
+				(float(ws.y) - float(Game.HEIGHT) * s) * 0.5)
+
+func toggle_fullscreen() -> void:
+	set_fullscreen(not fullscreen_on)
+
+func set_fullscreen(on: bool) -> void:
+	fullscreen_on = on
+	if on:
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
+	else:
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
+		DisplayServer.window_set_size(Vector2i(Game.WIDTH, Game.HEIGHT))
+	_save_settings()
+
+func _load_settings() -> void:
+	if not FileAccess.file_exists(SETTINGS_PATH):
+		return
+	var f := FileAccess.open(SETTINGS_PATH, FileAccess.READ)
+	if f == null:
+		return
+	var parsed = JSON.parse_string(f.get_as_text())
+	if parsed is Dictionary:
+		fullscreen_on = bool(parsed.get("fullscreen", false))
+
+func _save_settings() -> void:
+	var f := FileAccess.open(SETTINGS_PATH, FileAccess.WRITE)
+	if f:
+		f.store_string(JSON.stringify({"fullscreen": fullscreen_on}))
 
 # Push the grade + radial center into the shader every frame. Cheap: three
 # parameter writes, and skipped entirely while blend is zero.
@@ -380,7 +451,10 @@ func _mouse_to_world(p: Vector2) -> Vector2:
 	if cam == null:
 		return p
 	var c := cam.position + cam.offset
-	var s := Vector2(Game.WIDTH * 0.5, Game.HEIGHT * 0.5)
+	# p is in window space; the arena center always maps to the window center
+	# (camera is centered on the arena and the HUD/world are centered too)
+	var ws := DisplayServer.window_get_size()
+	var s := Vector2(ws) * 0.5
 	return c + (p - s).rotated(-cam.rotation) / cam.zoom
 
 # LMB mirrors SPACE (press = charge, release = fire); RMB mirrors F (chrono).
@@ -422,6 +496,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	var kc: int = (event as InputEventKey).keycode
 	var pressed: bool = event.pressed and not event.echo
 	var released: bool = not event.pressed and not event.echo
+	if kc == KEY_F11 and pressed:
+		toggle_fullscreen()
+		return
 	if state == "paused":
 		if pressed:
 			_handle_pause_input(kc)
@@ -928,12 +1005,31 @@ func spawn_particle(x: Vector2, col: Color) -> void:
 	particles.append(p)
 
 func _draw() -> void:
+	var ws := Vector2(DisplayServer.window_get_size())
+	# letterbox bars for non-4:3 windows: drawn under the world quad, which is
+	# transparent outside the arena, so the bars show through and hide spawn
+	# runways + any world content beyond the play field
+	var aw := float(Game.WIDTH) * screen_s
+	var ah := float(Game.HEIGHT) * screen_s
+	var ox := (ws.x - aw) * 0.5
+	var oy := (ws.y - ah) * 0.5
+	var bar := Color(0.0, 0.0, 0.012)
+	if ox > 0.5:
+		draw_rect(Rect2(0.0, 0.0, ox, ws.y), bar)
+		draw_rect(Rect2(ox + aw, 0.0, ws.x - ox - aw, ws.y), bar)
+	if oy > 0.5:
+		draw_rect(Rect2(ox, 0.0, aw, oy), bar)
+		draw_rect(Rect2(ox, oy + ah, aw, ws.y - oy - ah), bar)
 	if flash_a > 0.0:
 		var c := flash_col
 		c.a = flash_a
-		draw_rect(Rect2(0, 0, Game.WIDTH, Game.HEIGHT), c)
+		draw_rect(Rect2(0.0, 0.0, ws.x, ws.y), c)
 
 func _process(delta: float) -> void:
+	# window resized or fullscreen toggled: re-fit world viewport + HUD (cheap compare)
+	var ws := DisplayServer.window_get_size()
+	if ws != last_win_size:
+		apply_display()
 	# --- time dilation (chrono): hold F to slow the world. The meter drains while
 	#     active and recharges otherwise; the player keeps moving (chrono_boost) ---
 	chrono_active = false
@@ -997,10 +1093,12 @@ func _process(delta: float) -> void:
 		cam.rotation = lerpf(cam.rotation, target_roll, 0.12)
 	# hide the OS cursor during gameplay (the HUD draws a crosshair instead) and
 	# never let a held mouse button leak across a state change
+	# CONFINED: cursor hidden AND captured to the window (win-key / alt-tab still
+	# break out at the OS level, which also auto-pauses the run via _notification)
 	var want_hide := state == "game" and mouse_seen
 	if want_hide != mouse_hidden:
 		mouse_hidden = want_hide
-		Input.mouse_mode = Input.MOUSE_MODE_HIDDEN if want_hide else Input.MOUSE_MODE_VISIBLE
+		Input.mouse_mode = Input.MOUSE_MODE_CONFINED if want_hide else Input.MOUSE_MODE_VISIBLE
 	if state != "game" and (lmb_held or rmb_held):
 		lmb_held = false
 		rmb_held = false

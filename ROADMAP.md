@@ -16,16 +16,16 @@ Added 2026-12-08 from playtest feedback. **Tier 1 = do first.** Effort: S / M / 
 | # | Status | Idea | Effort | Impact | Notes |
 |---|--------|------|--------|--------|-------|
 | 0a | ✅ done | Boss-spawn skip bug: `score % 600 == 0` only fired on the *exact* frame score hit a multiple of 600; variable score chunks skipped windows, so bosses "never appeared" | S | critical | Replaced with `next_boss_score` threshold counter; verified score 655→1255 both spawn. HUD bar now shows the boss **name**, not generic "BOSS" |
-| 1 | ⬜ | **Mouse capture**: `Input.mouse_mode = MOUSE_MODE_CONFINED` during gameplay — cursor locked to window, auto-released by Alt-Tab / Win key exactly as desired | S | high | One-liner at state transitions in `main.gd`; restore `MOUSE_MODE_VISIBLE` in menus/pause |
-| 2 | ⬜ | **Fullscreen without quality loss** | S | high | Game is 100% vector `_draw()` — set stretch mode `canvas_items` + aspect `keep`: re-rasterizes at output resolution, zero blur. Add F11 toggle + window-mode switch |
-| 3 | ⬜ | **3D powerups** | S–M | medium | `fx3d.gd` already has the software 3D renderer — spin wireframe platonic solids on pickup crates |
+| 1 | ✅ done | **Mouse capture** — **DONE 2026-12-08** | S | high | `MOUSE_MODE_CONFINED` while `state == "game" and mouse_seen`, else `VISIBLE` (`main.gd` `_process`). Alt-Tab / Win key break out at the OS level; focus-loss auto-pause via `NOTIFICATION_APPLICATION_FOCUS_OUT`. Verified live: `Input.mouse_mode == 3` in a running game |
+| 2 | ✅ done | **Fullscreen without quality loss** — **DONE 2026-12-08** | S | high | F11 toggles; exclusive fullscreen = `window_set_flag(FULLSCREEN)` + keep size (no stretch mode → zero blur, pure re-raster). Window mode = `canvas_items`/`keep` letterbox scaling centered via `hud.position`/`cam.zoom`/`bt_vp.size`. `_mouse_to_world`/crosshair corrected for scale+offset. Verified 1600×900 window: bars + centered HUD, `screen_s=1.125` |
+| 3 | ✅ done | **3D powerups** — **DONE 2026-12-08** | S–M | medium | Each drop is now a shaded Fx3d solid (tetra/octa/ico/dodeca/stellated/chroma-hue) spinning on the pickup axis + halo + label. 2D glyph code removed. Verified via 1600×900 capture |
 | 4 | ⬜ | **Graphics settings menu** | M | medium | Toggles for bloom / screen-shake / particles / FPS cap / fullscreen; persist to `user://settings.cfg`; most hooks already exist |
 | 5 | ⬜ | **Per-level backgrounds (nebula imagery)** | M | high | NASA/ESA public-domain nebula photos as parallax layers + per-level palette tint so each wave feels like a new region |
 | 6 | ⬜ | **Audio quality pass** | S–M | medium | Master bus compressor + limiter, per-bus EQ, headroom trim — cheap lift before adding music |
 | 7 | ⬜ | **MIDI-style music** | M–L | high | Godot has no native `.mid` playback: pre-render OGG loops offline (fluidsynth) or extend the procedural SFX engine into layered synth music; per-level tracks |
 | 8 | ⬜ | **Map / progression system** | M | medium | Arena is single-screen — decide between a wave-progression track ("where am I in the run") vs an enemy/boss radar; scope TBD |
 
-**Recommended order:** 1 → 2 → 3 (quick wins first), then 4 → 5 → 6, with 7–8 as the big swing.
+**Recommended order:** ~~1 → 2 → 3 (quick wins first)~~ **done 2026-12-08**; next 4 → 5 → 6, with 7–8 as the big swing.
 
 ---
 

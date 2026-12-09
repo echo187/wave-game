@@ -109,9 +109,10 @@ func _draw() -> void:
 
 # --- mouse crosshair ----------------------------------------------------------------
 # Reticle at the cursor: bright while the ship tracks it, dim once keyboard
-# facing has taken over (mouse idle). Drawn in window space (root canvas).
+# facing has taken over (mouse idle). mouse_screen is window space; convert
+# into HUD-local space so it stays true under fullscreen scale/offset.
 func _draw_crosshair() -> void:
-	var p: Vector2 = game.mouse_screen
+	var p: Vector2 = to_local(game.mouse_screen)
 	var a := 0.9 if game.mouse_aim else 0.3
 	var col := Color(0.55, 0.95, 1.0, a)
 	draw_arc(p, 9.0, 0.0, TAU, 28, col, 1.5, true)
@@ -501,7 +502,7 @@ func _draw_pause() -> void:
 		if modid != "":
 			_center(f, sx + slot_w / 2.0, y + 54.0, Game.MOD_DESC[modid], 12, Color(0.7, 0.8, 0.9))
 	y += 110.0
-	_center(f, cx, y, "A/D  select slot      W/S  cycle mod      P / ESC  resume", 16, Color(0.6, 0.7, 0.8))
+	_center(f, cx, y, "A/D  select slot      W/S  cycle mod      P / ESC  resume      F11  fullscreen", 16, Color(0.6, 0.7, 0.8))
 	y += 34.0
 	var unlocked := Game.unlocked_mods(p.level)
 	if unlocked.is_empty():
