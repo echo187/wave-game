@@ -386,6 +386,13 @@ func add_flash(col: Color, a: float) -> void:
 	flash_col = col
 	flash_a = maxf(flash_a, a)
 
+# Boss spectacle (G1.5): punch the atmosphere god-rays + lens flare. Bosses
+# call this on phase turns / death throes; the fan itself is driven every frame
+# from atmo._update_spectacle reading `boss` (entrance rise, telegraph swell).
+func boss_flash(amt: float = 1.0) -> void:
+	if atmo:
+		atmo.boss_flash(amt)
+
 func show_banner(text: String, sub: String, col: Color, dur: float = 2.2, slow: bool = false) -> void:
 	banner_text = text
 	banner_sub = sub

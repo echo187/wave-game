@@ -19,6 +19,12 @@ var hit_flash := 0.0
 var death_timer := 0
 var weapon_id := "twin_fang"  # the weapon this boss drops
 
+# Punch the atmosphere spectacle (god-rays + lens flare) for a beat.
+func _fx_flash(amt: float) -> void:
+	var g = game
+	if g and g.has_method("boss_flash"):
+		g.boss_flash(amt)
+
 const PATTERNS := {
 	1: ["aimed_spread", "radial_burst"],
 	2: ["aimed_spread", "radial_burst", "spiral_stream"],
@@ -50,6 +56,8 @@ func update(target: Vector2) -> void:
 	elif state == "telegraph":
 		telegraph_timer -= 1
 		position.y = Game.HEIGHT * 0.42 + sin(Time.get_ticks_msec() * 0.001) * 40.0
+		if telegraph_timer == 2:
+			_fx_flash(0.25)   # light swells a beat before the shot
 		if telegraph_timer <= 0:
 			_execute_attack(target)
 			state = "fight"
@@ -67,6 +75,8 @@ func _enter_phase(p: int) -> void:
 			g.add_shake(10.0 + p * 5.0)
 		if g.has_method("play_sound"):
 			g.play_sound("level_up")
+		if g.has_method("boss_flash"):
+			g.boss_flash(0.9)
 		if g.has_method("show_banner"):
 			var names := {1: "PHASE I", 2: "PHASE II", 3: "PHASE III - FURY"}
 			var cols := {1: Color(1.0, 0.8, 0.2), 2: Color(1.0, 0.5, 0.2), 3: Color(1.0, 0.2, 0.2)}
@@ -162,6 +172,7 @@ func check_hit(b: Vector2, dmg: int, wid: String = "") -> bool:
 			state = "dying"
 			death_timer = 0
 			active = false
+			_fx_flash(1.0)   # death-throes flash
 		return true
 	return false
 

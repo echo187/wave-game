@@ -21,6 +21,12 @@ var current_pattern := ""
 var dying_timer := 0
 var weapon_id := "nova_burst"  # the weapon this boss drops
 
+# Punch the atmosphere spectacle (god-rays + lens flare) for a beat.
+func _fx_flash(amt: float) -> void:
+	var g = game
+	if g and g.has_method("boss_flash"):
+		g.boss_flash(amt)
+
 const PATTERNS := {
 	1: ["radial_burst", "spiral_stream"],
 	2: ["radial_burst", "spiral_stream", "aimed_spread"],
@@ -50,6 +56,8 @@ func update(target: Vector2) -> void:
 			_update_fight(target)
 		"telegraph":
 			telegraph_timer -= 1
+			if telegraph_timer == 2:
+				_fx_flash(0.25)   # light swells a beat before the shot
 			if telegraph_timer <= 0:
 				state = "fight"
 				_execute_pattern(target)
@@ -70,6 +78,8 @@ func _enter_phase(p: int) -> void:
 			g.add_shake(10.0)
 		if g.has_method("spawn_ring"):
 			g.spawn_ring(position, Color(0.7, 0.4, 1.0), 20.0)
+		if g.has_method("boss_flash"):
+			g.boss_flash(0.9)
 
 func _check_phase() -> void:
 	var ratio := float(hp) / float(maxi(1, max_hp))
@@ -161,6 +171,7 @@ func check_hit(b: Vector2, dmg: int, weapon_id: String = "") -> bool:
 					g.add_hit_stop(10)
 				if g.has_method("play_sound"):
 					g.play_sound("break")
+			_fx_flash(1.0)   # death-throes flash
 		return true
 	return false
 
