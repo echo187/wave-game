@@ -1,0 +1,1134 @@
+extends Node2D
+
+const STEP := 1.0 / 60.0
+
+var state := "menu"
+var player
+var boss
+var boss_count := 0
+const BOSS_SOLSTICE := preload("res://boss.gd")
+const BOSS_MERKABA := preload("res://boss_merkaba.gd")
+const BOSS_AEGIS := preload("res://boss_aegis.gd")
+var bullets: Array = []
+var enemies: Array = []
+var powerups: Array = []
+var particles: Array = []
+var shards: Array = []
+var enemy_bullets: Array = []
+var run_essence := 0  # essence collected this run (for the game-over screen)
+var score := 0
+var level := 1
+var spawn_timer := 0
+var sfx: Dictionary = {}
+var acc := 0.0
+var hud: Hud
+var music_player: AudioStreamPlayer
+var music_on := true
+var cam: Camera2D
+var shake := 0.0
+var flash_a := 0.0
+var flash_col := Color.WHITE
+var hit_stop_frames := 0
+var equip_index := 0
+var pu_drought := 0
+var shop_index := 0
+var menu_mode := "main"  # "main" | "shop" | "load" | "save"
+var menu_index := 0
+var confirm_opt := ""  # option awaiting a second press (destructive actions)
+var weapon_menu_index := 0
+var last_essence_earned := 0
+var banner_text := ""
+var banner_sub := ""
+var banner_col := Color.WHITE
+var banner_t := 0.0
+var banner_dur := 2.0
+var time_scale := 1.0
+var lives := 3
+var continues := 3
+var chrono_active := false
+var chrono_blend := 0.0   # 0..1 smoothed fade for the bullet-time look
+# --- Bullet-time grade.
+# A SubViewport re-renders the world layer (background + entities + particles) and a
+# full-screen quad samples that texture through bullet_time.gdshader. The HUD is
+# drawn straight to the window instead, so the world gets the cold desaturated /
+# radial-smear treatment while the HUD stays crisp -- the Max Payne rule. ---
+const BT_LAYER := 1        # world layer (2D render layers); HUD/menu stay on layer 1
+var bt_vp: SubViewport
+var bt_quad: TextureRect
+var bt_mat: ShaderMaterial
+
+func _ready() -> void:
+	randomize()
+	_setup_bullet_time()
+	bt_vp.add_child(Background.new())
+	_setup_post()
+	hud = Hud.new()
+	hud.game = self
+	add_child(hud)   # HUD draws to the window, ungraded
+	music_player = AudioStreamPlayer.new()
+	music_player.stream = Music.load_wav("res://music.wav")
+	music_player.volume_db = -7.0
+	add_child(music_player)
+	music_player.play()
+	var defs := {
+		"shoot": Sfx.shoot(),
+		"boom": Sfx.boom(),
+		"break": Sfx.break_hit(),
+		"powerup": Sfx.powerup(),
+		"level_up": Sfx.levelup(),
+		"crash": Sfx.crash(),
+		"dash": Sfx.dash(),
+		"buy": Sfx.buy(),
+		"charge_ready": Sfx.charge_ready(),
+		"charge_shot": Sfx.charge_shot(),
+		"pickup": Sfx.pickup_whoosh(),
+		"denied": Sfx.denied(),
+		"essence": Sfx.essence(),
+		"enemy_shot": Sfx.enemy_shot(),
+	}
+	for k in defs:
+		var sp := AudioStreamPlayer.new()
+		sp.stream = defs[k]
+		sp.volume_db = -6.0
+		add_child(sp)
+		sfx[k] = sp
+
+func _notification(what: int) -> void:
+	# window closed: keep the last state recoverable
+	if what == NOTIFICATION_WM_CLOSE_REQUEST:
+		Meta.save_autosave(self)
+
+# --- Bullet-time world layer (see bullet_time.gdshader) ---
+# The world is rendered into a SubViewport; a full-screen TextureRect samples that
+# viewport through the grade shader. The HUD draws straight to the window and is
+# therefore never desaturated. If the shader is missing we simply skip the whole
+# layer and the game renders exactly as before.
+func _setup_bullet_time() -> void:
+	var sh := load("res://bullet_time.gdshader")
+	if sh == null:
+		push_warning("bullet_time.gdshader not found - bullet-time grade disabled")
+		return
+
+	bt_mat = ShaderMaterial.new()
+	bt_mat.shader = sh
+	bt_mat.set_shader_parameter("intensity", 0.0)
+	bt_mat.set_shader_parameter("radial", 0.0)
+	bt_mat.set_shader_parameter("center", Vector2(0.5, 0.5))
+
+	# --- the world viewport ---
+	bt_vp = SubViewport.new()
+	bt_vp.size = Vector2i(Game.WIDTH, Game.HEIGHT)
+	bt_vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	bt_vp.transparent_bg = true
+	bt_vp.name = "BulletTimeWorld"
+	add_child(bt_vp)
+
+	# --- the full-screen quad that shows the graded world ---
+	bt_quad = TextureRect.new()
+	bt_quad.texture = bt_vp.get_texture()
+	bt_quad.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	bt_quad.stretch_mode = TextureRect.STRETCH_SCALE
+	bt_quad.size = Vector2(Game.WIDTH, Game.HEIGHT)
+	bt_quad.position = Vector2.ZERO
+	bt_quad.material = bt_mat
+	bt_quad.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(bt_quad)
+
+# Add a node to the graded world (the SubViewport). Falls back to self if the
+# bullet-time layer failed to build, so the game still runs without the shader.
+func add_world(n: Node) -> void:
+	if bt_vp:
+		bt_vp.add_child(n)
+	else:
+		add_child(n)
+
+# Push the grade + radial center into the shader every frame. Cheap: three
+# parameter writes, and skipped entirely while blend is zero.
+func _update_bullet_time() -> void:
+	if bt_mat == null:
+		return
+	if chrono_blend <= 0.0:
+		# nothing to do; skip the uniform writes so the normal frame is untouched
+		if bt_mat.get_shader_parameter("intensity") != 0.0:
+			bt_mat.set_shader_parameter("intensity", 0.0)
+			bt_mat.set_shader_parameter("radial", 0.0)
+		return
+	var cu := 0.5
+	var cv := 0.5
+	if player:
+		cu = player.position.x / float(Game.WIDTH)
+		cv = player.position.y / float(Game.HEIGHT)
+	bt_mat.set_shader_parameter("intensity", chrono_blend)
+	bt_mat.set_shader_parameter("radial", 0.035 * chrono_blend)
+	bt_mat.set_shader_parameter("center", Vector2(cu, cv))
+
+# --- Post-processing: neon bloom (vignette is drawn by the HUD as a topmost layer) ---
+func _setup_post() -> void:
+	# Camera + bloom live inside the world viewport so the camera shake/roll applies
+	# to the graded world (and the HUD, which is outside, stays rock steady).
+	cam = Camera2D.new()
+	cam.position = Game.CENTER
+	cam.zoom = Vector2.ONE
+	bt_vp.add_child(cam)
+	cam.make_current()
+
+	var we := WorldEnvironment.new()
+	var env := Environment.new()
+	env.glow_enabled = true
+	env.glow_intensity = 1.0
+	env.glow_bloom = 0.45
+	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_ADDITIVE
+	we.environment = env
+	bt_vp.add_child(we)
+
+func add_shake(m: float) -> void:
+	shake = maxf(shake, m)
+
+func add_flash(col: Color, a: float) -> void:
+	flash_col = col
+	flash_a = maxf(flash_a, a)
+
+func show_banner(text: String, sub: String, col: Color, dur: float = 2.2, slow: bool = false) -> void:
+	banner_text = text
+	banner_sub = sub
+	banner_col = col
+	banner_dur = dur
+	banner_t = dur
+	if slow:
+		time_scale = 0.35
+
+func add_hit_stop(n: int) -> void:
+	hit_stop_frames = maxi(hit_stop_frames, n)
+
+func spawn_trail(x: Vector2, col: Color, sz: float = 1.6, lf: int = 35) -> void:
+	var p := Particle.new()
+	p.as_trail = true
+	p.col = col
+	p.size = sz
+	p.life_override = lf
+	p.position = x
+	add_world(p)
+	particles.append(p)
+
+func spawn_ring(x: Vector2, col: Color, r: float = 8.0) -> void:
+	var p := Particle.new()
+	p.as_ring = true
+	p.col = col
+	p.size = r
+	p.position = x
+	add_world(p)
+	particles.append(p)
+
+func spawn_sparks(x: Vector2, col: Color, n: int = 4) -> void:
+	for _i in n:
+		var p := Particle.new()
+		p.as_spark = true
+		p.col = col
+		p.position = x
+		add_world(p)
+		particles.append(p)
+
+func play_sound(n: String) -> void:
+	if sfx.has(n):
+		(sfx[n] as AudioStreamPlayer).play()
+
+func _end_game(play_crash: bool) -> void:
+	# Lost your shield: spend a life and respawn (full shield + brief invincibility).
+	if player and lives > 1:
+		_lose_life()
+		return
+	# Out of lives: arcade continue (if any remain) or end the run.
+	if continues > 0:
+		_enter_continue(play_crash)
+		return
+	_game_over(play_crash)
+
+func _lose_life() -> void:
+	lives -= 1
+	player.shield_hp = player.shield_max
+	player.invuln = 120
+	player.invincible = 120
+	player.visible = true
+	play_sound("level_up")
+	add_flash(Color(0.4, 1.0, 1.0), 0.5)
+	add_shake(14.0)
+	add_hit_stop(4)
+	spawn_ring(player.position, Color(0.4, 1.0, 1.0), 16.0)
+	spawn_ring(player.position, Color(1.0, 1.0, 1.0), 8.0)
+
+func _enter_continue(play_crash: bool) -> void:
+	state = "continue"
+	if player:
+		player.visible = false
+	if play_crash:
+		play_sound("crash")
+		add_flash(Color(1.0, 0.3, 0.3), 0.55)
+		add_shake(16.0)
+		add_hit_stop(6)
+	Meta.save_autosave(self)
+
+func _do_continue() -> void:
+	continues -= 1
+	lives = int(Game.total_mult("lives")) + Meta.rank_of("secondwind")
+	# clear the field so the respawn is fair
+	for e in enemies:
+		e.queue_free()
+	enemies.clear()
+	for eb in enemy_bullets:
+		eb.queue_free()
+	enemy_bullets.clear()
+	if player:
+		player.shield_hp = player.shield_max
+		player.invuln = 150
+		player.invincible = 150
+		player.visible = true
+		spawn_ring(player.position, Color(0.4, 1.0, 1.0), 16.0)
+	state = "game"
+	play_sound("level_up")
+	add_flash(Color(0.4, 1.0, 1.0), 0.5)
+	add_shake(10.0)
+	add_hit_stop(4)
+
+func _game_over(play_crash: bool) -> void:
+	state = "gameover"
+	if player:
+		player.visible = false
+	if play_crash:
+		play_sound("crash")
+		add_flash(Color(1.0, 0.3, 0.3), 0.55)
+		add_shake(16.0)
+		add_hit_stop(6)
+	last_essence_earned = run_essence
+	Meta.save_autosave(self)  # safety net: keep the last state recoverable
+	if score > hud.high_score:
+		hud.high_score = score
+		hud.new_record = true
+		hud.save_high_score()
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not (event is InputEventKey):
+		return
+	var kc: int = (event as InputEventKey).keycode
+	var pressed: bool = event.pressed and not event.echo
+	var released: bool = not event.pressed and not event.echo
+	if state == "paused":
+		if pressed:
+			_handle_pause_input(kc)
+		return
+	if state == "menu" or state == "hangar":
+		if pressed:
+			_handle_hangar_input(kc)
+		return
+	if state == "gameover":
+		if pressed:
+			if kc == KEY_SPACE:
+				state = "menu"  # return to the hangar to spend essence
+				menu_mode = "main"
+				confirm_opt = ""
+			elif kc == KEY_ENTER:
+				start_game()  # instant retry, skip the hangar
+		return
+	if state == "continue":
+		if pressed:
+			if kc == KEY_SPACE or kc == KEY_ENTER:
+				_do_continue()
+			elif kc == KEY_ESCAPE or kc == KEY_P:
+				_game_over(false)
+		return
+	# state == "game" (menu / hangar / gameover all handled above)
+	if kc == KEY_SPACE:
+		if pressed:
+			# start charging (hold SPACE, release to fire)
+			player.charging = true
+			player.charge = 0.0
+		elif released and player.charging:
+			player.charging = false
+			if player.charge >= 1.0:
+				fire_charge()
+			else:
+				shoot()
+	elif kc == KEY_M:
+		if pressed:
+			music_on = not music_on
+			if music_on:
+				music_player.play()
+			else:
+				music_player.stop()
+	elif kc == KEY_H:
+		if pressed:
+			# open the hangar mid-run (spend without dying); the run is preserved
+			player.charging = false
+			player.charge = 0.0
+			state = "hangar"
+			menu_mode = "main"
+			confirm_opt = ""
+	elif kc == KEY_P or kc == KEY_ESCAPE:
+		if pressed:
+			# cancel any in-progress charge
+			player.charging = false
+			player.charge = 0.0
+			Meta.save_autosave(self)  # checkpoint: paused = safe to save
+			state = "paused"
+
+func _handle_pause_input(kc: int) -> void:
+	if kc == KEY_P or kc == KEY_ESCAPE:
+		state = "game"
+	elif kc == KEY_A or kc == KEY_LEFT:
+		equip_index = (equip_index + 2) % 3
+	elif kc == KEY_D or kc == KEY_RIGHT:
+		equip_index = (equip_index + 1) % 3
+	elif kc == KEY_W or kc == KEY_UP or kc == KEY_S or kc == KEY_DOWN:
+		var dir := 1 if (kc == KEY_S or kc == KEY_DOWN) else -1
+		_cycle_equip(dir)
+
+func _cycle_equip(dir: int) -> void:
+	var avail := [""] + Game.unlocked_mods(player.level)
+	var cur: String = player.loadout[equip_index]
+	var idx := avail.find(cur)
+	if idx < 0:
+		idx = 0
+	idx = (idx + dir + avail.size()) % avail.size()
+	player.loadout[equip_index] = avail[idx]
+
+# Top-level hangar menu. Mid-run you can also resume + save the live run.
+func hangar_options() -> Array:
+	var opts := []
+	if state == "hangar":
+		opts.append("resume")
+		opts.append("save")
+	opts.append("new_game")
+	opts.append("load")
+	opts.append("refund")
+	opts.append("difficulty")
+	opts.append("mode")
+	opts.append("overclock")
+	opts.append("weapons")
+	opts.append("upgrades")
+	return opts
+
+func _handle_hangar_input(kc: int) -> void:
+	if menu_mode == "shop":
+		_handle_shop_input(kc)
+		return
+	if menu_mode == "load" or menu_mode == "save":
+		_handle_slot_input(kc)
+		return
+	if menu_mode == "weapons":
+		_handle_weapons_input(kc)
+		return
+	# menu_mode == "main"
+	var opts := hangar_options()
+	if kc == KEY_W or kc == KEY_UP:
+		confirm_opt = ""
+		menu_index = (menu_index + opts.size() - 1) % opts.size()
+	elif kc == KEY_S or kc == KEY_DOWN:
+		confirm_opt = ""
+		menu_index = (menu_index + 1) % opts.size()
+	elif kc == KEY_SPACE or kc == KEY_ENTER or kc == KEY_D or kc == KEY_RIGHT:
+		_select_option(opts[menu_index])
+	elif kc == KEY_H or kc == KEY_P or kc == KEY_ESCAPE:
+		if state == "hangar":
+			Meta.save_autosave(self)
+			state = "game"
+		# from the start menu, Esc does nothing
+
+func _select_option(opt: String) -> void:
+	match opt:
+		"new_game":
+			if confirm_opt == "new_game":
+				confirm_opt = ""
+				Meta.new_game()
+				play_sound("buy")
+				start_game()
+			else:
+				confirm_opt = "new_game"
+				play_sound("pickup")
+		"load":
+			confirm_opt = ""
+			menu_mode = "load"
+			menu_index = 0
+			play_sound("pickup")
+		"refund":
+			if confirm_opt == "refund":
+				confirm_opt = ""
+				var n := Meta.refund_all()
+				play_sound("buy" if n > 0 else "denied")
+			else:
+				confirm_opt = "refund"
+				play_sound("pickup")
+		"difficulty":
+			confirm_opt = ""
+			Game.cycle_difficulty()
+			play_sound("pickup")
+		"mode":
+			confirm_opt = ""
+			Game.cycle_mode()
+			play_sound("pickup")
+		"overclock":
+			confirm_opt = ""
+			if Game.mode == "standard":
+				Game.mode = "hyper"
+			Game.overclock = not Game.overclock
+			play_sound("buy" if Game.overclock else "pickup")
+		"weapons":
+			confirm_opt = ""
+			menu_mode = "weapons"
+			weapon_menu_index = 0
+			play_sound("pickup")
+		"upgrades":
+			confirm_opt = ""
+			menu_mode = "shop"
+			play_sound("pickup")
+		"save":
+			confirm_opt = ""
+			menu_mode = "save"
+			menu_index = 0
+			play_sound("pickup")
+		"resume":
+			confirm_opt = ""
+			Meta.save_autosave(self)
+			state = "game"
+			play_sound("level_up")
+
+func _handle_weapons_input(kc: int) -> void:
+	var weapons: Array = [""]
+	for wid in Meta.unlocked_weapons:
+		weapons.append(wid)
+	if kc == KEY_W or kc == KEY_UP:
+		weapon_menu_index = (weapon_menu_index + weapons.size() - 1) % weapons.size()
+		play_sound("pickup")
+	elif kc == KEY_S or kc == KEY_DOWN:
+		weapon_menu_index = (weapon_menu_index + 1) % weapons.size()
+		play_sound("pickup")
+	elif kc == KEY_SPACE or kc == KEY_ENTER:
+		var wid: String = weapons[weapon_menu_index]
+		Meta.equip_weapon(wid)
+		play_sound("level_up")
+	elif kc == KEY_H or kc == KEY_P or kc == KEY_ESCAPE:
+		menu_mode = "main"
+		play_sound("pickup")
+
+func _handle_shop_input(kc: int) -> void:
+	var n := Meta.UPGRADES.size()
+	if kc == KEY_W or kc == KEY_UP:
+		shop_index = (shop_index + n - 1) % n
+	elif kc == KEY_S or kc == KEY_DOWN:
+		shop_index = (shop_index + 1) % n
+	elif kc == KEY_D or kc == KEY_RIGHT or kc == KEY_ENTER:
+		var id: String = Meta.UPGRADES[shop_index]["id"]
+		if Meta.buy(id):
+			play_sound("buy")
+			if state == "hangar" and player:
+				Meta.recompute(player)  # apply live to the paused run
+		else:
+			play_sound("denied")
+	elif kc == KEY_H or kc == KEY_P or kc == KEY_ESCAPE or kc == KEY_BACKSPACE:
+		menu_mode = "main"
+		play_sound("pickup")
+
+func _handle_slot_input(kc: int) -> void:
+	var n := Meta.SLOT_COUNT + 1  # 3 slots + autosave (both load and save)
+	if kc == KEY_W or kc == KEY_UP:
+		confirm_opt = ""
+		menu_index = (menu_index + n - 1) % n
+	elif kc == KEY_S or kc == KEY_DOWN:
+		confirm_opt = ""
+		menu_index = (menu_index + 1) % n
+	elif kc == KEY_SPACE or kc == KEY_ENTER or kc == KEY_D or kc == KEY_RIGHT:
+		if menu_mode == "load":
+			# loading overwrites the current run -> require a second press
+			if confirm_opt == "load":
+				confirm_opt = ""
+				if menu_index < Meta.SLOT_COUNT:
+					if Meta.load_slot(menu_index + 1, self):
+						play_sound("level_up")
+					else:
+						play_sound("denied")
+				elif Meta.load_autosave(self):
+					play_sound("level_up")
+				else:
+					play_sound("denied")
+			else:
+				confirm_opt = "load"
+				play_sound("pickup")
+		else:  # save (non-destructive, no confirm needed)
+			if menu_index < Meta.SLOT_COUNT:
+				Meta.save_slot(menu_index + 1, self)
+			else:
+				Meta.save_autosave(self)
+			play_sound("buy")
+			menu_mode = "main"
+	elif kc == KEY_X:
+		if confirm_opt == "delete":
+			confirm_opt = ""
+			if menu_index < Meta.SLOT_COUNT:
+				Meta.delete_slot(menu_index + 1)
+			else:
+				Meta.delete_autosave()
+			play_sound("denied")
+		else:
+			confirm_opt = "delete"
+			play_sound("pickup")
+	elif kc == KEY_H or kc == KEY_P or kc == KEY_ESCAPE or kc == KEY_BACKSPACE:
+		confirm_opt = ""
+		menu_mode = "main"
+		play_sound("pickup")
+
+func start_game() -> void:
+	state = "game"
+	hud.new_record = false
+	if player:
+		player.queue_free()
+	player = Player.new()
+	player.position = Vector2(220.0, Game.HEIGHT * 0.5)
+	add_world(player)
+	Meta.apply_to_player(player)
+	for arr in [bullets, enemies, powerups, particles, shards, enemy_bullets]:
+		for n in arr:
+			n.queue_free()
+		arr.clear()
+	if boss:
+		boss.queue_free()
+		boss = null
+	score = 0
+	level = 1
+	spawn_timer = 0
+	boss_count = 0
+	pu_drought = 0
+	run_essence = 0
+	lives = int(Game.total_mult("lives")) + Meta.rank_of("secondwind")
+	continues = int(Game.total_mult("continues")) + Meta.rank_of("continuum")
+	var sb := int(Game.total_mult("shield_bonus"))
+	if sb != 0:
+		player.shield_max = maxi(2, player.shield_max + sb)
+		player.shield_hp = player.shield_max
+	play_sound("level_up")
+
+func shoot() -> void:
+	play_sound("shoot")
+	var a: float = player.facing
+	var muzzle: Vector2 = player.position + Vector2.from_angle(a) * 26.0
+	spawn_sparks(muzzle, Color(1.0, 0.95, 0.6), 2)
+	match player.equipped_weapon:
+		"twin_fang":
+			_shoot_twin_fang(a)
+		"nova_burst":
+			_shoot_nova_burst(a)
+		"homing_lance":
+			_shoot_homing_lance(a)
+		_:
+			_shoot_default(a)
+
+func _shoot_twin_fang(a: float) -> void:
+	var perp := a + PI / 2.0
+	var offset := 12.0
+	var p1: Vector2 = player.position + Vector2.from_angle(perp) * offset
+	var p2: Vector2 = player.position - Vector2.from_angle(perp) * offset
+	add_bullet(p1, a, "twin_fang")
+	add_bullet(p2, a, "twin_fang")
+
+func _shoot_nova_burst(a: float) -> void:
+	for i in 8:
+		var ang := a + TAU * float(i) / 8.0
+		add_bullet(player.position, ang, "nova_burst")
+
+func _shoot_homing_lance(a: float) -> void:
+	# two self-seeking lances, launched in a slight V
+	add_bullet(player.position, a - 0.22, "homing_lance")
+	add_bullet(player.position, a + 0.22, "homing_lance")
+
+func _shoot_default(a: float) -> void:
+	var lvl: int = player.weapon_level
+	var extra := 1 if player.has_mod("overdrive") else 0
+	if lvl == 1:
+		add_bullet(player.position, a, "normal")
+	elif lvl == 2:
+		add_bullet(player.position, a, "normal")
+		add_bullet(player.position, a - 0.26, "spread")
+		add_bullet(player.position, a + 0.26, "spread")
+	else:
+		add_bullet(player.position, a, "hyper")
+		add_bullet(player.position, a - 0.09, "hyper")
+		add_bullet(player.position, a + 0.09, "hyper")
+	for _i in extra:
+		add_bullet(player.position, a, "hyper" if lvl >= 3 else "normal")
+
+func fire_charge() -> void:
+	play_sound("charge_shot")
+	var a: float = player.facing
+	var nose: Vector2 = player.position + Vector2.from_angle(a) * 26.0
+	var b := Projectile.new()
+	b.position = nose
+	b.type = "charge"
+	b.vel = Vector2.from_angle(a) * 26.0
+	b.dmg = int(ceil((14 + player.level * 2) * player.damage_mult))
+	b.life = 90
+	add_world(b)
+	bullets.append(b)
+	# launch flash
+	spawn_ring(nose, Color(1.0, 0.95, 0.8), 6.0)
+	spawn_sparks(nose, Color(1.0, 0.9, 0.6), 8)
+	add_shake(4.0)
+
+func add_bullet(x: Vector2, ang: float, t: String) -> void:
+	var b := Projectile.new()
+	b.position = x
+	b.type = t
+	b.weapon_id = player.equipped_weapon
+	var sp := 18.0 if t == "normal" else 22.0
+	b.vel = Vector2.from_angle(ang) * sp
+	var dmg := 2 if t == "normal" else (1 if t == "spread" else 4)
+	if player.has_mod("sharpshot"):
+		dmg += 1
+	b.dmg = int(ceil(float(dmg) * player.damage_mult))
+	add_world(b)
+	bullets.append(b)
+
+# Weighted spawn table; new enemy types unlock as waves deepen.
+#   dart (L1+) · spinner (L2+) · nova (L3+) · golem (L4+)
+func spawn_enemy() -> void:
+	var pool: Array = []
+	pool.append(["wall", 30.0])
+	pool.append(["chaser", 22.0])
+	pool.append(["mine", 14.0])
+	pool.append(["dart", 16.0])
+	if level >= 2:
+		pool.append(["spinner", 12.0])
+	if level >= 3:
+		pool.append(["nova", 10.0])
+	if level >= 4:
+		pool.append(["golem", 8.0])
+	var total := 0.0
+	for e in pool:
+		total += e[1]
+	var r := randf() * total
+	var pick := "wall"
+	for e in pool:
+		r -= e[1]
+		if r <= 0.0:
+			pick = e[0]
+			break
+	_spawn_of(pick)
+
+func _spawn_of(kind: String) -> void:
+	var e
+	match kind:
+		"wall":
+			e = WaveWall.new()
+		"chaser":
+			e = TriangleChaser.new()
+			e.setup(player.level)
+		"mine":
+			e = MerkabaMine.new()
+			e.configure(0, player.level)
+		"dart":
+			e = OctaDart.new()
+			e.setup(player.level)
+		"spinner":
+			e = IcoSpinner.new()
+			e.setup(player.level)
+		"nova":
+			e = StarNova.new()
+			e.setup(player.level)
+		"golem":
+			e = DodecaGolem.new()
+			e.setup(player.level)
+	add_world(e)
+	enemies.append(e)
+	# difficulty: scale enemy HP and drop chance
+	if e is not WaveWall:
+		e.hp = int(ceil(float(e.hp) * Game.total_mult("enemy_hp")))
+	e.drop_chance = clampf(float(e.drop_chance) * Game.total_mult("drop_chance"), 0.0, 1.0)
+
+func _collect_shard(s) -> void:
+	var val := int(float(s.value) * Game.total_mult("essence"))
+	Meta.essence += val
+	run_essence += val
+	play_sound("essence")
+	# celebratory burst: expanding ring + cyan sparks + white core flash
+	spawn_ring(s.position, Color(0.5, 0.9, 1.0), 6.0)
+	spawn_sparks(s.position, Color(0.5, 0.9, 1.0), 6)
+	for _k in 5:
+		spawn_particle(s.position, Color(0.9, 1.0, 1.0))
+	s.queue_free()
+	if shards.has(s):
+		shards.erase(s)
+
+# Spawn a hostile bullet (StarNova).
+func spawn_enemy_bullet(pos: Vector2, vel: Vector2, homing: float = 0.0, life: int = 240) -> void:
+	var eb := EnemyBullet.new()
+	eb.position = pos
+	eb.vel = vel
+	eb.homing = homing
+	eb.life = life
+	add_world(eb)
+	enemy_bullets.append(eb)
+
+# Nearest enemy or boss to a point — the homing lance's target.
+func _nearest_target(pos: Vector2) -> Vector2:
+	var best := Vector2.ZERO
+	var best_d := 1e9
+	if boss != null and boss.active:
+		var d: float = pos.distance_to(boss.position)
+		if d < best_d:
+			best_d = d
+			best = boss.position
+	for e in enemies:
+		var d: float = pos.distance_to(e.position)
+		if d < best_d:
+			best_d = d
+		best = e.position
+	return best
+
+# Spawn a powerup at a specific spot (enemy signature drops).
+# Note: PowerUp._ready parks it off-screen right, so re-assert position after add_child.
+func _spawn_drop(type: String, pos: Vector2) -> void:
+	var pu := PowerUp.new()
+	pu.type = type
+	add_world(pu)
+	powerups.append(pu)
+	pu.position = pos
+
+func spawn_shard(pos: Vector2, base_value: int) -> void:
+	var s := EssenceShard.new()
+	s.position = pos
+	s.value = Meta.shard_value(base_value, level)
+	s.vel = Vector2.from_angle(randf() * TAU) * randf_range(0.5, 2.2)
+	add_world(s)
+	shards.append(s)
+
+func spawn_shards(pos: Vector2, base_value: int, count: int, spread: float = 14.0) -> void:
+	for _i in count:
+		spawn_shard(pos + Vector2(randf_range(-spread, spread), randf_range(-spread, spread)), base_value)
+
+func spawn_particle(x: Vector2, col: Color) -> void:
+	var p := Particle.new()
+	p.position = x
+	p.col = col
+	add_world(p)
+	particles.append(p)
+
+func _draw() -> void:
+	if flash_a > 0.0:
+		var c := flash_col
+		c.a = flash_a
+		draw_rect(Rect2(0, 0, Game.WIDTH, Game.HEIGHT), c)
+
+func _process(delta: float) -> void:
+	# --- time dilation (chrono): hold F to slow the world. The meter drains while
+	#     active and recharges otherwise; the player keeps moving (chrono_boost) ---
+	chrono_active = false
+	if state == "game" and player:
+		if Input.is_key_pressed(KEY_F) and player.chrono > 0.5:
+			chrono_active = true
+			player.chrono = maxf(0.0, player.chrono - player.chrono_drain * delta)
+			player.chrono_boost = 1.75
+		else:
+			player.chrono_boost = 1.0
+			player.chrono = minf(player.chrono_max, player.chrono + player.chrono_recharge * delta)
+	var target_ts := 0.35 if chrono_active else 1.0
+	time_scale = lerpf(time_scale, target_ts, 1.0 - exp(-delta * 14.0))
+	# bullet-time visual blend: eased on its own curve so the grade, speed lines
+	# and radial smear ramp in/out with the world slow-down (slightly behind it)
+	var bt_target := 1.0 if chrono_active else 0.0
+	chrono_blend = lerpf(chrono_blend, bt_target, 1.0 - exp(-delta * 9.0))
+	if chrono_blend < 0.002:
+		chrono_blend = 0.0
+	elif chrono_blend > 0.998:
+		chrono_blend = 1.0
+	_update_bullet_time()
+	acc = minf(acc + delta * time_scale, 0.25)
+	if hit_stop_frames > 0:
+		# hit-stop: freeze the simulation for a few frames on big impacts
+		hit_stop_frames -= 1
+	else:
+		while acc >= STEP:
+			acc -= STEP
+			step_game()
+	# screen shake decay
+	shake = maxf(shake - delta * 26.0, 0.0)
+	# screen flash decay
+	flash_a = maxf(flash_a - delta * 3.5, 0.0)
+	# banner countdown
+	if banner_t > 0.0:
+		banner_t = maxf(banner_t - delta, 0.0)
+	if cam:
+		if shake > 0.0:
+			cam.offset = Vector2(randf_range(-shake, shake), randf_range(-shake, shake))
+		else:
+			cam.offset = Vector2.ZERO
+		# subtle 3D camera roll toward the direction of travel
+		var target_roll := 0.0
+		if player and state == "game":
+			target_roll = clampf(player.vel.x * 0.0007, -0.035, 0.035)
+		cam.rotation = lerpf(cam.rotation, target_roll, 0.12)
+	queue_redraw()
+
+func step_game() -> void:
+	if state != "game":
+		return
+
+	player.update()
+
+	# Spawning
+	if boss == null:
+		spawn_timer += 1
+		var spawn_interval := int(float(maxi(80, 140 - level * 6)) * Game.total_mult("spawn_rate"))
+		if spawn_timer > spawn_interval:
+			spawn_timer = 0
+			spawn_enemy()
+			pu_drought += 1
+			# ambient powerups: rarer now that enemies carry their own signature drops
+			if randf() < 0.10 or pu_drought >= 8:
+				pu_drought = 0
+				var pu := PowerUp.new()
+				var pool := ["weapon", "shield", "invincible", "speed", "xp", "health", "energy", "stamina"]
+				pu.type = pool[randi() % pool.size()]
+				add_world(pu)
+				powerups.append(pu)
+
+	# Boss trigger
+	if score > 0 and score % 600 == 0 and boss == null:
+		boss_count += 1
+		match boss_count % 3:
+			1:
+				boss = BOSS_SOLSTICE.new()
+			2:
+				boss = BOSS_MERKABA.new()
+			_:
+				boss = BOSS_AEGIS.new()
+		add_world(boss)
+		boss.setup(player.level)
+		boss.hp = int(ceil(float(boss.hp) * Game.total_mult("enemy_hp")))
+		boss.max_hp = boss.hp
+		for e in enemies:
+			e.queue_free()
+		enemies.clear()
+		play_sound("level_up")
+		# boss entrance: warning + screen darkens + shake
+		show_banner("WARNING", boss.boss_name + " APPROACHING", Color(1.0, 0.3, 0.35), 2.4, true)
+		add_flash(Color(0.0, 0.0, 0.02), 0.55)
+		add_shake(12.0)
+
+	# Bullets
+	for b in bullets.duplicate():
+		if b.type == "homing_lance":
+			b.homing_target = _nearest_target(b.position)
+		b.update()
+		# real bullet trail: drop a fading glow dot behind each shot
+		if b.life > 0:
+			spawn_trail(b.position, b.color(), 1.4, 22)
+		var hit := false
+		if boss != null and boss.check_hit(b.position, b.dmg, b.weapon_id):
+			# charge shot pierces the boss
+			if b.type != "charge":
+				hit = true
+			play_sound("break")
+			spawn_sparks(b.position, Color(1.0, 0.9, 0.5), 3)
+		# essence shards: shooting one collects it (charge pierces)
+		for s in shards:
+			if s.active and b.position.distance_to(s.position) < 20.0:
+				_collect_shard(s)
+				if b.type != "charge":
+					hit = true
+				break
+		for e in enemies:
+			if e.check_hit(b.position):
+				play_sound("break")
+				score += 10
+				if e is WaveWall:
+					# cell shattered — burst at the seam
+					spawn_sparks(b.position, Color(1.0, 0.45, 0.45), 5)
+					spawn_ring(b.position, Color(1.0, 0.5, 0.5), 6.0)
+					spawn_shards(b.position, 1, 1)  # walls are fodder: one small shard
+					# signature drop: shattering walls -> firepower
+					if randf() < e.drop_chance:
+						_spawn_drop(e.drop_type, b.position)
+				if b.type == "charge":
+					# piercing: damage and keep flying
+					spawn_ring(e.position, Color(1.0, 0.95, 0.7), 10.0)
+				else:
+					hit = true
+				if e is MerkabaMine and (e as MerkabaMine).generation == 0:
+					for _k in 2:
+						var m := MerkabaMine.new()
+						m.generation = 1
+						m.configure(1, player.level)
+						add_world(m)
+						enemies.append(m)
+				if not e.active and not (e is WaveWall):
+					e.queue_free()
+					enemies.erase(e)
+					play_sound("boom")
+					add_shake(7.0)
+					add_hit_stop(2)
+					player.add_xp(16 + player.level * 2)
+					# essence drops (each enemy type pays its own value)
+					spawn_shards(e.position, e.shard_base, 2)
+					# golem splits into two darts on death
+					if e is DodecaGolem:
+						for _k in 2:
+							var d := OctaDart.new()
+							d.setup(player.level)
+							add_world(d)
+							enemies.append(d)
+							d.position = e.position + Vector2(randf_range(-12.0, 12.0), randf_range(-34.0, 34.0))
+							d.base_y = d.position.y
+					# signature powerup drop for this enemy type
+					if randf() < e.drop_chance:
+						_spawn_drop(e.drop_type, e.position)
+					# sacred-geometry resource drops (energy/health/stamina); HARVEST raises the odds
+					if randf() < 0.12 + 0.05 * Meta.rank_of("harvest"):
+						var rpool := ["energy", "health", "stamina"]
+						_spawn_drop(rpool[randi() % 3], e.position)
+					# shockwave rings + white impact flash + colored burst
+					spawn_ring(e.position, Color(1.0, 1.0, 1.0), 8.0)
+					spawn_ring(e.position, Color(1.0, 0.0, 1.0), 14.0)
+					spawn_sparks(e.position, Color(1.0, 0.8, 1.0), 6)
+					for _k in 8:
+						spawn_particle(e.position, Color(1.0, 1.0, 1.0))
+					for _k in 18:
+						spawn_particle(e.position, Color(1.0, 0.0, 1.0))
+				if b.type != "charge":
+					break
+		if hit or b.life <= 0:
+			b.queue_free()
+			bullets.erase(b)
+
+	# Enemies
+	for e in enemies.duplicate():
+		if e is TriangleChaser or e is MerkabaMine or e is StarNova:
+			e.update(player.position)
+		else:
+			e.update()
+		if not e.active:
+			e.queue_free()
+			enemies.erase(e)
+		elif player.invuln == 0 and player.invincible == 0 and e.check_col(player.position):
+			if player.shield_hp > 0:
+				player.shield_hp -= 1
+				player.invuln = 60
+				play_sound("break")
+				add_shake(10.0)
+				add_hit_stop(4)
+				add_flash(Color(1.0, 0.25, 0.25), 0.30)
+				if not (e is WaveWall):
+					e.queue_free()
+					enemies.erase(e)
+			else:
+				_end_game(true)
+
+	# Enemy bullets (hostile shots from StarNova)
+	for eb in enemy_bullets.duplicate():
+		eb.update(player.position)
+		if eb.life <= 0:
+			eb.queue_free()
+			enemy_bullets.erase(eb)
+			continue
+		if player.invuln == 0 and player.invincible == 0 and eb.position.distance_to(player.position) < 18.0:
+			eb.queue_free()
+			enemy_bullets.erase(eb)
+			play_sound("break")
+			spawn_sparks(eb.position, Color(1.0, 0.4, 0.5), 4)
+			if player.shield_hp > 0:
+				player.shield_hp -= 1
+				player.invuln = 60
+				add_shake(10.0)
+				add_flash(Color(1.0, 0.25, 0.25), 0.30)
+			else:
+				_end_game(true)
+
+	# Boss
+	if boss != null:
+		boss.update(player.position)
+		if not boss.active:
+			var boss_weapon: String = boss.weapon_id
+			boss.queue_free()
+			boss = null
+			score += 1000
+			level += 1
+			Meta.save_autosave(self)  # wave-clear checkpoint
+			play_sound("level_up")
+			add_shake(20.0)
+			add_hit_stop(8)
+			var banner_text := "WAVE %d" % level
+			var banner_sub := "ENEMIES GROW STRONGER"
+			var banner_col := Color(0.4, 1.0, 1.0)
+			if not Meta.is_weapon_unlocked(boss_weapon):
+				Meta.unlock_weapon(boss_weapon)
+				var wname: String = Game.BOSS_WEAPONS[boss_weapon]["name"]
+				banner_text = "WAVE %d  -  %s ACQUIRED" % [level, wname]
+				banner_sub = "equip it in the HANGAR"
+				banner_col = Color(0.3, 0.8, 1.0)
+			show_banner(banner_text, banner_sub, banner_col, 3.0, true)
+			spawn_ring(Game.CENTER, Color(1.0, 1.0, 1.0), 12.0)
+			spawn_ring(Game.CENTER, Color(1.0, 0.784, 0.0), 24.0)
+			spawn_sparks(Game.CENTER, Color(1.0, 0.85, 0.4), 12)
+			for _k in 120:
+				spawn_particle(Game.CENTER, Color(1.0, 0.784, 0.0))
+			# boss pays out: a ring of rich shards + a guaranteed rare drop
+			spawn_shards(Game.CENTER, 8, 10, 80.0)
+			_spawn_drop("invincible", Game.CENTER)
+		elif player.invuln == 0 and player.invincible == 0 and boss.check_col(player.position):
+			_end_game(false)
+
+	# Powerups
+	for pu in powerups.duplicate():
+		if not pu.active:
+			pu.queue_free()
+			powerups.erase(pu)
+			continue
+		pu.update()
+		if not pu.active:
+			pu.queue_free()
+			powerups.erase(pu)
+			continue
+		if player.has_mod("magnet"):
+			var d: Vector2 = player.position - pu.position
+			if d.length() < 280.0:
+				pu.position += d.normalized() * 3.5
+		if pu.check_collect(player.position):
+			play_sound("powerup")
+			play_sound("pickup")
+			match pu.type:
+				"shield":
+					player.shield_hp = mini(player.shield_max, player.shield_hp + 1)
+				"weapon":
+					player.weapon_powerup += 1
+					Meta.recompute(player)
+				"invincible":
+					player.invincible = 300
+				"speed":
+					player.stamina = player.stamina_max
+					player.speed_boost = 300
+				"xp":
+					player.add_xp(50)
+				"health":
+					player.shield_hp = mini(player.shield_max, player.shield_hp + 1)
+				"energy":
+					player.chrono = minf(player.chrono_max, player.chrono + 40.0)
+				"stamina":
+					player.stamina = player.stamina_max
+			pu.queue_free()
+			powerups.erase(pu)
+
+	# Essence shards: drift, magnet pull, collect
+	for s in shards.duplicate():
+		s.update()
+		if not s.active:
+			s.queue_free()
+			shards.erase(s)
+			continue
+		if player.has_mod("magnet"):
+			var d: Vector2 = player.position - s.position
+			if d.length() < 260.0:
+				s.position += d.normalized() * 3.0
+		if s.check_collect(player.position):
+			_collect_shard(s)
+
+	# Particles
+	for p in particles.duplicate():
+		p.update()
+		if p.life <= 0:
+			p.queue_free()
+			particles.erase(p)

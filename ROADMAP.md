@@ -1,0 +1,148 @@
+# Sacred Geometry — Development Roadmap (v3)
+
+_Last updated: 2026-12-04 — v3: code audit. Adds the Sierpiński ship sprint, depth-aware Fx3d pipeline, and the 4-weapon system. v1 preserved in `ROADMAP_v1.md`._
+
+How to read: **Maturity** = how fleshed out it is today (🟢 solid / 🟡 functional-but-thin / 🔴 thin).
+**Impact** = how much it improves the game. **Effort** = S / M / L.
+
+---
+
+## 1. Complete system inventory (grounded in code)
+
+### Core combat
+| # | System | File(s) | Maturity | Notes |
+|---|--------|---------|----------|-------|
+| 1 | Player movement, facing, afterimage ghosts | `player.gd` | 🟢 | free 2D movement, render-only idle bob |
+| 2 | **Weapon system: 4 fire modes + charge shot** | `main.gd`, `projectile.gd` | 🟢 | `_shoot_default` / `_shoot_twin_fang` / `_shoot_nova_burst` / `_shoot_homing_lance` + Mega-Man charge; `equip_index` cycler + dedicated weapons menu (`_handle_weapons_input`) |
+| 3 | Shield + recharge | `player.gd` | 🟢 | layered HP, Aegis mod 2× recharge |
+| 4 | Stamina / speed-boost (SHIFT) | `player.gd` | 🟢 | drain/regen, Afterburner mod |
+| 5 | Chrono / slow-mo meter | `player.gd`, `main.gd` | 🟢 | drain/recharge, 3 meta upgrades, movement boost |
+| 6 | XP / leveling (per run) | `player.gd` | 🟢 | level-ups unlock mods + scale stats |
+| 7 | Mods / equipment (3 slots) | `game_constants.gd` | 🟡 | only 5 mods; unlock-by-level |
+| 8 | Lives + continues + revives | `main.gd` | 🟢 | base 3/3, continue prompt |
+| 9 | Score + high score | `main.gd`, `hud.gd` | 🟢 | present; no multipliers (see combo, P0) |
+| 10 | Difficulty (E/N/H) **+ Hyper mode** | `main.gd`, `game_constants.gd:64-99` | 🟢 | mults on HP/spawn/drop/essence/lives; **Hyper mode verified shipped 2026-12-04** — standard/hyper pace mults + hyper-only OVERCLOCK toggle, HUD menu entries, own E/N/H on top |
+
+### Enemies & bosses
+| # | System | File(s) | Maturity | Notes |
+|---|--------|---------|----------|-------|
+| 11 | 7 enemy types | `triangle_chaser.gd`, `merkaba_mine.gd`, `wave_wall.gd`, `dodeca_golem.gd`, `octa_dart.gd`, `star_nova.gd`, `ico_spinner.gd` | 🟡 | great Fx3d visuals; **golem splits into 2 OctaDarts on death**, merkaba mine has `generation`; still no formations/dodging |
+| 12 | Enemy bullets | `enemy_bullet.gd` | 🟢 | — |
+| 13 | **3 bosses, 3 phases each, 4 patterns each** | `boss.gd` (SOLSTICE), `boss_merkaba.gd`, `boss_aegis.gd` | 🟢 | **DONE — v1 roadmap's "boss is a stub" is stale.** Telegraphs, phase transitions, drops |
+| 14 | Wave / spawn director | `main.gd` | 🟡 | still linear `spawn_interval`; no wave archetypes / scripted set-pieces |
+
+### Economy & progression
+| # | System | File(s) | Maturity | Notes |
+|---|--------|---------|----------|-------|
+| 15 | Essence shards + gravity well | `essence_shard.gd` | 🟢 | vacuum via Gravity Well upgrade |
+| 16 | Meta upgrades (12) + shop | `meta.gd` (266L) | 🟢 | ranks, costs, autosave |
+| 17 | Powerup drops (7 types, distinct glyphs) | `powerup.gd` | 🟢 | signature drop per enemy |
+| 18 | Save / load / autosave (slots) | `meta.gd`, `hud.gd` | 🟢 | JSON, 3 slots + autosave on window close |
+
+### Presentation
+| # | System | File(s) | Maturity | Notes |
+|---|--------|---------|----------|-------|
+| 19 | **Fx3d depth-aware renderer** | `fx3d.gd` (~700L) | 🟢 | **REWRITTEN 2026-11-28**: perspective `_project_full`, `_faces_fill`/`_edges_draw` with z-range width+alpha, painter pass. Primitives: `tetra`, `merkaba`, `dart` (yaw/pitch/roll), `sierp`, `bubble`, `halo`, `poly`, `octa`, `ico`, `dodeca`, `stellated`, `star`, `chroma`/`sat` helpers |
+| 20 | Particles (trails / rings / sparks) | `particle.gd` | 🟢 | — |
+| 21 | Juice: shake / hit-stop / flash / banners | `main.gd` | 🟢 | solid; dynamic-bloom is the missing piece |
+| 22 | Background 2.5D (gradient, nebulae, parallax starfield, synthwave grid, merkaba) | `background.gd`, `background_generator.gd` | 🟢 | strong; reflections would extend it |
+| 23 | Post-processing | `main.gd::_setup_post` | 🟡 | glow/bloom only; no grain/CA/scanlines; vignette is HUD-drawn |
+| 24 | HUD + 8 screens (menu, hangar, shop, save/load, pause, gameover, continue, banner) | `hud.gd` (554L) | 🟢 | complete |
+| 25 | SFX (procedural, 15+) | `sfx.gd` (229L) | 🟢 | — |
+| 26 | Music | `music.gd` (48L) | 🔴 | **thinnest system in the game**: loads one static `music.wav`; no intensity layers |
+
+### Infrastructure
+| # | System | File(s) | Maturity |
+|---|--------|---------|----------|
+| 27 | Autoloads (`Game`, `Meta`) | `project.godot` | 🟢 |
+| 28 | Headless capture test harness | `_cap.gd` pattern in `SESSION.md` | 🟢 |
+
+### Ship sprint (new in v3 — 2026-11-28, post-dates v2 notes)
+| # | System | File(s) | Maturity | Notes |
+|---|--------|---------|----------|-------|
+| 29 | **Sierpiński pyramid ship** | `fx3d.gd::_sierp_recurse`, `player.gd::_draw` | 🟢 | apex locked to facing (`_caps.gd` validates 6 facings), spin scales with velocity + boost, cycling chroma hue, per-face shading |
+| 30 | Sierpiński afterimage ghosts | `player.gd` | 🟢 | faint sierp pyramids (alpha ≤ 0.15) trail the ship while moving, cap 10 |
+| 31 | Bubble shield + charge orb FX | `player.gd`, `fx3d.gd::bubble` | 🟢 | shield bubble pulses with shield HP; charge orb at apex w/ full-charge ring + progress arc |
+
+**Read-out:** combat content (bosses, weapon family) is done and the Fx3d depth gap is closed. What's thin: **wave design (#14), enemy behavior depth (#11), mods (#7), music (#26)**, and post-fx beyond bloom (#23). Chrono works but is shallow — v1's "slow-mo affects bullet speed / chrono burst ability" is still unimplemented.
+
+---
+
+## 2. Making it more 3-D — three paths
+
+**Path A — Deepen the 2.5-D hologram (RECOMMENDED).**
+The game already projects real 3-D (perspective divide in `Fx3d._project`) — it just throws the depth away.
+Fixes, all inside `fx3d.gd` so **every ship, enemy and boss benefits at once**:
+1. Use z for line width + brightness (near = thick/bright, far = thin/dim).
+2. Painter's sort: draw edges far→near.
+3. Translucent Lambert-shaded faces (triangulate, backface-cull) under the wireframe, single global light direction → true volumetric holograms.
+4. Post-processing: chromatic aberration, film grain, dynamic bloom pulse on hits.
+
+**Path B — Depth axis on the battlefield.**
+Give enemies/shards/particles a z → parallax, scale, fade with depth; reflections on the synthwave grid; camera look-ahead + zoom pulse. The play field starts to feel like a stage with depth.
+
+**Path C — True 3-D (big lift, decision point after A+B).**
+Re-render the battlefield in a real 3-D scene: platonic solids are trivial to build as 3-D meshes, real `DirectionalLight3D`/`PointLight3D`, `GPUParticles3D`, tilted `Camera3D`. Keep all 2-D logic in `main.gd` (collision stays 2-D, map (x,y)→(x,0,y)); HUD stays a 2-D `CanvasLayer`. Or hybrid: a 3-D `SubViewport` environment layer behind the 2-D entities. Risk: dilutes the crisp neon identity unless styled with emission materials + glow.
+
+**Recommendation: A → B now (small, safe, on-brand), then decide on C.**
+
+---
+
+## 3. Graphics roadmap (the focus of this session's ask)
+
+### G0 — Quick wins (S effort, biggest visual payoff — do first)
+- [x] **G0.1 Fx3d depth cues** — z-based width/alpha + painter's edge sort. 1 file, whole game upgrades. Impact: **very high**, Effort: **S** — **DONE 2026-11-28** (`fx3d.gd`: `_project_full` keeps z, `_edges_pass` sorts far→near + depth width/brightness)
+- [x] **G0.2 Fx3d face shading** — shaded translucent faces + one global light dir. Impact: **very high**, Effort: **S–M** — **DONE 2026-11-28** (`fx3d.gd`: generic `_face_data` extraction + backface-cull + Lambert `_faces_pass`; all solids incl. merkaba/star; verified via `_3d_panel_*.png` + `_3d_game.png`)
+- [ ] **G0.3 Post-processing pass** — chromatic aberration + film grain + scanlines (CanvasItem shader); bloom pulse on hit/boss. Impact: med, Effort: **S**
+- [ ] **G0.4 Consistent lighting** — same light direction across all entities + background for scene cohesion. Impact: med, Effort: **S**
+
+### G1 — Depth & stage (M effort)
+- [ ] **G1.1 Depth layers** — z on enemies/shards/particles → parallax + scale + fade. Impact: **high**, Effort: M
+- [ ] **G1.2 Grid-floor reflections** — mirror entities below horizon with falloff. Impact: med–high, Effort: M
+- [ ] **G1.3 Camera work** — look-ahead toward player, zoom pulse on hit/boss, subtle tilt on banners. Impact: med, Effort: S–M
+- [ ] **G1.4 3-D trails** — projectile/boss trails as depth-projected ribbons. Impact: med, Effort: M
+- [ ] **G1.5 Boss spectacle** — god-rays / lens flare on entrance + phase transitions. Impact: med, Effort: S–M
+- [ ] **G1.6 Enemy/boss restyle carryover** — ship sprint intent (mined from old chat `3bw5xLi`, 2026-11-28): apply the ship's rotating-3D + color-gradient style to ALL enemies/bosses, and sacred-geometry pattern (flower-of-life) on outer rings. Only partially landed. Impact: med–high, Effort: M
+
+### G2 — Decision point (L effort)
+- [ ] **G2.1 Path C true 3-D** (or hybrid SubViewport environment) — only after A+B land and the look is evaluated. Impact: high (if wanted), Effort: **L–XL**
+
+---
+
+## 4. Gameplay roadmap (still open)
+
+### P0 — Quick wins
+- [ ] **Combo / kill-streak** — chain kills → score multiplier + juice (SFX pitch, flash). **Not in code today.** Impact: **high**, Effort: **S** — cheapest feel-bump left.
+- [ ] **Wave archetypes** — 3 set-piece flavors (wall gauntlet / swarm / nova storm) to replace linear `spawn_interval`. Impact: **high**, Effort: M
+- [ ] **Enemy behavior depth** — 2–3 more archetypes (strafe-burst, slow tank, dodge) + formations. Impact: med–high, Effort: M
+
+### P1 — Depth
+- [ ] **Mods 5 → 10+** with loadout tradeoffs. Impact: med, Effort: M
+- [ ] **Powerup tiers / rarity colors** (stacking, scaling). Impact: med, Effort: M
+- [ ] **Dynamic music** — intensity layers on danger/boss state (biggest gap in audio). Impact: med–high, Effort: L
+
+### P2 — Breadth
+- [ ] Settings menu (volumes, shake toggle, colorblind palettes) — Effort: S
+- [ ] Achievements / run stats screen
+- [ ] New game+ / endless scaling
+- [ ] New enemy types (torus, stellated forms)
+
+---
+
+## 5. Explicit asks, answered
+
+**Easiest to enhance (S effort):** Fx3d depth cues (G0.1) · post-processing (G0.3) · combo system · settings menu · more mods.
+
+**Most impact:** Fx3d depth + face shading (G0.1/G0.2 — every entity upgrades at once) · combo (game feel) · wave archetypes (gameplay variety) · dynamic music (atmosphere).
+
+**Focus first (cheapest × highest impact, no file collisions):**
+1. **G0.1 + G0.2** — `fx3d.gd` only; the whole game looks 3-D after this.
+2. **Combo / kill-streak** — `main.gd` + `hud.gd`; independent of graphics work.
+3. **G0.3 + G0.4** — `main.gd` post + `fx3d.gd` light dir.
+4. **Wave archetypes** — `main.gd` spawn section.
+5. **G1 batch** (depth layers, reflections, camera) once G0 is verified.
+
+Workstream note: G0.1/G0.2/G0.4 live in `fx3d.gd`; combo + wave archetypes live in `main.gd` — they can be done in parallel or interleaved without collisions.
+
+## 6. Verify (unchanged pattern)
+Headless capture per `SESSION.md` (`_cap.gd` + `--script`), PNG ≈190KB+ = real render. All scripts parse clean before a capture run.

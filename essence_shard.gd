@@ -1,0 +1,61 @@
+class_name EssenceShard
+extends Node2D
+
+# A floating essence drop from a defeated enemy. Drifts, bobs, fades after a
+# while. The Magnet mod (applied by main.gd) pulls it in from farther away.
+var value := 1
+var active := true
+var life := 600.0
+var max_life := 600.0
+var vel := Vector2.ZERO
+var seed := 0.0
+
+func _ready() -> void:
+	seed = randf() * TAU
+
+func update() -> void:
+	life -= 1.0
+	if life <= 0.0:
+		active = false
+		position += vel
+		vel *= 0.94
+
+func check_collect(p: Vector2) -> bool:
+	if p.distance_to(position) < 32.0:
+		active = false
+		return true
+	return false
+
+func _process(_delta: float) -> void:
+	queue_redraw()
+
+func _draw() -> void:
+	if life <= 0.0:
+		return
+	var t := float(Time.get_ticks_msec()) * 0.001
+	# fade in the last quarter of life
+	var a := 1.0
+	if life < max_life * 0.25:
+		a = life / (max_life * 0.25)
+	var bob := sin(t * 3.0 + seed) * 3.0
+	var c := Color(0.45, 0.9, 1.0)
+	# soft halo
+	var g := c
+	g.a = 0.22 * a
+	draw_circle(Vector2(0, bob), 14.0, g)
+	# diamond body (matches the sacred-geometry framing)
+	var s := 7.0
+	var cc := Vector2(0, bob)
+	var pts := PackedVector2Array([
+		cc + Vector2(0, -s), cc + Vector2(s * 0.7, 0),
+		cc + Vector2(0, s), cc + Vector2(-s * 0.7, 0), cc + Vector2(0, -s)])
+	var gc := c
+	gc.a = 0.4 * a
+	draw_polyline(pts, gc, 4.0)
+	var bc := c
+	bc.a = a
+	draw_polyline(pts, bc, 1.6)
+	# bright core, gentle pulse
+	var core := Color(0.9, 1.0, 1.0)
+	core.a = (0.6 + 0.4 * sin(t * 6.0 + seed)) * a
+	draw_circle(cc, 2.4, core)

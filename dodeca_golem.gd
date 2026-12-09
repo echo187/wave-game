@@ -1,0 +1,45 @@
+class_name DodecaGolem
+extends Node2D
+
+# A slow crimson dodecahedron tank. High HP, drops Shield, and splits into
+# two OctaDarts when destroyed.
+var active := true
+var hit_flash := 0.0
+var hp := 6
+var drop_type := "shield"
+var drop_chance := 0.35
+var shard_base := 6
+
+func _ready() -> void:
+	position = Vector2(Game.WIDTH + 80.0, randf_range(140.0, Game.HEIGHT - 140.0))
+
+func setup(lvl: int) -> void:
+	hp = 6 + (lvl - 1) / 2
+
+func _process(_delta: float) -> void:
+	hit_flash = maxf(hit_flash - 0.12, 0.0)
+	queue_redraw()
+
+func update() -> void:
+	position.x -= 0.85 * Game.total_mult("enemy_speed")
+	if position.x < -80.0:
+		active = false
+
+func _draw() -> void:
+	var t := float(Time.get_ticks_msec()) / 1000.0
+	var hue := fposmod(0.95 + t * 0.04, 1.0)
+	var sat := 0.9 * (1.0 - hit_flash)
+	var d := Fx3d.solid_data("dodeca")
+	Fx3d.chroma(self, Vector2.ZERO, 42.0, t * 0.25, -0.45, hue, sat, 1.0, 1.5, 0.15, 0.85, d["verts"], d["faces"], d["edges"])
+
+func check_hit(b: Vector2) -> bool:
+	if b.distance_to(position) < 36.0:
+		hit_flash = 1.0
+		hp -= 1
+		if hp <= 0:
+			active = false
+		return true
+	return false
+
+func check_col(p: Vector2) -> bool:
+	return p.distance_to(position) < 38.0

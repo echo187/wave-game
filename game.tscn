@@ -1,0 +1,15 @@
+[gd_scene load_steps=3 format=3 uid="uid://duc8vv2w2l3n2"]
+
+[ext_resource type="Script" uid="uid://erewkr1bt7md" path="res://background_generator.gd" id="1_80nbo"]
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_80nbo"]
+
+[node name="Main" type="Node2D"]
+
+[node name="BackgroundGenerator" type="Node2D" parent="."]
+script = ExtResource("1_80nbo")
+
+[node name="Player" type="Area2D" parent="."]
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="Player"]
+shape = SubResource("CircleShape2D_80nbo")

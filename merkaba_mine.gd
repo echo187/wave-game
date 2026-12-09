@@ -1,0 +1,62 @@
+class_name MerkabaMine
+extends Node2D
+
+var active := true
+var angle := 0.0
+var generation := 0
+var hit_flash := 0.0
+var hp := 2
+var power := 1.0
+# signature drop: tanky enemy -> shield
+var drop_type := "shield"
+var drop_chance := 0.40
+var shard_base := 4
+
+func _ready() -> void:
+	position = Vector2(Game.WIDTH + 60.0, randf_range(90.0, Game.HEIGHT - 90.0))
+
+func configure(gen: int, lvl: int) -> void:
+	generation = gen
+	hp = 2 if gen == 0 else 1
+	power = (1.0 + (lvl - 1) * 0.10) * (1.6 if gen == 1 else 1.0)
+
+func _process(_delta: float) -> void:
+	hit_flash = maxf(hit_flash - 0.18, 0.0)
+	queue_redraw()
+
+func update(target: Vector2) -> void:
+	var sp := 2.2 if generation == 1 else 1.2
+	position.x -= sp * power * Game.total_mult("enemy_speed")
+	position.y += clampf((target.y - position.y) * 0.02, -1.6, 1.6) * power
+	angle += 3.0
+	if position.x < -60.0:
+		active = false
+
+func _draw() -> void:
+	var t := float(Time.get_ticks_msec()) / 1000.0
+	var r := 34.0 if generation == 0 else 18.0
+	# warm danger palette: gen 0 = crimson/ember, gen 1 = hot orange/red
+	var hueA := fposmod(0.99 + t * 0.05, 1.0)
+	if generation == 1:
+		hueA = fposmod(0.05 + t * 0.05, 1.0)
+	var hueB := fposmod(hueA + 0.5, 1.0)
+	var sat := 0.9 * (1.0 - hit_flash)
+	var spin := t * 0.4 + angle * 0.01
+	var du := Fx3d.solid_data("tetra")
+	var dd := Fx3d.solid_data("tetra_down")
+	Fx3d.chroma(self, Vector2.ZERO, r, spin, -0.5, hueA, sat, 1.0, 1.3, 0.12, 0.8, du["verts"], du["faces"], du["edges"])
+	Fx3d.chroma(self, Vector2.ZERO, r, spin, -0.5, hueB, sat, 1.0, 1.3, 0.12, 0.8, dd["verts"], dd["faces"], dd["edges"])
+
+func check_hit(b: Vector2) -> bool:
+	var r := 30.0 if generation == 0 else 15.0
+	if b.distance_to(position) < r:
+		hit_flash = 1.0
+		hp -= 1
+		if hp <= 0:
+			active = false
+		return true
+	return false
+
+func check_col(p: Vector2) -> bool:
+	var r := 30.0 if generation == 0 else 15.0
+	return p.distance_to(position) < r
