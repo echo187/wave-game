@@ -247,11 +247,25 @@ Code audit of the 2026-11-28 sprint (files touched after ROADMAP v2 was written 
   fixed via `git config --global --add safe.directory C:/wave-game`. (3) `--check-only` can't
   see autoloads (`Meta`/`Game` errors are false positives).
 
+## Chromatic aberration — DONE, verified (2026-12-08)
+- **`bullet_time.gdshader`:** new `ca` uniform (hint_range 0..0.03). Radial channel split:
+  R offset outward / B inward along the center->pixel axis (G stays put), folded into the
+  existing radial-blur tap loop — smear + CA share one pass, and both scale with `intensity`
+  so they fade in/out together with `chrono_blend`. At intensity 0 the branch is skipped
+  entirely: zero cost, zero change in normal play.
+- **`main.gd`:** `ca = 0.012` set once in `_setup_bullet_time` (single tuning knob; shader
+  multiplies by intensity, so the effect is invisible until chrono is held).
+- **Verified:** capture harness (synthetic `KEY_F` hold, snapped frame 45 at blend≈0.95,
+  windowed binary) → 525KB real render, 0 script errors. Red/cyan fringing grows toward the
+  edges around the ship; HUD text stays crisp. Harness + capture deleted afterward.
+- **Gotcha learned:** GDScript line comments are `#`, NOT `//` — a stray `//` produces
+  "Expected expression after '/' operator" at parse time.
+
 ## Next steps
 1. ~~Combo / kill-streak~~ — **DONE 2026-12-08** (see section above).
-2. **Wave archetypes / enemy behavior depth** is the current top pick (ROADMAP §5). Or:
-   chromatic aberration in the bullet-time shader (infra now exists) + G0.4 light direction.
-3. Then: wave archetypes (replaces the linear `spawn_interval` director).
+2. ~~Chromatic aberration~~ — **DONE 2026-12-08** (see section above).
+3. **Wave archetypes / enemy behavior depth** is the current top pick (ROADMAP §5), or the quick
+   **bloom pulse on hit/boss** (last G0.3 remnant) + **G0.4 light direction**.
 4. Older, still open: user playtests on Hangar feel + essence balance (System #1) and Tier-2 polish.
 
 **Working agreement that has held all session:** one system at a time, verify headlessly, then

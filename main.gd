@@ -162,6 +162,7 @@ func _setup_bullet_time() -> void:
 	bt_mat.set_shader_parameter("intensity", 0.0)
 	bt_mat.set_shader_parameter("radial", 0.0)
 	bt_mat.set_shader_parameter("center", Vector2(0.5, 0.5))
+	bt_mat.set_shader_parameter("ca", 0.012)   # radial CA; shader scales it by intensity
 
 	# --- the world viewport ---
 	bt_vp = SubViewport.new()

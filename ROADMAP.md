@@ -48,7 +48,7 @@ How to read: **Maturity** = how fleshed out it is today (🟢 solid / 🟡 funct
 | 20 | Particles (trails / rings / sparks) | `particle.gd` | 🟢 | — |
 | 21 | Juice: shake / hit-stop / flash / banners | `main.gd` | 🟢 | solid; dynamic-bloom is the missing piece |
 | 22 | Background 2.5D (gradient, nebulae, parallax starfield, synthwave grid, merkaba) | `background.gd`, `background_generator.gd` | 🟢 | strong; reflections would extend it |
-| 23 | Post-processing | `main.gd::_setup_post`, `bullet_time.gdshader` | 🟢 | bloom + **full bullet-time grade** (desat, cold push, radial smear, bloom). HUD adds scanlines/grain/vignette. Still no chromatic aberration |
+| 23 | Post-processing | `main.gd::_setup_post`, `bullet_time.gdshader` | 🟢 | bloom + **full bullet-time grade** (desat, cold push, radial smear, bloom, **radial CA** 2026-12-08). HUD adds scanlines/grain/vignette |
 | 24 | HUD + 8 screens (menu, hangar, shop, save/load, pause, gameover, continue, banner) | `hud.gd` (554L) | 🟢 | complete |
 | 25 | SFX (procedural, 15+) | `sfx.gd` (229L) | 🟢 | — |
 | 26 | Music | `music.gd` (48L) | 🔴 | **thinnest system in the game**: loads one static `music.wav`; no intensity layers |
@@ -83,7 +83,7 @@ Fixes, all inside `fx3d.gd` so **every ship, enemy and boss benefits at once**:
 2. Painter's sort: draw edges far→near.
 3. Translucent Lambert-shaded faces (triangulate, backface-cull) under the wireframe, single global light direction → true volumetric holograms.
 4. Post-processing: film grain ✅ and scanlines ✅ landed with the bullet-time grade (§3a);
-   **chromatic aberration and dynamic bloom pulse on hits are still open.**
+   **dynamic bloom pulse on hits is still open** (radial chromatic aberration landed 2026-12-08).
 
 **Path B — Depth axis on the battlefield.**
 Give enemies/shards/particles a z → parallax, scale, fade with depth; reflections on the synthwave grid; camera look-ahead + zoom pulse. The play field starts to feel like a stage with depth.
@@ -132,7 +132,7 @@ silver push, blue-shifted shadows, highlight bloom. Uniforms: `intensity`, `radi
 (`b * 0.16` alpha), drifting scanlines (`b * 0.30`), **96 radial speed lines** radiating from the
 ship (`BT_SPEED_LINES`) with deterministic-but-jittered angles, and `BT_GRAIN := 220` grain.
 
-**Still missing (the genuinely open part):** no chromatic aberration yet, and no *tactical* depth —
+**Still missing (the genuinely open part):** no *tactical* depth —
 there's no dedicated "chrono burst" ability and no separate bullet-speed multiplier distinct from
 the global `time_scale`.
 
@@ -143,7 +143,7 @@ the global `time_scale`.
 ### G0 — Quick wins (S effort, biggest visual payoff — do first)
 - [x] **G0.1 Fx3d depth cues** — z-based width/alpha + painter's edge sort. 1 file, whole game upgrades. Impact: **very high**, Effort: **S** — **DONE 2026-11-28** (`fx3d.gd`: `_project_full` keeps z, `_edges_pass` sorts far→near + depth width/brightness)
 - [x] **G0.2 Fx3d face shading** — shaded translucent faces + one global light dir. Impact: **very high**, Effort: **S–M** — **DONE 2026-11-28** (`fx3d.gd`: generic `_face_data` extraction + backface-cull + Lambert `_faces_pass`; all solids incl. merkaba/star; verified via `_3d_panel_*.png` + `_3d_game.png`)
-- [~] **G0.3 Post-processing pass** — **~75% DONE 2026-12-04** via the bullet-time system (§3a): desat + cold grade + radial smear + grain + scanlines all landed. **Remaining: chromatic aberration + bloom pulse on hit/boss.** Impact: med, Effort: **S**
+- [~] **G0.3 Post-processing pass** — **~90% DONE** via the bullet-time system (§3a): desat + cold grade + radial smear + grain + scanlines + radial CA all landed. **Remaining: bloom pulse on hit/boss.** Impact: med, Effort: **S**
 - [ ] **G0.4 Consistent lighting** — same light direction across all entities + background for scene cohesion. Impact: med, Effort: **S**
 
 ### G1 — Depth & stage (M effort)
