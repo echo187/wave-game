@@ -7,6 +7,7 @@ var type := "normal"
 var dmg := 2
 var weapon_id := ""
 var homing_target := Vector2.ZERO  # set by main each frame for homing_lance
+var hist: Array = []        # world-space flight history (newest first) for the depth ribbon
 
 func update() -> void:
 	if type == "homing_lance" and homing_target != Vector2.ZERO:
@@ -14,6 +15,9 @@ func update() -> void:
 		vel = vel.lerp(desired, 0.09)
 	position += vel
 	life -= 1
+	hist.push_front(position)
+	if hist.size() > 9:
+		hist.pop_back()
 
 func color() -> Color:
 	if type == "twin_fang":
@@ -42,12 +46,35 @@ func _draw() -> void:
 	var glow := col
 	glow.a = 0.45 if is_charge else 0.30
 	draw_line(Vector2.ZERO, back, glow, width + 6.0)
-	# mid trail
-	var mid := col
-	mid.a = 0.75
-	draw_line(Vector2.ZERO, back, mid, width + 2.0)
-	# bright core line
-	draw_line(Vector2.ZERO, back, col, width)
+	# depth ribbon (G1.4): tapering quad strip through the flight history. Older
+	# points shrink toward the arena centre and lift upward, so the trail reads
+	# as arcing back through depth instead of lying flat on the screen.
+	if hist.size() > 1:
+		var npts := hist.size()
+		var pts: Array = []
+		for i in npts:
+			var age := float(i)
+			var rel: Vector2 = hist[i] - Game.CENTER
+			var s := 1.0 / (1.0 + age * 0.045)
+			var lift := -age * age * 0.55
+			pts.append(Game.CENTER + rel * s + Vector2(0.0, lift) - position)
+		for i in range(npts - 1):
+			var p0: Vector2 = pts[i]
+			var p1: Vector2 = pts[i + 1]
+			var d := p1 - p0
+			if d.length() < 0.01:
+				continue
+			var nrm := d.orthogonal().normalized()
+			var f0 := 1.0 - float(i) / float(npts - 1)
+			var f1 := 1.0 - float(i + 1) / float(npts - 1)
+			var w0 := width * f0 * 0.5 + 0.4
+			var w1 := width * f1 * 0.5 + 0.3
+			var qa := PackedVector2Array([p0 + nrm * w0, p0 - nrm * w0, p1 - nrm * w1, p1 + nrm * w1])
+			var c0: Color = col
+			c0.a = 0.5 * f0
+			var c1: Color = col
+			c1.a = 0.5 * f1
+			draw_polygon(qa, PackedColorArray([c0, c0, c1, c1]))
 	# hot head
 	var head_r := 6.0 if is_hyper else (13.0 if is_charge else (5.5 if is_lance else 5.0))
 	var head := col.lerp(Color.WHITE, 0.6)

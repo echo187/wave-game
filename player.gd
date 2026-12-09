@@ -36,6 +36,7 @@ var chrono_max := 100.0
 var chrono_recharge := 9.0   # per second (real time)
 var chrono_drain := 22.0     # per second (real time)
 var chrono_boost := 1.0      # movement boost while slow-mo active (set by main)
+var is_boosting := false     # SHIFT sprint active + moving (drives atmosphere warp streaks)
 
 # Equipment: 3 loadout slots + the mods you've unlocked by leveling
 var loadout: Array = ["", "", ""]
@@ -56,6 +57,7 @@ func has_mod(id: String) -> bool:
 	return loadout.has(id)
 
 func _process(_delta: float) -> void:
+	is_boosting = Input.is_key_pressed(KEY_SHIFT) and stamina > 1.0 and vel.length() > 3.0
 	# afterimage ghosts while moving
 	if vel.length() > 5.0:
 		ghosts.append({"pos": position, "facing": facing, "a": 1.0})
@@ -70,11 +72,10 @@ func _process(_delta: float) -> void:
 			var g = game
 			if g and g.has_method("spawn_trail"):
 				var dir := Vector2.from_angle(facing)
-				var boosting := Input.is_key_pressed(KEY_SHIFT) and stamina > 1.0
 				var c := ship_color()
-				if boosting:
+				if is_boosting:
 					c = c.lerp(Color.WHITE, 0.5)
-				g.spawn_trail(position - dir * 26.0, c, 2.4 if boosting else 1.6)
+				g.spawn_trail(position - dir * 26.0, c, 2.4 if is_boosting else 1.6)
 	queue_redraw()
 
 func update() -> void:

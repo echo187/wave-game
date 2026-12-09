@@ -145,12 +145,16 @@ var bt_vp: SubViewport
 var bt_quad: TextureRect
 var bt_mat: ShaderMaterial
 var bg: Background          # deep-space backdrop (region crossfades, ROADMAP item 5)
+var atmo: Atmosphere        # foreground veils + boost warp streaks (G1 items 3+4)
 
 func _ready() -> void:
 	randomize()
 	_setup_bullet_time()
 	bg = Background.new()
 	bt_vp.add_child(bg)
+	atmo = Atmosphere.new()
+	atmo.game = self
+	add_world(atmo)   # graded world, z_index 6: in front of entities, under HUD
 	_setup_post()
 	hud = Hud.new()
 	hud.game = self

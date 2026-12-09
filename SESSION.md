@@ -24,6 +24,16 @@ verified working and documented in ROADMAP v4 §3a._
 - `game_constants.gd` — autoload (WIDTH/HEIGHT/CENTER, mod data)
 
 ## Done + approved by user
+- **3D-fidelity sprint part 2** (2026-12-09): `atmosphere.gd` (NEW, z_index 6 in the graded
+  world) — two drifting foreground nebula veils + vignette wash (parallax separation, ROADMAP
+  item-3 veil half) and radial warp streaks swept from the vanishing point while sprinting
+  (driven by new `player.is_boosting`). `projectile.gd` depth ribbon: world-space `hist`,
+  tapering quad strip whose older points shrink toward arena centre + lift (G1.4). Harness
+  lesson: `Input.parse_input_event` with `InputEventKey{keycode, pressed}` DOES feed
+  `Input.is_key_pressed` in a windowed `--script` run (set `physical_keycode` too). Note:
+  stamina drain (1.05/process-frame, input-branch only) is mostly out-regen'd by the
+  +0.6/frame regen — sprint is nearly free unless spamming; pre-existing balance quirk,
+  left untouched.
 - **3D-fidelity sprint part 1** (2026-12-09, commit `811ccea`): **G1.3 camera director** in
   `main.gd` (look-ahead pan `cam_look`, impact zoom-punch `cam_zoom_pulse` via `add_shake`,
   chrono dolly `cam_dolly`; `_mouse_to_world` reads cam live → aim unaffected) + **G1.2-lite
