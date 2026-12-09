@@ -82,6 +82,8 @@ func _enter_phase(p: int) -> void:
 			g.spawn_ring(position, Color(0.2, 0.95, 0.6), 20.0)
 		if g.has_method("boss_flash"):
 			g.boss_flash(0.9)
+	if game != null and game.has_method("boss_phase_music"):
+		game.boss_phase_music(p)
 
 func _check_phase() -> void:
 	var ratio := float(hp) / float(maxi(1, max_hp))
@@ -228,8 +230,10 @@ func _draw() -> void:
 		atg = 0.5 + 0.5 * sin(t * 20.0)
 	var aa := (1.0 - apr) * (0.5 + 0.45 * atg)
 	var ax := 1.0 + apr * 0.9 + atg * 0.12
-	Fx3d.sacred_ring(self, Vector2.ZERO, R * 1.22 * ax, -t * 0.25, base_col, Fx3d.Sacred.STAR, 1.5, aa, 10)
-	Fx3d.sacred_ring(self, Vector2.ZERO, R * 1.0 * ax, t * 0.4, base_col.lerp(Color.WHITE, 0.2), Fx3d.Sacred.PENTAGRAM, 1.3, aa * 0.85)
+	# Orbit rings (6d): chroma orbital rings keyed to the icosahedron's vertex
+	# counts (10 + 5 star teeth); spin flares while telegraphing.
+	Fx3d.orbit_ring(self, Vector2.ZERO, R * 1.22 * ax, -t * 0.6 * (1.0 + atg * 1.5), 1.15, hue, minf(0.85, sat * 1.2), 1.0, 1.6, aa, 60, 10)
+	Fx3d.orbit_ring(self, Vector2.ZERO, R * 1.0 * ax, t * 0.8 * (1.0 + atg * 1.5), -1.0, fposmod(hue + 0.4, 1.0), minf(0.8, sat * 1.1), 1.0, 1.3, aa * 0.85, 52, 5)
 	Fx3d.sacred_ring(self, Vector2.ZERO, R * 0.72 * ax, -t * 0.2, base_col, Fx3d.Sacred.FLOWER, 1.0, aa * 0.6)
 	# Center core
 	var glow := base_col

@@ -966,6 +966,48 @@ static func sacred_ring(c: CanvasItem, center: Vector2, radius: float, spin: flo
 		c.draw_line(sg["p0"], sg["p1"], mc, cw)
 
 
+# --- Orbit ring (6d): chroma orbital ring with per-segment hue stepping,
+# Y-axis precession and optional star modulation. The ring is built in UNIT
+# space (radius applied at projection) so `persp` lives in the same unit
+# space as dart_proj: near segments (v.z toward the camera at +persp) scale
+# >1, far ones <1. Segments are built as pairs, then depth-sorted back-to-
+# front so sorting never chords across the ring. hue steps ~0.18 around the
+# loop (chroma band); `points` > 2 adds a star-toothed radius modulation.
+static func orbit_ring(c: CanvasItem, center: Vector2, radius: float, spin: float,
+		tilt: float, hue: float, sat: float, val: float, width: float, glow: float,
+		segments: int = 48, points: int = 0, persp: float = 2.8) -> void:
+	if radius <= 0.5 or glow <= 0.01:
+		return
+	var pts: Array = []
+	for i in segments:
+		var a := TAU * float(i) / float(segments)
+		var r := 1.0
+		if points > 2:
+			r = lerpf(0.82, 1.0, 0.5 + 0.5 * cos(float(points) * a * 0.5))
+		var v := Vector3(cos(a) * r, 0.0, sin(a) * r)   # unit ring in the XZ plane
+		v = _rotX(v, tilt)
+		var cy := cos(spin)
+		var sy := sin(spin)
+		v = Vector3(v.x * cy - v.z * sy, v.y, v.x * sy + v.z * cy)   # precess about Y
+		pts.append({"p": center + Vector2(v.x, v.y) * radius * (persp / maxf(persp - v.z, 0.4)), "z": v.z})
+	var segs: Array = []
+	for i in segments:
+		var A: Dictionary = pts[i]
+		var B: Dictionary = pts[(i + 1) % segments]
+		segs.append({"p0": A["p"], "p1": B["p"], "z": (float(A["z"]) + float(B["z"])) * 0.5, "i": i})
+	segs.sort_custom(func(x: Dictionary, y: Dictionary) -> bool: return float(x["z"]) < float(y["z"]))
+	for sg in segs:
+		# depth cue: unit z in [-1, 1] -> 0 = far, 1 = near
+		var d := clampf(0.5 + float(sg["z"]) * 0.5, 0.0, 1.0)
+		var h := fposmod(hue + float(sg["i"]) / float(segments) * 0.18, 1.0)
+		var gc := Color.from_hsv(h, sat, val)
+		gc.a = glow * (0.30 + 0.55 * d)
+		c.draw_line(sg["p0"], sg["p1"], gc, width + 2.2 * d + 1.4)
+		var mc := gc
+		mc.a = glow * (0.55 + 0.45 * d)
+		c.draw_line(sg["p0"], sg["p1"], mc, maxf(width * (0.6 + 0.4 * d), 0.7))
+
+
 # --- Depth staging (G1.1) ---------------------------------------------------
 # Maps world-space y to a depth factor: entities near the horizon read far
 # (small + hazy), entities near the bottom edge read close to camera (big +

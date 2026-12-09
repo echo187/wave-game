@@ -80,6 +80,8 @@ func _enter_phase(p: int) -> void:
 			g.spawn_ring(position, Color(0.7, 0.4, 1.0), 20.0)
 		if g.has_method("boss_flash"):
 			g.boss_flash(0.9)
+	if game != null and game.has_method("boss_phase_music"):
+		game.boss_phase_music(p)
 
 func _check_phase() -> void:
 	var ratio := float(hp) / float(maxi(1, max_hp))
@@ -217,8 +219,10 @@ func _draw() -> void:
 		mtg = 0.5 + 0.5 * sin(t * 20.0)
 	var ma := (1.0 - mpr) * (0.5 + 0.45 * mtg)
 	var mx := 1.0 + mpr * 0.9 + mtg * 0.12
-	Fx3d.sacred_ring(self, Vector2.ZERO, R * 1.2 * mx, t * 0.35, base_col, Fx3d.Sacred.HEXAGRAM, 1.6, ma)
-	Fx3d.sacred_ring(self, Vector2.ZERO, R * 1.2 * mx, -t * 0.35 + PI / 6.0, base_col.lerp(Color.WHITE, 0.2), Fx3d.Sacred.HEXAGRAM, 1.1, ma * 0.6)
+	# Orbit rings (6d): twin chroma hexagram-modulated orbital rings, spin flares
+	# while telegraphing; slow flower rosette keeps turning inside.
+	Fx3d.orbit_ring(self, Vector2.ZERO, R * 1.2 * mx, t * 0.85 * (1.0 + mtg * 1.5), 1.25, hue, minf(0.9, sat * 1.3), 1.0, 1.6, ma, 56, 6)
+	Fx3d.orbit_ring(self, Vector2.ZERO, R * 1.2 * mx, -t * 0.7 * (1.0 + mtg * 1.5) + 2.0, -1.15, fposmod(hue + 0.5, 1.0), minf(0.9, sat * 1.2), 1.0, 1.3, ma * 0.75, 56, 6)
 	Fx3d.sacred_ring(self, Vector2.ZERO, R * 0.78 * mx, -t * 0.2, base_col, Fx3d.Sacred.FLOWER, 1.0, ma * 0.6)
 	# Center core
 	var glow := base_col

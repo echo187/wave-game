@@ -197,8 +197,110 @@ def m3_bloom(buf, loop_s):
         kick(buf, t0, 0.3); kick(buf, t0 + 2 * beat, 0.3)
         hat(buf, t0 + beat, 0.04); hat(buf, t0 + 3 * beat, 0.04)
 
+# --- Boss leitmotifs (6c) -----------------------------------------------------
+# Two SAME-LENGTH tracks per boss so the phase a->b crossfade in main.gd is
+# beat-clean: "a" = drive-only (enters the fight), "b" = full kit + lead
+# (phase 2+ escalation). Rendered to assets/music/boss_<1|2|3>_<a|b>.wav.
+
+# Solstice — D harmonic minor, 138 BPM (regal menace: major tonic, C# lead-tone)
+D_HM = [50, 54, 57, 62]    # D3 F#3 A3 D4
+S_GM = [55, 58, 62, 65]    # G3 Bb3 D4 F4
+S_A7 = [57, 61, 64, 67]    # A3 C#4 E4 G4
+
+def _boss_solstice(buf, loop_s, full):
+    bpm = 138.0; beat = 60 / bpm; bar = 4 * beat
+    roots = [38, 38, 43, 45]                 # D2 D2 G2 A2
+    chords = [D_HM, D_HM, S_GM, S_A7]
+    for b in range(8):
+        t0 = b * bar
+        r = roots[b % 4]
+        for e in range(8):                   # galloping octave 8ths
+            bass(buf, f_midi(r if e % 2 == 0 else r + 12), t0 + e * beat / 2, beat * 0.42, 0.25)
+        kick(buf, t0, 0.5); kick(buf, t0 + 2 * beat, 0.5)
+        for e in range(8):
+            hat(buf, t0 + e * beat / 2 + beat / 4, 0.05 if e % 2 == 0 else 0.035)
+        pad_scaled(buf, [f_midi(m) for m in chords[b % 4]], t0, bar * 0.95, 0.10 if full else 0.06)
+        if full:
+            snare(buf, t0 + beat, 0.28); snare(buf, t0 + 3 * beat, 0.28)
+            for k, m in enumerate([74, 73, 69, 66]):   # D5 C#5 A4 F#4 riff
+                pluck(buf, f_midi(m), t0 + k * beat, amp=0.11,
+                      pan=0.4 if k % 2 else -0.4, decay=6.0, dur=0.5)
+            if b % 4 == 3:
+                siren(buf, f_midi(81), f_midi(74), t0 + 2 * beat, bar / 2, amp=0.06)
+
+def boss_solstice_a(buf, loop_s): _boss_solstice(buf, loop_s, False)
+def boss_solstice_b(buf, loop_s): _boss_solstice(buf, loop_s, True)
+
+# Merkaba — E Phrygian, 152 BPM (spinning dark: b2 clash, 16th arp, sweeps)
+E_PH = [52, 53, 55, 57, 59, 60, 62]          # E3 F3 G3 A3 B3 C4 D4
+
+def _boss_merkaba(buf, loop_s, full):
+    bpm = 152.0; beat = 60 / bpm; bar = 4 * beat
+    roots = [40, 40, 41, 40]                 # E2 E2 F2 E2
+    for b in range(8):
+        t0 = b * bar
+        r = roots[b % 4]
+        for e in range(4):                   # quarter pulses, E/F clash
+            bass(buf, f_midi(r if e % 2 == 0 else r + 1), t0 + e * beat, beat * 0.9, 0.24)
+        for s16 in range(16):                # relentless 16th arp
+            seq = [64, 65, 67, 65] if b % 2 == 0 else [64, 65, 67, 72]
+            pluck(buf, f_midi(seq[(s16 + (2 if b % 2 else 0)) % 4]), t0 + s16 * beat / 4,
+                  amp=0.05, pan=(-0.65 if s16 % 2 else 0.65), decay=13.0, dur=0.24)
+        kick(buf, t0, 0.45); kick(buf, t0 + 2 * beat, 0.45)
+        for e in range(8):
+            hat(buf, t0 + e * beat / 2 + beat / 4, 0.045)
+        pad_scaled(buf, [f_midi(m) for m in E_PH[:4]], t0, bar * 0.95, 0.07 if full else 0.045)
+        if full:
+            snare(buf, t0 + beat, 0.3); snare(buf, t0 + 3 * beat, 0.3)
+            for k in range(4):
+                bell(buf, f_midi(E_PH[(b + k) % 7] + 12), t0 + k * beat,
+                     amp=0.085, pan=-0.7 if k % 2 else 0.7)
+            if b % 2 == 1:
+                siren(buf, f_midi(64), f_midi(77), t0 + beat, bar / 2, amp=0.055)
+
+def boss_merkaba_a(buf, loop_s): _boss_merkaba(buf, loop_s, False)
+def boss_merkaba_b(buf, loop_s): _boss_merkaba(buf, loop_s, True)
+
+# Aegis — C minor pentatonic, 144 BPM half-time (monolithic shield)
+C_PENT = [48, 51, 53, 55, 58, 60, 63, 65, 67, 70]
+
+def _boss_aegis(buf, loop_s, full):
+    bpm = 144.0; beat = 60 / bpm; bar = 4 * beat
+    roots = [36, 36, 39, 34]                 # C2 C2 Eb2 Bb1
+    for b in range(8):
+        t0 = b * bar
+        r = roots[b % 4]
+        kick(buf, t0, 0.6)                   # half-time: kick on 1, snare on 3
+        snare(buf, t0 + 2 * beat, 0.34 if full else 0.2)
+        for e in range(2):
+            bass(buf, f_midi(r), t0 + e * 2 * beat, beat * 1.8, 0.3)
+        for e in range(4):
+            hat(buf, t0 + e * beat + beat / 2, 0.04)
+        pad_scaled(buf, [f_midi(r + 12), f_midi(r + 19)], t0, bar * 0.95, 0.06 if full else 0.04)
+        if full:
+            for k in range(8):
+                pluck(buf, f_midi(C_PENT[(b * 3 + k * 2) % 10] + 12), t0 + k * beat / 2,
+                      amp=0.065, pan=-0.5 if k % 2 else 0.5, decay=5.0, dur=0.55)
+            bell(buf, f_midi(60), t0, amp=0.09)
+            bell(buf, f_midi(58), t0 + 2 * beat, amp=0.07)
+            if b % 4 == 3:
+                siren(buf, f_midi(48), f_midi(60), t0 + 2 * beat, bar / 2, amp=0.06)
+
+def boss_aegis_a(buf, loop_s): _boss_aegis(buf, loop_s, False)
+def boss_aegis_b(buf, loop_s): _boss_aegis(buf, loop_s, True)
+
 if __name__ == "__main__":
-    render(m0_drift,  14 * 4 * 60 / 82.0,  r"C:\wave-game\assets\music\movement_0.wav")
-    render(m1_pulse,  18 * 4 * 60 / 106.0, r"C:\wave-game\assets\music\movement_1.wav")
-    render(m2_storm,  20 * 4 * 60 / 124.0, r"C:\wave-game\assets\music\movement_2.wav")
-    render(m3_bloom,  16 * 4 * 60 / 94.0,  r"C:\wave-game\assets\music\movement_3.wav")
+    # Movements are already on disk — only re-render when intentionally changed:
+    # render(m0_drift,  14 * 4 * 60 / 82.0,  r"C:\wave-game\assets\music\movement_0.wav")
+    # render(m1_pulse,  18 * 4 * 60 / 106.0, r"C:\wave-game\assets\music\movement_1.wav")
+    # render(m2_storm,  20 * 4 * 60 / 124.0, r"C:\wave-game\assets\music\movement_2.wav")
+    # render(m3_bloom,  16 * 4 * 60 / 94.0,  r"C:\wave-game\assets\music\movement_3.wav")
+    S_LOOP = 8 * 4 * 60 / 138.0   # Solstice: 8 bars @ 138
+    M_LOOP = 8 * 4 * 60 / 152.0   # Merkaba:  8 bars @ 152
+    A_LOOP = 8 * 4 * 60 / 144.0   # Aegis:    8 bars @ 144
+    render(boss_solstice_a, S_LOOP, r"C:\wave-game\assets\music\boss_1_a.wav")
+    render(boss_solstice_b, S_LOOP, r"C:\wave-game\assets\music\boss_1_b.wav")
+    render(boss_merkaba_a, M_LOOP, r"C:\wave-game\assets\music\boss_2_a.wav")
+    render(boss_merkaba_b, M_LOOP, r"C:\wave-game\assets\music\boss_2_b.wav")
+    render(boss_aegis_a, A_LOOP, r"C:\wave-game\assets\music\boss_3_a.wav")
+    render(boss_aegis_b, A_LOOP, r"C:\wave-game\assets\music\boss_3_b.wav")

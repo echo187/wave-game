@@ -21,8 +21,16 @@ var nebs: Array = []           # [far MeshInstance3D, near MeshInstance3D]
 var neb_tex: Array = []
 var region_idx := -1
 var pending := -1
-var xfade := 1.0
+var xfade := 0.0   # ramps 0→1 once a region is applied (also hides the
+                   # pre-region grey tint; see the region_idx guard in _process)
 var t := 0.0
+var vel := Vector2.ZERO      # ship velocity (main sets each frame)
+var focus := 0.0             # 0..1 boss-approach dim/pull-in (eased)
+var warp := 0.0              # 0..1 chrono/boost streak intensity (eased)
+var sway := Vector2.ZERO     # eased parallax lean
+var pulse := 0.0             # wave-transition pulse (decays)
+var _focus_t := 0.0          # eased targets, set by set_mood()
+var _warp_t := 0.0
 
 func _ready() -> void:
 	we = WorldEnvironment.new()
@@ -107,7 +115,7 @@ func _build_nebs() -> void:
 		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
 		mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-		mat.albedo_color = Color(0.62, 0.62, 0.66, NEB_A[k])
+		mat.albedo_color = Color(0.62, 0.62, 0.66, 0.0)  # alpha 0 until _apply
 		mi.material_override = mat
 		mi.position = Vector3(0.0 if k == 0 else -46.0, 0.0 if k == 0 else 26.0, -240.0 if k == 0 else -120.0)
 		add_child(mi)
@@ -154,14 +162,33 @@ func _apply(idx: int) -> void:
 		(mi.material_override as StandardMaterial3D).albedo_texture = _bake(neb_tex[idx])
 	we.environment.background_color = Background.REGIONS[idx]["col_a"].darkened(0.97)
 
+# main drives the mood each frame (render rate): ship velocity for parallax
+# lean, boss-approach flag for the dim/pull-in, and a 0..1 warp target
+# (chrono blend or sprint) for the FOV kick + camera push-in.
+func set_mood(ship_vel: Vector2, is_boss: bool, warp_t: float) -> void:
+	vel = ship_vel
+	_focus_t = 1.0 if is_boss else 0.0
+	_warp_t = warp_t
+
+# one-shot star-field pulse on region change / boss warning (decays in _process)
+func pulse_stars(amt: float = 1.0) -> void:
+	pulse = amt
+
 func _process(delta: float) -> void:
 	t += delta
-	# slow drift + gentle roll: the star cloud parallaxes past the camera, so the
-	# backdrop has real depth instead of scrolling like wallpaper
-	cam.position = Vector3(sin(t * 0.05) * 7.0, cos(t * 0.041) * 5.0, 10.0)
-	cam.rotation_degrees = Vector3(sin(t * 0.031) * 1.4, cos(t * 0.026) * 1.4, sin(t * 0.019) * 0.7)
-	nebs[0].rotate_z(delta * 0.008)
-	nebs[1].rotate_z(-delta * 0.013)
+	# reactive easing toward main-driven targets
+	sway = sway.lerp(-vel * 0.012, delta * 2.5)
+	focus = lerpf(focus, _focus_t, delta * 1.6)
+	warp = lerpf(warp, _warp_t, delta * 5.0)
+	pulse = maxf(pulse - delta * 1.8, 0.0)
+	# camera: drift + reactive lean + warp FOV kick + boss pull-in + transition pulse
+	cam.position = Vector3(sin(t * 0.05) * 7.0 + sway.x, cos(t * 0.041) * 5.0 + sway.y,
+			10.0 - warp * 2.2 - focus * 1.4 + pulse * 1.6)
+	cam.fov = 70.0 + warp * 9.0 - focus * 5.0 + pulse * 5.0
+	cam.rotation_degrees = Vector3(sin(t * 0.031) * 1.4, cos(t * 0.026) * 1.4,
+			sin(t * 0.019) * 0.7 - sway.x * 0.04)
+	nebs[0].rotate_z(delta * 0.020)    # swirl you can actually see
+	nebs[1].rotate_z(-delta * 0.030)
 	# region crossfade: dip alpha out, swap the photo, dip back in
 	if pending >= 0:
 		xfade = maxf(xfade - delta / 0.7, 0.0)
@@ -172,5 +199,10 @@ func _process(delta: float) -> void:
 			xfade = 0.001
 	elif xfade < 1.0:
 		xfade = minf(xfade + delta / 0.7, 1.0)
-	for k in nebs.size():
-		(nebs[k].material_override as StandardMaterial3D).albedo_color.a = NEB_A[k] * xfade
+	# stay invisible until a region photo is actually assigned — the raw grey
+	# tint must never show on the menu/hangar screens
+	if region_idx >= 0:
+		var breathe := 1.0 + 0.02 * sin(t * 0.23)
+		for k in nebs.size():
+			(nebs[k].material_override as StandardMaterial3D).albedo_color.a = \
+				NEB_A[k] * xfade * (1.0 - focus * 0.45) * breathe

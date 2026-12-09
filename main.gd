@@ -29,6 +29,13 @@ var music_active: AudioStreamPlayer
 var music_tracks: Array = []
 var music_movement := 0
 var music_tween: Tween
+# --- boss music: two dedicated players (music_player/_b stay reserved for the
+# region movements so the two systems never fight over the crossfade) ---
+var music_boss_a: AudioStreamPlayer
+var music_boss_b: AudioStreamPlayer
+var music_boss_active := 0     # 0 = slot a playing, 1 = slot b playing
+var boss_music_idx := -1       # 1..3 while a boss leitmotif is live, -1 otherwise
+var boss_tween: Tween
 const MUSIC_MOVEMENTS := 4
 const MUSIC_VOL := -7.0
 const MUSIC_FADE := 2.5
@@ -176,6 +183,7 @@ func _ready() -> void:
 	music_player_b.bus = AudioBus.MUSIC_BUS
 	add_child(music_player)
 	add_child(music_player_b)
+	_init_boss_music_players()
 	music_active = music_player
 	_init_music_tracks()
 	music_player.stream = music_tracks[0]
@@ -296,6 +304,13 @@ func apply_display() -> void:
 		bt_vp.size = ws
 	if bt_quad:
 		bt_quad.size = Vector2(ws)
+	# G2.1 backdrop layer lives OUTSIDE bt_vp (own SubViewport), so the resizes
+	# above do not reach it: track the window too or it stays arena-sized and
+	# only covers a corner of larger windows (the 4K fullscreen square-seen tell)
+	if bg3d_vp:
+		bg3d_vp.size = ws
+	if bg3d_rect:
+		bg3d_rect.size = Vector2(ws)
 	if cam:
 		cam.zoom = Vector2(s, s)
 		cam_zoom_base = s
@@ -668,9 +683,19 @@ func _unhandled_input(event: InputEvent) -> void:
 			if music_on:
 				music_active.play()
 				music_active.volume_db = MUSIC_VOL
+				if boss != null and boss_music_idx < 0:
+					# music was off when the boss spawned: start its leitmotif now
+					start_boss_music(((boss_count - 1) % 3) + 1)
+				elif boss_music_idx >= 0:
+					# un-mute whichever boss slot is current
+					var slot: AudioStreamPlayer = music_boss_b if music_boss_active == 1 else music_boss_a
+					slot.volume_db = MUSIC_VOL
+					slot.play(0)
 			else:
 				music_player.stop()
 				music_player_b.stop()
+				music_boss_a.stop()
+				music_boss_b.stop()
 	elif kc == KEY_H:
 		if pressed:
 			# open the hangar mid-run (spend without dying); the run is preserved
@@ -974,6 +999,7 @@ func sync_region(instant: bool) -> void:
 		set_movement(bg.region_for_wave(level) % MUSIC_MOVEMENTS, 0.0 if instant else MUSIC_FADE)
 		if world3d != null:
 			world3d.set_region(bg.region_idx)
+			world3d.pulse_stars(1.0)
 
 # --- region music: 4 movements crossfaded as regions cycle (region % 4) -----
 var world3d: Node3D            # G2.1: real-3-D backdrop layer (SubViewport)
@@ -1016,6 +1042,66 @@ func set_movement(idx: int, fade_s: float = MUSIC_FADE) -> void:
 	music_tween.tween_property(nxt, "volume_db", MUSIC_VOL, fade_s)
 	music_active = nxt
 
+# --- boss music manager (6c) --------------------------------------------------
+# Each boss has a two-variant leitmotif rendered by tools/gen_music.py:
+# "a" = driving bass/kick/hat (phase 1), "b" = full kit + lead + sirens
+# (phases 2-3). Both variants share one loop length per boss, so the 0.5s
+# a<->b crossfade at a phase change is beat-clean.
+
+func _init_boss_music_players() -> void:
+	music_boss_a = AudioStreamPlayer.new()
+	music_boss_b = AudioStreamPlayer.new()
+	for p in [music_boss_a, music_boss_b]:
+		p.bus = AudioBus.MUSIC_BUS
+		p.volume_db = -60.0
+		add_child(p)
+
+func start_boss_music(boss_idx: int) -> void:   # boss_idx 1..3
+	if not music_on:
+		return
+	if boss_music_idx >= 0:
+		stop_boss_music()
+	boss_music_idx = boss_idx
+	music_boss_active = 0
+	var st: AudioStreamWAV = Music.load_wav("res://assets/music/boss_%d_a.wav" % boss_idx)
+	if st == null:
+		return
+	music_boss_a.stream = st
+	music_boss_a.play()
+	music_boss_a.volume_db = -60.0
+	music_boss_a.volume_db = MUSIC_VOL
+	duck_music(-7.0, 1.2)
+
+func boss_phase_music(phase: int) -> void:
+	if boss_music_idx < 0 or not music_on:
+		return
+	var nxt: AudioStreamPlayer = music_boss_b if music_boss_active == 0 else music_boss_a
+	var cur: AudioStreamPlayer = music_boss_a if music_boss_active == 0 else music_boss_b
+	var st: AudioStreamWAV = Music.load_wav("res://assets/music/boss_%d_%s.wav" % [boss_music_idx, "b" if phase >= 2 else "a"])
+	if st == null:
+		return
+	nxt.stream = st
+	nxt.volume_db = -60.0
+	nxt.play(0)
+	if boss_tween != null and boss_tween.is_valid():
+		boss_tween.kill()
+	boss_tween = create_tween()
+	boss_tween.set_parallel(true)
+	boss_tween.tween_property(cur, "volume_db", -60.0, 0.5)
+	boss_tween.tween_property(nxt, "volume_db", MUSIC_VOL, 0.5)
+	music_boss_active = 1 - music_boss_active
+
+func stop_boss_music() -> void:
+	if boss_music_idx < 0:
+		return
+	boss_music_idx = -1
+	if boss_tween != null and boss_tween.is_valid():
+		boss_tween.kill()
+	boss_tween = create_tween()
+	boss_tween.set_parallel(true)
+	boss_tween.tween_property(music_boss_a, "volume_db", -60.0, 1.2)
+	boss_tween.tween_property(music_boss_b, "volume_db", -60.0, 1.2)
+
 func _setup_world3d() -> void:
 	# G2.1 slice 1: the backdrop becomes a real 3-D scene. world3d.gd renders a
 	# drifting camera through a true 3-D star cloud + nebula billboards into a
@@ -1035,6 +1121,18 @@ func _setup_world3d() -> void:
 	add_child(bg3d_rect)
 	if bg != null:
 		bg.visible = false
+		# Seed the region NOW. The nebula billboards start with a plain grey tint
+		# and only receive their baked photo inside set_region() — without this
+		# seed the launch/hangar screen shows two big translucent grey quads
+		# until a run happens to start and sync_region() fires.
+		var r0 := bg.region_idx
+		if r0 < 0:
+			r0 = bg.region_for_wave(level)
+		if world3d != null:
+			world3d.set_region(r0)
+	# re-fit everything (incl. the new 3-D layer) to the ACTUAL window size: at
+	# this point _ready's apply_display() ran before bg3d_vp existed
+	apply_display()
 
 func start_game() -> void:
 	state = "game"
@@ -1057,6 +1155,7 @@ func start_game() -> void:
 	if boss:
 		boss.queue_free()
 		boss = null
+	stop_boss_music()   # a run can end mid-boss: never leak the leitmotif
 	score = 0
 	next_boss_score = 600
 	reset_combo()
@@ -1329,6 +1428,11 @@ func _process(delta: float) -> void:
 		chrono_blend = 0.0
 	elif chrono_blend > 0.998:
 		chrono_blend = 1.0
+	# Living backdrop (6b): feed the 3-D world the ship velocity, boss presence
+	# and warp intensity (chrono slow-mo or sprint). Render-rate, visual only.
+	if world3d != null:
+		world3d.set_mood(player.vel if player else Vector2.ZERO, boss != null,
+				maxf(chrono_blend, 1.0 if (player and player.is_boosting) else 0.0))
 	_update_bullet_time()
 	acc = minf(acc + delta * time_scale, 0.25)
 	if hit_stop_frames > 0:
@@ -1449,8 +1553,11 @@ func step_game() -> void:
 			e.queue_free()
 		enemies.clear()
 		play_sound("level_up")
+		start_boss_music(((boss_count - 1) % 3) + 1)
 		# boss entrance: warning + screen darkens + shake
 		show_banner("WARNING", boss.boss_name + " APPROACHING", Color(1.0, 0.3, 0.35), 2.4, true)
+		if world3d != null:
+			world3d.pulse_stars(0.6)
 		add_flash(Color(0.0, 0.0, 0.02), 0.55)
 		add_shake(12.0)
 
@@ -1590,6 +1697,7 @@ func step_game() -> void:
 	if boss != null:
 		boss.update(player.position)
 		if not boss.active:
+			stop_boss_music()   # leitmotif fades out under the wave-clear swell
 			var boss_weapon: String = boss.weapon_id
 			var boss_pos: Vector2 = boss.position   # capture before freeing
 			boss.queue_free()
@@ -1614,6 +1722,7 @@ func step_game() -> void:
 				region_changed = true
 				if world3d != null:
 					world3d.set_region(bg.region_idx)
+					world3d.pulse_stars(1.0)
 				# region-family music change: crossfade + make the crossing felt
 				var mov := bg.region_for_wave(level) % MUSIC_MOVEMENTS
 				if mov != music_movement:

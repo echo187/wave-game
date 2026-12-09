@@ -9,6 +9,36 @@ How to read: **Maturity** = how fleshed out it is today (🟢 solid / 🟡 funct
 
 ---
 
+## 0-v6. v6 Backlog — 3-D Conversion & Presentation (added 2026-12-09)
+
+Playtest round after the 3-D backdrop landed (full-bleed at any window size,
+real parallax, region crossfades, 4 music movements). Ranked by order of attack.
+
+| # | Status | Item | Effort | Notes |
+|---|--------|------|--------|-------|
+| 6a | ✅ done | **Grey boxes on launch screen** — the 3-D nebula billboards start with a plain grey base tint and only receive their baked photo inside `set_region()`; on the menu/hangar nothing called it yet, so two giant translucent grey quads sat behind the title. Fix: `_setup_world3d()` now seeds the current region immediately, and the billboards stay alpha-0 until a photo is assigned (with a 0→1 fade-in) | S | verified headless parse; visual check pending |
+| 6b | ✅ done | **Living backdrop** — drift exists (camera sway + star parallax) but reads static between movements. Add: ship-velocity parallax lean, nebula slow swirl, warp-streak stars during chrono/boost, boss-approach dim + pull-in, wave-transition pulse through the star cloud | M | **DONE 2026-12-09**: all inside `world3d.gd` (reactive `_process`, `set_mood`, `pulse_stars`, alpha breathe) + main.gd hooks; verified via `_cap11.gd` menu swirl pair + boss-approach dim captures |
+| 6c | ✅ done | **Epic boss music** — Super-Hexagon-intensity theme: per-boss leitmotif, phase-driven intensification (each boss phase strips in drums/bass/lead layers), fast crossfade on spawn & death, region movement resumes after. Generate via `tools/gen_music.py` → `assets/music/boss_*.wav`; wire a 5th player in `main.gd` (`set_boss_music()` / restore on kill) | M | **DONE 2026-12-09**: 6 loops rendered (`boss_{1..3}_{a,b}.wav`), dual-slot A/B players in main.gd, -7dB duck on spawn, 0.5s phase crossfade a↔b; crossfade verified live (`_cap11.gd` MUSIC/MUSIC2 prints) |
+| 6d | ✅ done | **Boss rings v2** — the aegis rings still read as lines; make them orbit the boss in true 3-D with a chroma-aberration edge (RGB-split shader on the ring material) | M | **DONE 2026-12-09**: `Fx3d.orbit_ring()` 3-D orbiting rings (tilt + chroma fringe) in all 3 boss scripts; captures show rings passing in front of/behind the core |
+| 6e | ✅ done | **Powerup geometry polish** — some pickup meshes still deform/spike on spin; clamp per-axis scale and re-verify tetra/octa/dodeca idle spins | S | **DONE 2026-12-09**: per-axis scale clamp + 1/60 spin fix; tetra/octa idle spins verified spike-free in capture |
+
+### Phase G3 — Full 3-D conversion (the big one)
+
+Goal: gameplay lives in the same true-3-D scene as the backdrop, not behind it.
+
+| Slice | What moves | Strategy |
+|-------|-----------|----------|
+| G3.1 | **Pipeline proof** — convert ONE enemy type (octa_dart) to a real `MeshInstance3D` inside `world3d`'s scene, with a projection helper mapping arena 2-D coords → 3-D space on the gameplay plane. Collisions stay 2-D | validates depth, lighting, bloom interop before mass conversion |
+| G3.2 | Player ship + bosses (icosahedron aegis, merkaba, dodeca golem) as 3-D meshes; ship bank/roll from velocity | reuses `_ship` meshes already in the repo |
+| G3.3 | Bullets, enemy fire, particles, powerups, essence shards → 3-D point/quad/mesh instances (MultiMesh where counts are high) | keep the 2-D hitbox math untouched |
+| G3.4 | Camera & light pass — slight perspective tilt, bloom, optional DoF on pause/boss-death, dynamic lights on explosions | `WorldEnvironment` tuning |
+| G3.5 | HUD stays a 2-D overlay (scaled by `apply_display`); arena bounds visualized as a 3-D grid/rim instead of screen-edge letterbox | removes the last "2-D lines" tells |
+
+Order of attack: ~~6b → 6c → (6d/6e)~~ **all done 2026-12-09** → **G3.1 → G3.2 → …**
+— motion + boss music were the highest impact-per-effort; next up is the 3-D conversion sweep.
+
+---
+
 ## 0. v5 Backlog — Playtest Requests (ranked by ease × impact)
 
 Added 2026-12-08 from playtest feedback. **Tier 1 = do first.** Effort: S / M / L.

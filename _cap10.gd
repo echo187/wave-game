@@ -5,6 +5,8 @@ var main
 var f := 0
 
 func _initialize():
+	# reproduce the user's case: a window LARGER than the 1280x720 arena
+	DisplayServer.window_set_size(Vector2i(1920, 1080))
 	main = load("res://main.tscn").instantiate()
 	root.add_child(main)
 	process_frame.connect(_on_frame)

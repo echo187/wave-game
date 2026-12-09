@@ -1,6 +1,7 @@
 # Wave Game — Session Continuation File
-_Last updated: 2026-12-08 — git repo initialized (first commit `722f616`); bullet-time system
-verified working and documented in ROADMAP v4 §3a._
+_Last updated: 2026-12-09 — roadmap slice 6b–6e all landed (living backdrop, epic boss music,
+3-D chroma boss rings, powerup geometry polish); verified via headless parse + runtime smoke
++ `_cap11.gd` captures. Next: G3.1._
 
 > **Read this first:** ROADMAP.md is the source of truth for what exists and what's open.
 > This file is the running log of decisions + gotchas. Both were refreshed 2026-12-08.
@@ -378,3 +379,43 @@ re-evaluate with the user before starting the next. Keep going in that order.
 - Root cause 2: meta.gd save/restore never persisted next_boss_score/boss_count -> loading an autosave re-triggered the chain.
 - Fix: boss_gap() anchors next threshold to live post-reward score (600 + 60/level, cap 3000); _capture/_apply persist+sanitize pacing fields.
 - Verified: _test_pacing.gd 14/14 (no-chain 240f window, region advances at wave 3, legacy-save load safe).
+
+
+## 2026-12-09 — 6b–6e landed (backdrop, boss music, rings v2, powerups)
+
+- **6b Living backdrop:** `world3d.gd` gained reactive `_process` (ship-velocity parallax lean,
+  nebula slow swirl, warp-streak stars on chrono/boost, boss-approach dim + pull-in, wave-transition
+  star pulse), `set_mood()`, `pulse_stars()`, alpha breathe; main.gd hooks (`world3d.pulse_stars(1.0)`
+  on wave transitions). Menu swirl + approach dim verified in `_cap11.gd` captures.
+- **6c Epic boss music:** `tools/gen_music.py` renders 6 new loops `boss_{1..3}_{a,b}.wav`
+  (stereo 44.1 kHz, ~13 s); main.gd dual-slot players `music_boss_a/b` (`_init_boss_music_players`),
+  `start_boss_music(idx)` on spawn (index `((boss_count-1)%3)+1`, ducks region music -7 dB/1.2 s),
+  `boss_phase_music(phase)` 0.5 s tween crossfade a↔b, `stop_boss_music()` on kill. Verified live:
+  spawn → slot a @-7 dB; after `boss_phase_music(2)` → slot b @-7 dB, slot a @-60 dB.
+- **6d Rings v2:** `Fx3d.orbit_ring()` — 12-arg 3-D orbiting rings (spin/tilt/hue/width/glow/
+  segments/points) replacing the flat line rings in all three boss scripts; captures show rings
+  sweeping in front of and behind the boss core with RGB chroma fringing.
+- **6e Powerups:** per-axis scale clamp + 1/60 spin-rate fix; tetra/octa/ico/dodeca idle spins
+  verified spike-free in `_6e_powerups.png`.
+- **Verification:** headless parse clean; 600-frame runtime smoke test of `orbit_ring` (incl.
+  degenerate guards) + all 7 powerup draw calls → `RUNTIME_SMOKE_OK`; `_cap11.gd` six 1920×1080
+  captures all reviewed (menu swirl pair, powerups, boss approach, boss rings ×2). Remaining:
+  manual feel playtest by the user.
+- **Gotcha:** Godot 4.7 silently ignores a bare `.gd` passed as a positional scene argument
+  (falls back to default `main.tscn`, exit 0, no prints). Wrap Node scripts in a minimal `.tscn`
+  for scene-style runs; `--script` with a SceneTree subclass (capture harness pattern) is unaffected.
+
+## 2026-12-09 — grey-box fix + v6 roadmap
+
+- **Bug fixed (launch-screen grey boxes):** `world3d.gd` nebula billboards began with a
+  raw grey base tint and only got their baked photo inside `set_region()`; on the menu
+  nothing called it, so two translucent grey quads sat behind the title. Fix:
+  `main.gd::_setup_world3d()` seeds the current region immediately (`bg.region_idx` or
+  `region_for_wave(level)`), and billboards start alpha-0, guarded by `region_idx >= 0`
+  in `_process`, fading in 0→1 once assigned. Headless parse check clean.
+- **ROADMAP.md v6 section added:** 6a grey-box fix (done), 6b living backdrop (velocity
+  parallax, nebula swirl, chrono warp streaks, boss-approach dim), 6c epic per-boss music
+  (Super-Hexagon intensity, phase layers, via tools/gen_music.py), 6d orbiting chroma
+  boss rings v2, 6e powerup geometry polish; plus Phase G3 full-3-D conversion slices
+  G3.1 pipeline proof (octa_dart → real MeshInstance3D, 2-D coords projected) through
+  G3.5 HUD-as-overlay. Order: 6b → 6c → 6d/6e → G3.1+.

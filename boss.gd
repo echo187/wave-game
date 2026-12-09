@@ -81,6 +81,8 @@ func _enter_phase(p: int) -> void:
 			var names := {1: "PHASE I", 2: "PHASE II", 3: "PHASE III - FURY"}
 			var cols := {1: Color(1.0, 0.8, 0.2), 2: Color(1.0, 0.5, 0.2), 3: Color(1.0, 0.2, 0.2)}
 			g.show_banner("BOSS %s" % names.get(p, ""), "", cols.get(p, Color.WHITE), 1.8)
+	if game != null and game.has_method("boss_phase_music"):
+		game.boss_phase_music(p)
 
 func _check_phase() -> void:
 	var ratio := float(hp) / float(maxi(1, max_hp))
@@ -234,8 +236,10 @@ func _draw() -> void:
 	var dpr := float(death_timer) / 60.0
 	var ra := (1.0 - dpr) * (0.5 + 0.45 * telegraph_glow)
 	var rx := 1.0 + dpr * 0.9 + telegraph_glow * 0.1
-	Fx3d.sacred_ring(self, Vector2.ZERO, R * 1.22 * rx, t * 0.3, base_col, Fx3d.Sacred.STAR, 1.5, ra, 12)
-	Fx3d.sacred_ring(self, Vector2.ZERO, R * 1.0 * rx, -t * 0.45, base_col.lerp(Color.WHITE, 0.25), Fx3d.Sacred.HEXAGRAM, 1.2, ra * 0.9)
+	# Orbit rings (6d): chroma hue-stepped orbital rings, counter-precessing;
+	# spin flares up while telegraphing. Flower rosette stays inside.
+	Fx3d.orbit_ring(self, Vector2.ZERO, R * 1.22 * rx, t * 0.7 * (1.0 + telegraph_glow * 1.5), 1.1, hue, minf(0.85, sat * 1.2), 1.0, 1.6, ra, 56, 12)
+	Fx3d.orbit_ring(self, Vector2.ZERO, R * 1.0 * rx, -t * 0.95 * (1.0 + telegraph_glow * 1.5) + 1.2, -0.9, fposmod(hue + 0.45, 1.0), minf(0.8, sat * 1.1), 1.0, 1.3, ra * 0.9, 48, 6)
 	Fx3d.sacred_ring(self, Vector2.ZERO, R * 0.74 * rx, t * 0.18, base_col, Fx3d.Sacred.FLOWER, 1.0, ra * 0.65)
 	# Center glow core
 	var glow := base_col

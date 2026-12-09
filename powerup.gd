@@ -17,7 +17,8 @@ func _process(_delta: float) -> void:
 	queue_redraw()
 
 func update() -> void:
-	timer += 0.1
+	# update() runs on the fixed 1/60 step — advance real time, not 6x
+	timer += 1.0 / 60.0
 	position.x -= 2.6
 	if position.x < -40.0:
 		active = false
@@ -73,34 +74,38 @@ func _draw() -> void:
 	# each type is a real rotating 3D solid (Fx3d software projection) — the same
 	# sacred-geometry family the enemies and bosses are drawn in, so drops read
 	# as part of the world instead of flat UI glyphs
+	# Slower, calmer spins. Every small solid draws ORTHOGRAPHIC (persp = 0.0):
+	# the perspective denominator can never blow up, so no deformation spikes
+	# ever. The dart keeps perspective (it is the big shape). sierp is already
+	# orthographic internally; its 5th arg is FACING (was wrongly t * 0.9).
 	var t := timer
 	match type:
 		"weapon":
 			# forward dart: the projectile itself, tumbling as it flies
-			Fx3d.dart(self, cc, 13.0, t * 1.7, sin(t * 0.7) * 0.35, 0.0, c, 1.6, 0.55)
+			Fx3d.dart(self, cc, 13.0, t * 1.05, sin(t * 0.7) * 0.35, 0.0, c, 1.6, 0.55)
 		"shield":
 			# icosahedron: a shell of light
-			Fx3d.ico(self, cc, 9.5, t * 0.9, t * 1.3, 0.0, c, 1.5, 0.5)
+			Fx3d.ico(self, cc, 9.5, t * 0.55, t * 0.8, 0.0, c, 1.5, 0.5, 0.0)
 		"invincible":
 			# merkaba: two interlocked tetrahedra, ascended geometry
-			Fx3d.merkaba(self, cc, 12.0, t * 0.8, t * 1.15, t * 0.4, c, Color(1.0, 1.0, 1.0), 1.5, 0.55)
+			Fx3d.merkaba(self, cc, 12.0, t * 0.5, t * 0.72, t * 0.25, c, Color(1.0, 1.0, 1.0), 1.5, 0.55, 0.0)
 		"speed":
 			# small stellated dodecahedron: spikes = velocity
-			Fx3d.stellated(self, cc, 7.0, t * 0.7, t * 1.25, t * 0.5, c, 1.6, 0.6)
+			Fx3d.stellated(self, cc, 7.0, t * 0.42, t * 0.78, t * 0.3, c, 1.6, 0.6, 0.0)
 		"xp":
 			# octahedron gem
-			Fx3d.octa(self, cc, 12.0, t * 1.0, t * 1.45, 0.0, c, 1.6, 0.5)
+			Fx3d.octa(self, cc, 12.0, t * 0.62, t * 0.9, 0.0, c, 1.6, 0.5, 0.0)
 		"health":
-			# tetrahedron core
-			Fx3d.tetra(self, cc, 13.0, t * 0.85, t * 1.2, 0.0, c, 1.7, 0.5)
+			# tetrahedron core (down = false keeps the upright pose)
+			Fx3d.tetra(self, cc, 13.0, t * 0.52, t * 0.75, 0.0, c, 1.7, 0.5, false, 0.0)
 		"energy":
 			# sierpinski energy lattice, hue drifting around the type colour
-			Fx3d.sierp(self, cc, 12.0, t * 0.6, t * 0.9, Fx3d.color_hue(c), 0.55, 1.0, 1.3, 0.45, 0.55, 0.05, 1)
+			Fx3d.sierp(self, cc, 12.0, t * 0.38, PI / 2.0, Fx3d.color_hue(c), 0.55, 1.0, 1.3, 0.45, 0.55, 0.05, 1)
 		"stamina":
 			# hexahedron cube
-			Fx3d.poly(self, _CUBE, cc, 10.0, t * 0.9, t * 1.35, t * 0.35, c, 1.6, 0.5)
+			Fx3d.poly(self, _CUBE, cc, 10.0, t * 0.55, t * 0.85, t * 0.22, c, 1.6, 0.5, 0.0)
 		_:
-			Fx3d.octa(self, cc, 12.0, t, t * 1.4, 0.0, c, 1.6, 0.5)
+			Fx3d.octa(self, cc, 12.0, t * 0.6, t * 0.9, 0.0, c, 1.6, 0.5, 0.0)
 	# small label under the glyph
 	var lc := Color.WHITE
 	lc.a = 0.85
