@@ -16,8 +16,21 @@ var df := 1.0  # depth-staging scale (G1.1)
 
 func _ready() -> void:
 	position = Vector2(Game.WIDTH + 60.0, randf_range(100.0, Game.HEIGHT - 100.0))
+	# G3.3: 3-D icosahedron proxy (px = 2x chroma radius 26)
+	if game != null and game.world3d != null:
+		game.world3d.register_entity_as(self, "spinner", 52.0)
 	base_y = position.y
 	phase = randf() * TAU
+
+func _exit_tree() -> void:
+	if game != null and game.world3d != null:
+		game.world3d.unregister_entity(self)
+
+func entity_visual() -> Dictionary:
+	var t := float(Time.get_ticks_msec()) / 1000.0
+	var hue := fposmod(0.75 + t * 0.05, 1.0)
+	return {"basis": Basis(Vector3.UP, t * 0.55) * Basis(Vector3.RIGHT, -0.5),
+			"col": Color.from_hsv(hue, 0.85, 1.0)}
 
 func setup(lvl: int) -> void:
 	hp = 2 + (lvl - 1) / 3
@@ -40,6 +53,9 @@ func update() -> void:
 		active = false
 
 func _draw() -> void:
+	# G3.3: the 3-D proxy owns the visual now; 2-D chroma only as fallback
+	if game != null and game.world3d != null and game.world3d.has_entity(self):
+		return
 	var t := float(Time.get_ticks_msec()) / 1000.0
 	var hue := fposmod(0.75 + t * 0.05, 1.0)
 	var sat := 0.85 * (1.0 - hit_flash)

@@ -288,10 +288,18 @@ func _solid_mesh(kind: String) -> ArrayMesh:
 	match kind:
 		"ship":
 			return _ship_mesh()
-		"merkaba":
+		"merkaba", "mine":
 			return _merkaba_mesh()
 		"dodeca":
 			return _solid_mesh_of("dodeca")
+		"chaser":
+			return _solid_mesh_of("tetra")
+		"spinner":
+			return _solid_mesh_of("ico")
+		"nova":
+			# G3.3: stellated-star stand-in (octa core + 6 axis spikes)
+			var sd: Dictionary = _star_data()
+			return _faceted_mesh(sd["verts"], sd["faces"], [])
 		"boss":
 			# Solstice's retired 2-D identity was a chroma DODECA core; the proxy
 			# must match or the boss silently changes solid on the 3-D handoff.
@@ -313,6 +321,14 @@ func _ent_mat(n: Node2D) -> StandardMaterial3D:
 			base = n.ship_color()
 	elif kind == "merkaba":
 		base = Color(0.62, 0.35, 1.0)
+	elif kind == "chaser":
+		base = Color.from_hsv(0.07, 0.9, 1.0)
+	elif kind == "mine":
+		base = Color.from_hsv(0.99, 0.9, 1.0)
+	elif kind == "spinner":
+		base = Color.from_hsv(0.75, 0.85, 1.0)
+	elif kind == "nova":
+		base = Color.from_hsv(0.13, 0.9, 1.0)
 	elif kind == "dodeca":
 		base = Color.from_hsv(fposmod(0.95 + float(Time.get_ticks_msec()) / 1000.0 * 0.04, 1.0), 0.9, 1.0)
 	elif kind == "boss" or kind == "aegis":
@@ -412,15 +428,26 @@ func register_entity(n: Node2D) -> void:
 	# structures already read as solids). Parented to the proxy so it inherits
 	# position + basis; its own unshaded material keeps the wire bright.
 	var kind := str(_ent_kind.get(n, {}).get("kind", "dart"))
-	if kind in ["dart", "dodeca", "boss", "merkaba"]:
+	if kind in ["dart", "dodeca", "boss", "merkaba", "mine", "chaser", "spinner", "nova"]:
 		var solid := "octa"
 		if kind in ["dodeca", "boss"]:
 			solid = "dodeca"
-		elif kind == "merkaba":
+		elif kind in ["merkaba", "mine"]:
 			solid = "tetra"  # cage both tets: merged below
+		elif kind == "chaser":
+			solid = "tetra"
+		elif kind == "spinner":
+			solid = "ico"
+		# cage tint follows the enemy's 2-D identity hue
 		var cage_cols := Color(1.0, 0.85, 0.3)
+		if kind == "chaser":
+			cage_cols = Color(1.0, 0.55, 0.2)
+		elif kind == "spinner":
+			cage_cols = Color(0.75, 0.5, 1.0)
+		elif kind == "mine":
+			cage_cols = Color(1.0, 0.35, 0.4)
 		var cage := MeshInstance3D.new()
-		if kind == "merkaba":
+		if kind in ["merkaba", "mine"]:
 			var verts: Array = []
 			var edges: Array = []
 			for sname in ["tetra", "tetra_down"]:
@@ -430,7 +457,10 @@ func register_entity(n: Node2D) -> void:
 					verts.append(Vector3(v.x, v.y, v.z))
 				for e in d["edges"]:
 					edges.append([base + int(e[0]), base + int(e[1])])
-			cage.mesh = _edge_cage(verts, edges, Color(0.8, 0.55, 1.0))
+			cage.mesh = _edge_cage(verts, edges, cage_cols if kind == "mine" else Color(0.8, 0.55, 1.0))
+		elif kind == "nova":
+			var sd: Dictionary = _star_data()
+			cage.mesh = _edge_cage(sd["verts"], sd["edges"], Color(1.0, 0.8, 0.25))
 		else:
 			var d: Dictionary = Fx3d.solid_data(solid)
 			cage.mesh = _edge_cage(d["verts"], d["edges"], cage_cols)
@@ -514,6 +544,57 @@ func _edge_cage(verts: Array, edges: Array, col: Color) -> ArrayMesh:
 	mat.emission_energy_multiplier = 1.2
 	am.surface_set_material(0, mat)
 	return am
+
+# G3.3: star nova's 2-D identity is a stellated star; the 3-D stand-in is an
+# octa core with six axis spikes (stella-octangula-style burst). Raw coords
+# (apexes at +-1.9); _faceted_mesh normalizes to the 2.0 diameter like every
+# other solid. Winding: faces CCW seen from outside so backface culling works.
+func _star_data() -> Dictionary:
+	var verts: Array = []
+	var faces: Array = []
+	# core octahedron, radius 0.5
+	var cv := [Vector3(0.5, 0, 0), Vector3(-0.5, 0, 0), Vector3(0, 0.5, 0),
+			Vector3(0, -0.5, 0), Vector3(0, 0, 0.5), Vector3(0, 0, -0.5)]
+	for v in cv:
+		verts.append(v)
+	for sx in [-1, 1]:
+		for sy in [-1, 1]:
+			for sz in [-1, 1]:
+				var i0 := 0 if sx > 0 else 1
+				var i1 := 2 if sy > 0 else 3
+				var i2 := 4 if sz > 0 else 5
+				# (v0,v1,v2) winds outward only when sx*sy*sz > 0; flip otherwise
+				if sx * sy * sz < 0:
+					faces.append({"idx": [i2, i1, i0]})
+				else:
+					faces.append({"idx": [i0, i1, i2]})
+	# six spikes: apex on each axis, square base tucked inside the core.
+	# (a, u, v) with u x v == a so corners below wind CCW seen from outside.
+	var axes := [
+		[Vector3(1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, 1)],
+		[Vector3(-1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, -1)],
+		[Vector3(0, 1, 0), Vector3(0, 0, 1), Vector3(1, 0, 0)],
+		[Vector3(0, -1, 0), Vector3(0, 0, 1), Vector3(-1, 0, 0)],
+		[Vector3(0, 0, 1), Vector3(1, 0, 0), Vector3(0, 1, 0)],
+		[Vector3(0, 0, -1), Vector3(1, 0, 0), Vector3(0, -1, 0)],
+	]
+	var edges: Array = []
+	var corner_defs := [Vector2(1, 1), Vector2(-1, 1), Vector2(-1, -1), Vector2(1, -1)]
+	for ax in axes:
+		var a: Vector3 = ax[0]
+		var u: Vector3 = ax[1]
+		var v: Vector3 = ax[2]
+		var base_i := verts.size()
+		verts.append(a * 1.9)
+		for cd in corner_defs:
+			verts.append(a * 0.42 + (u * cd.x + v * cd.y) * 0.17)
+		for i in range(4):
+			# outward side tris: (apex, c_{i-1}, c_i)
+			faces.append({"idx": [base_i, base_i + (i + 3) % 4, base_i + i]})
+			edges.append([base_i, base_i + i])
+		for i in range(4):
+			edges.append([base_i + i, base_i + (i + 1) % 4])
+	return {"verts": verts, "faces": faces, "edges": edges}
 
 func _solid_mesh_of(solid: String) -> ArrayMesh:
 	var d: Dictionary = Fx3d.solid_data(solid)

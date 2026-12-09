@@ -76,8 +76,9 @@ func _on_frame():
 			main.boss.position = Vector2(Game.WIDTH * 0.62, Game.HEIGHT * 0.50)
 			main.boss.state = "fight"
 			print("boss placed: ", _nm(main.boss))
-	if f == 75:
-		_census("t75")
+	if f == 48:
+		# census BEFORE the f50 boss trigger: the boss entrance clears the field
+		_census("t48")
 		root.get_viewport().get_texture().get_image().save_png("res://_g32_a.png")
 		print("SNAP _g32_a.png")
 	if f == 135:

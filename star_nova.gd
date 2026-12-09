@@ -18,8 +18,21 @@ var base_y := 0.0
 
 func _ready() -> void:
 	position = Vector2(Game.WIDTH + 80.0, randf_range(120.0, Game.HEIGHT - 120.0))
+	# G3.3: 3-D stellated-star proxy (px = 2x star_chroma radius 24)
+	if game != null and game.world3d != null:
+		game.world3d.register_entity_as(self, "nova", 48.0)
 	base_y = position.y
 	phase = randf() * TAU
+
+func _exit_tree() -> void:
+	if game != null and game.world3d != null:
+		game.world3d.unregister_entity(self)
+
+func entity_visual() -> Dictionary:
+	var t := float(Time.get_ticks_msec()) / 1000.0
+	var hue := fposmod(0.13 + t * 0.05, 1.0)
+	return {"basis": Basis(Vector3.UP, t * 0.4) * Basis(Vector3.RIGHT, -0.5),
+			"col": Color.from_hsv(hue, 0.9, 1.0)}
 	fire_timer = 40.0 + randf() * 40.0
 
 func setup(lvl: int) -> void:
@@ -46,6 +59,9 @@ func update(target: Vector2) -> void:
 		fire_timer = 80.0 + randf() * 40.0
 
 func _draw() -> void:
+	# G3.3: the 3-D proxy owns the visual now; 2-D star chroma only as fallback
+	if game != null and game.world3d != null and game.world3d.has_entity(self):
+		return
 	var t := float(Time.get_ticks_msec()) / 1000.0
 	var hue := fposmod(0.13 + t * 0.05, 1.0)
 	var sat := 0.9 * (1.0 - hit_flash)

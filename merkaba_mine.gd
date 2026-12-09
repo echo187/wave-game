@@ -16,6 +16,23 @@ var shard_base := 4
 
 func _ready() -> void:
 	position = Vector2(Game.WIDTH + 60.0, randf_range(90.0, Game.HEIGHT - 90.0))
+	# G3.3: 3-D merkaba proxy; gen-1 shards shrink via entity_visual scale
+	if game != null and game.world3d != null:
+		game.world3d.register_entity_as(self, "mine", 68.0)
+
+func _exit_tree() -> void:
+	if game != null and game.world3d != null:
+		game.world3d.unregister_entity(self)
+
+func entity_visual() -> Dictionary:
+	var t := float(Time.get_ticks_msec()) / 1000.0
+	var hueA := fposmod(0.99 + t * 0.05, 1.0)
+	if generation == 1:
+		hueA = fposmod(0.05 + t * 0.05, 1.0)
+	var spin := t * 0.4 + angle * 0.01
+	return {"basis": Basis(Vector3.UP, spin) * Basis(Vector3.RIGHT, -0.5),
+			"col": Color.from_hsv(hueA, 0.9, 1.0),
+			"scale": 18.0 / 34.0 if generation == 1 else 1.0}
 
 func configure(gen: int, lvl: int) -> void:
 	generation = gen
@@ -35,6 +52,9 @@ func update(target: Vector2) -> void:
 		active = false
 
 func _draw() -> void:
+	# G3.3: the 3-D proxy owns the visual now; 2-D chroma only as fallback
+	if game != null and game.world3d != null and game.world3d.has_entity(self):
+		return
 	var t := float(Time.get_ticks_msec()) / 1000.0
 	var r := 34.0 if generation == 0 else 18.0
 	# warm danger palette: gen 0 = crimson/ember, gen 1 = hot orange/red

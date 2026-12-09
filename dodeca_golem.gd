@@ -15,6 +15,20 @@ var df := 1.0  # depth-staging scale (G1.1)
 
 func _ready() -> void:
 	position = Vector2(Game.WIDTH + 80.0, randf_range(140.0, Game.HEIGHT - 140.0))
+	# G3.3: 3-D dodecahedron proxy (px = 2x chroma radius 42); kind "dodeca"
+	# reuses the crimson-drift material + dodeca edge cage already in world3d
+	if game != null and game.world3d != null:
+		game.world3d.register_entity_as(self, "dodeca", 84.0)
+
+func _exit_tree() -> void:
+	if game != null and game.world3d != null:
+		game.world3d.unregister_entity(self)
+
+func entity_visual() -> Dictionary:
+	var t := float(Time.get_ticks_msec()) / 1000.0
+	var hue := fposmod(0.95 + t * 0.04, 1.0)
+	return {"basis": Basis(Vector3.UP, t * 0.25) * Basis(Vector3.RIGHT, -0.45),
+			"col": Color.from_hsv(hue, 0.9, 1.0)}
 
 func setup(lvl: int) -> void:
 	hp = 6 + (lvl - 1) / 2
@@ -34,6 +48,9 @@ func update() -> void:
 		active = false
 
 func _draw() -> void:
+	# G3.3: the 3-D proxy owns the visual now; 2-D chroma only as fallback
+	if game != null and game.world3d != null and game.world3d.has_entity(self):
+		return
 	var t := float(Time.get_ticks_msec()) / 1000.0
 	var hue := fposmod(0.95 + t * 0.04, 1.0)
 	var sat := 0.9 * (1.0 - hit_flash)
