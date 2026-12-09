@@ -1,2 +1,21 @@
 # Normalize EOL for all files that Git considers text files.
 * text=auto eol=lf
+
+# Godot project files are text - keep LF consistently.
+*.gd    text eol=lf
+*.tscn  text eol=lf
+*.godot text eol=lf
+*.gdshader text eol=lf
+*.uid   text eol=lf
+*.md    text eol=lf
+# Windows batch files want CRLF to run correctly.
+*.bat   text eol=crlf
+
+# Binary: never touch line endings, never diff.
+*.png   binary
+*.wav   binary
+*.ogg   binary
+*.svg   text
+
+# Dev test captures are regenerable; keep them out of diffs.
+_*.png  binary
