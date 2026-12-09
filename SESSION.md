@@ -1,5 +1,9 @@
 # Wave Game — Session Continuation File
-_Last updated: 2026-11-27, System #1 (Hangar / meta-progression) done + verified_
+_Last updated: 2026-12-08 — git repo initialized (first commit `722f616`); bullet-time system
+verified working and documented in ROADMAP v4 §3a._
+
+> **Read this first:** ROADMAP.md is the source of truth for what exists and what's open.
+> This file is the running log of decisions + gotchas. Both were refreshed 2026-12-08.
 
 ## Project basics
 - Godot 4.7.2 (Forward+) project at `c:/wave-game`, launched via `run_game.bat`
@@ -178,12 +182,60 @@ Code audit of the 2026-11-28 sprint (files touched after ROADMAP v2 was written 
 - ROADMAP bumped to **v3** (2026-12-04) with the above; rows #2, #11, #19 updated, new #29–31.
 - Zero TODO/FIXME comments anywhere in the codebase.
 
+## Version control (DONE, verified 2026-12-08)
+- **The project is now a git repo.** First commit `722f616` = full baseline snapshot (117 files),
+  followed by `24b7916` adding `.gitattributes` rules.
+- **Identity is repo-local, and it's a placeholder** — `user.name = echoe`,
+  `user.email = echoe@localhost`, stored in `.git/config` (NOT global, so it can't leak into other
+  projects). Change it any time with:
+  ```sh
+  git config --local user.name  "Your Name"
+  git config --local user.email "you@example.com"
+  ```
+  To re-stamp the existing commits after changing it: `git commit --amend --reset-author --no-edit`.
+  Nothing here needs a GitHub account — git is local. Push later if you ever want a remote.
+- **GOTCHA (cost me a debugging detour):** git refuses to operate with
+  `fatal: detected dubious ownership in repository`. This folder is owned by `CHONKY/Echo`
+  (SID …1000) while the Unsloth Studio process runs as `CHONKY/echoe` (SID …1002), so git's
+  ownership safety check trips. **This is an artifact of the tooling, not a broken repo.**
+  Workarounds: prefix commands with `-c safe.directory=C:/wave-game`, or permanently:
+  `git config --global --add safe.directory C:/wave-game`.
+  If you run git yourself from your own account and hit this, use the `--global` form once.
+- `.gitignore` now excludes: `.godot/`, `_*.png` + their `.import` stubs (regenerable captures),
+  `shots/`, `_err.txt`, `_run.log`, `_shotlog.txt`, `test_output.txt`, `*.log`, OS cruft.
+  **The `_*.gd` dev harness scripts ARE tracked on purpose** — they're the verification pattern
+  documented below and none of them is referenced by shipping code.
+- `.gitattributes`: `.gd`/`.tscn`/`.godot`/`.gdshader`/`.md` pinned to LF, `.bat` to **CRLF**
+  (Windows batch files need it), `*.png`/`*.wav` marked `binary`.
+  **GOTCHA:** `.gitattributes` does **not** allow trailing inline comments —
+  `*.bat text eol=crlf   # comment` fails with `"# is not a valid attribute name"`. Put comments
+  on their own line. Verify with `git check-attr text eol -- run_game.bat main.gd`.
+
+## Bullet-time / chrono system — verified + documented (2026-12-08)
+- **Landed 2026-12-04 but was missing from ROADMAP v3** (written earlier that same day). Now has its
+  own section: **ROADMAP §3a**. Full mechanics there; short version: the world renders into a
+  `SubViewport`, a full-screen quad grades it through `bullet_time.gdshader`, and the HUD draws
+  outside it so it stays crisp.
+- **Verified this session:** built the `_cap.gd` harness, held F down via a synthetic
+  `InputEventKey`, captured at frame 60 → `_verify_chrono.png` (**455 KB = real render**,
+  **0 script errors**). Radial smear + desaturation visible around the Sierpiński ship.
+  (Temp capture + harness deleted afterward; project tree left clean.)
+- **Two stale claims corrected in ROADMAP v4:** post-processing is no longer "bloom only"
+  (#23 🟡 → 🟢), and chrono is no longer "shallow" — the slow-mo genuinely scales the fixed-step
+  accumulator so every entity slows; `chrono_boost = 1.75` keeps the player fast.
+- **Gotcha:** `--headless` **cannot capture screenshots** in this build — the dummy renderer returns
+  a null texture (`Parameter "t" is null` at `texture_2d_get`, then `save_png` on null). The
+  documented pattern deliberately omits `--headless`. Keep it that way.
+
 ## Next steps
-1. **System #1 (Hangar) is DONE** — user playtests (does the shop feel good, is essence earning
-   balanced, is Second Wind satisfying?). Then pick System #2.
-2. **Tier 2 is DONE** (all six items). Fresh capture `_t2_game.png` (213KB, 0 errors) shows all
-   five powerup glyphs + orange chaser/mine + new HUD + vignette in one frame. User playtests.
-2. Then Tier 3 (whatever the user picks next).
+1. **Combo / kill-streak** is the current top pick (ROADMAP §5) — `main.gd` + `hud.gd`, no collision
+   with graphics work. Needs user sign-off on the design before implementation.
+2. Then: chromatic aberration in the bullet-time shader (infra now exists) + G0.4 light direction.
+3. Then: wave archetypes (replaces the linear `spawn_interval` director).
+4. Older, still open: user playtests on Hangar feel + essence balance (System #1) and Tier-2 polish.
+
+**Working agreement that has held all session:** one system at a time, verify headlessly, then
+re-evaluate with the user before starting the next. Keep going in that order.
 
 ## User preferences
 - Tiered workflow: do a batch → test → re-evaluate with user → next batch.

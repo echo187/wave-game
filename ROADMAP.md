@@ -1,6 +1,8 @@
-# Sacred Geometry — Development Roadmap (v3)
+# Sacred Geometry — Development Roadmap (v4)
 
-_Last updated: 2026-12-04 — v3: code audit. Adds the Sierpiński ship sprint, depth-aware Fx3d pipeline, and the 4-weapon system. v1 preserved in `ROADMAP_v1.md`._
+_Last updated: 2026-12-08 — v4: documents the **bullet-time / chrono post-processing system**
+(shipped 2026-12-04 but absent from v3), corrects two stale claims about it, and records the
+project's first git commit. v1 preserved in `ROADMAP_v1.md`._
 
 How to read: **Maturity** = how fleshed out it is today (🟢 solid / 🟡 functional-but-thin / 🔴 thin).
 **Impact** = how much it improves the game. **Effort** = S / M / L.
@@ -16,7 +18,7 @@ How to read: **Maturity** = how fleshed out it is today (🟢 solid / 🟡 funct
 | 2 | **Weapon system: 4 fire modes + charge shot** | `main.gd`, `projectile.gd` | 🟢 | `_shoot_default` / `_shoot_twin_fang` / `_shoot_nova_burst` / `_shoot_homing_lance` + Mega-Man charge; `equip_index` cycler + dedicated weapons menu (`_handle_weapons_input`) |
 | 3 | Shield + recharge | `player.gd` | 🟢 | layered HP, Aegis mod 2× recharge |
 | 4 | Stamina / speed-boost (SHIFT) | `player.gd` | 🟢 | drain/regen, Afterburner mod |
-| 5 | Chrono / slow-mo meter | `player.gd`, `main.gd` | 🟢 | drain/recharge, 3 meta upgrades, movement boost |
+| 5 | **Chrono / bullet-time** (hold F) | `main.gd`, `hud.gd`, `bullet_time.gdshader` | 🟢 | drain/recharge, 3 meta upgrades, movement boost. **World genuinely slows** — `time_scale` 0.35 scales the fixed-step accumulator, so every entity slows; player compensated by `chrono_boost` 1.75. Full Matrix/Max Payne grade (see §3a) |
 | 6 | XP / leveling (per run) | `player.gd` | 🟢 | level-ups unlock mods + scale stats |
 | 7 | Mods / equipment (3 slots) | `game_constants.gd` | 🟡 | only 5 mods; unlock-by-level |
 | 8 | Lives + continues + revives | `main.gd` | 🟢 | base 3/3, continue prompt |
@@ -46,7 +48,7 @@ How to read: **Maturity** = how fleshed out it is today (🟢 solid / 🟡 funct
 | 20 | Particles (trails / rings / sparks) | `particle.gd` | 🟢 | — |
 | 21 | Juice: shake / hit-stop / flash / banners | `main.gd` | 🟢 | solid; dynamic-bloom is the missing piece |
 | 22 | Background 2.5D (gradient, nebulae, parallax starfield, synthwave grid, merkaba) | `background.gd`, `background_generator.gd` | 🟢 | strong; reflections would extend it |
-| 23 | Post-processing | `main.gd::_setup_post` | 🟡 | glow/bloom only; no grain/CA/scanlines; vignette is HUD-drawn |
+| 23 | Post-processing | `main.gd::_setup_post`, `bullet_time.gdshader` | 🟢 | bloom + **full bullet-time grade** (desat, cold push, radial smear, bloom). HUD adds scanlines/grain/vignette. Still no chromatic aberration |
 | 24 | HUD + 8 screens (menu, hangar, shop, save/load, pause, gameover, continue, banner) | `hud.gd` (554L) | 🟢 | complete |
 | 25 | SFX (procedural, 15+) | `sfx.gd` (229L) | 🟢 | — |
 | 26 | Music | `music.gd` (48L) | 🔴 | **thinnest system in the game**: loads one static `music.wav`; no intensity layers |
@@ -64,7 +66,11 @@ How to read: **Maturity** = how fleshed out it is today (🟢 solid / 🟡 funct
 | 30 | Sierpiński afterimage ghosts | `player.gd` | 🟢 | faint sierp pyramids (alpha ≤ 0.15) trail the ship while moving, cap 10 |
 | 31 | Bubble shield + charge orb FX | `player.gd`, `fx3d.gd::bubble` | 🟢 | shield bubble pulses with shield HP; charge orb at apex w/ full-charge ring + progress arc |
 
-**Read-out:** combat content (bosses, weapon family) is done and the Fx3d depth gap is closed. What's thin: **wave design (#14), enemy behavior depth (#11), mods (#7), music (#26)**, and post-fx beyond bloom (#23). Chrono works but is shallow — v1's "slow-mo affects bullet speed / chrono burst ability" is still unimplemented.
+**Read-out:** combat content (bosses, weapon family) is done, the Fx3d depth gap is closed, and the
+post-processing gap is **mostly** closed (bullet-time grade, grain, scanlines — see §3a). What's thin:
+**wave design (#14), enemy behavior depth (#11), mods (#7), music (#26)**. Chrono is no longer shallow —
+the world genuinely slows via the scaled fixed-step accumulator; what's left is a distinct "chrono burst"
+ability and a bullet-speed multiplier separate from the global `time_scale`.
 
 ---
 
@@ -76,7 +82,8 @@ Fixes, all inside `fx3d.gd` so **every ship, enemy and boss benefits at once**:
 1. Use z for line width + brightness (near = thick/bright, far = thin/dim).
 2. Painter's sort: draw edges far→near.
 3. Translucent Lambert-shaded faces (triangulate, backface-cull) under the wireframe, single global light direction → true volumetric holograms.
-4. Post-processing: chromatic aberration, film grain, dynamic bloom pulse on hits.
+4. Post-processing: film grain ✅ and scanlines ✅ landed with the bullet-time grade (§3a);
+   **chromatic aberration and dynamic bloom pulse on hits are still open.**
 
 **Path B — Depth axis on the battlefield.**
 Give enemies/shards/particles a z → parallax, scale, fade with depth; reflections on the synthwave grid; camera look-ahead + zoom pulse. The play field starts to feel like a stage with depth.
@@ -88,12 +95,55 @@ Re-render the battlefield in a real 3-D scene: platonic solids are trivial to bu
 
 ---
 
+## 3a. Bullet-time / chrono system (SHIPPED 2026-12-04 — previously undocumented)
+
+The Matrix / Max Payne effect. Landed 2026-12-04 but v3 of this roadmap was written earlier the
+same day and never recorded it. Grounded in code, verified 2026-12-08.
+
+**Files:** `bullet_time.gdshader` (new), `main.gd`, `hud.gd`.
+
+**How it works — the two-layer split (the important idea):**
+1. The **world** (background, entities, particles, camera + bloom) is re-rendered into a
+   `SubViewport` named `BulletTimeWorld` (`main.gd::_setup_bullet_time`, render layer `BT_LAYER := 1`).
+2. A full-screen `TextureRect` (`bt_quad`) samples that viewport texture through a `ShaderMaterial`
+   running `bullet_time.gdshader`.
+3. The **HUD is drawn straight to the window, outside the viewport**, so it never gets desaturated —
+   "the Max Payne rule": the world goes cold, the UI stays crisp and readable.
+
+**Shader** (`bullet_time.gdshader`, `canvas_item`): radial blur sampled along the center→pixel axis
+(up to 14 weighted taps, center taps count more), hard desaturation (`desat` default 0.82), cold
+silver push, blue-shifted shadows, highlight bloom. Uniforms: `intensity`, `radial`, `samples`,
+`desat`, `center`.
+
+**Driving it** (`main.gd`):
+- `chrono_blend` (0..1) is the master fade, smoothed with `lerpf(..., 1.0 - exp(-delta * 9.0))` and
+  hard-clamped at 0 / 1 to avoid drift.
+- `_update_bullet_time()` writes `intensity`, `radial` (0.035 × blend) and `center` each frame.
+  **`center` tracks the player's position**, so the radial smear focuses on the ship.
+  Skipped entirely when `blend <= 0` — no uniform writes on normal frames.
+- `time_scale` → 0.35 while active, smoothed at `exp(-delta * 14.0)`.
+- **The slow-mo is real, not cosmetic:** `acc = minf(acc + delta * time_scale, 0.25)` feeds the
+  fixed-step `step_game()` loop, so *every* entity's motion slows. The player keeps up via
+  `player.chrono_boost = 1.75` — that's what makes it feel like bullet-time rather than lag.
+- Graceful degradation: if the shader is missing, `_setup_bullet_time` bails and `add_world()` falls
+  back to `self`, so the game renders exactly as before. No crash path.
+
+**HUD overlay** (`hud.gd::_draw_bullet_time`, gated on `"chrono_blend" in game`): cold grade wash
+(`b * 0.16` alpha), drifting scanlines (`b * 0.30`), **96 radial speed lines** radiating from the
+ship (`BT_SPEED_LINES`) with deterministic-but-jittered angles, and `BT_GRAIN := 220` grain.
+
+**Still missing (the genuinely open part):** no chromatic aberration yet, and no *tactical* depth —
+there's no dedicated "chrono burst" ability and no separate bullet-speed multiplier distinct from
+the global `time_scale`.
+
+---
+
 ## 3. Graphics roadmap (the focus of this session's ask)
 
 ### G0 — Quick wins (S effort, biggest visual payoff — do first)
 - [x] **G0.1 Fx3d depth cues** — z-based width/alpha + painter's edge sort. 1 file, whole game upgrades. Impact: **very high**, Effort: **S** — **DONE 2026-11-28** (`fx3d.gd`: `_project_full` keeps z, `_edges_pass` sorts far→near + depth width/brightness)
 - [x] **G0.2 Fx3d face shading** — shaded translucent faces + one global light dir. Impact: **very high**, Effort: **S–M** — **DONE 2026-11-28** (`fx3d.gd`: generic `_face_data` extraction + backface-cull + Lambert `_faces_pass`; all solids incl. merkaba/star; verified via `_3d_panel_*.png` + `_3d_game.png`)
-- [ ] **G0.3 Post-processing pass** — chromatic aberration + film grain + scanlines (CanvasItem shader); bloom pulse on hit/boss. Impact: med, Effort: **S**
+- [~] **G0.3 Post-processing pass** — **~75% DONE 2026-12-04** via the bullet-time system (§3a): desat + cold grade + radial smear + grain + scanlines all landed. **Remaining: chromatic aberration + bloom pulse on hit/boss.** Impact: med, Effort: **S**
 - [ ] **G0.4 Consistent lighting** — same light direction across all entities + background for scene cohesion. Impact: med, Effort: **S**
 
 ### G1 — Depth & stage (M effort)
@@ -136,9 +186,10 @@ Re-render the battlefield in a real 3-D scene: platonic solids are trivial to bu
 **Most impact:** Fx3d depth + face shading (G0.1/G0.2 — every entity upgrades at once) · combo (game feel) · wave archetypes (gameplay variety) · dynamic music (atmosphere).
 
 **Focus first (cheapest × highest impact, no file collisions):**
-1. **G0.1 + G0.2** — `fx3d.gd` only; the whole game looks 3-D after this.
-2. **Combo / kill-streak** — `main.gd` + `hud.gd`; independent of graphics work.
-3. **G0.3 + G0.4** — `main.gd` post + `fx3d.gd` light dir.
+1. ~~**G0.1 + G0.2**~~ — **DONE 2026-11-28** (`fx3d.gd`).
+2. **Combo / kill-streak** — `main.gd` + `hud.gd`; independent of graphics work. **← current top pick**
+3. **G0.4 + the CA half of G0.3** — `fx3d.gd` light dir + chromatic aberration in the bullet-time
+   shader (the infrastructure now exists, so CA is a few uniform + tap changes).
 4. **Wave archetypes** — `main.gd` spawn section.
 5. **G1 batch** (depth layers, reflections, camera) once G0 is verified.
 
