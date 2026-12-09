@@ -1,8 +1,8 @@
 extends Node
 
-const WIDTH := 1000
-const HEIGHT := 800
-const CENTER := Vector2(500, 400)
+const WIDTH := 1280
+const HEIGHT := 720
+const CENTER := Vector2(640, 360)
 const FOV := 800.0
 
 # --- Equipment (mods) unlocked by player level, equipped in the pause menu ---

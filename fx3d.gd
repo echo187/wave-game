@@ -46,7 +46,9 @@ static func _project_full(verts: Array, ax: float, ay: float, az: float, center:
 			# orthographic: rigid rotation, no perspective warp (no paper-flip)
 			p = center + Vector2(rv.x, rv.y) * size
 		else:
-			var s := 1.0 / (z + persp)
+			# clamp the denominator: a tumbling vertex reaching z ~= -persp used to
+			# divide by ~0 and spike off-screen (powerup "rotation spike" bug)
+			var s := 1.0 / maxf(z + persp, 0.4)
 			p = center + Vector2(rv.x, rv.y) * s * size
 		out.append({"p": p, "z": z})
 	return out
@@ -289,7 +291,7 @@ static func _rot(v: Vector3, pitch: float, roll: float, yaw: float) -> Vector3:
 # Project a dart-local point to screen (cockpit / engine placement).
 static func dart_proj(v: Vector3, yaw: float, roll: float, pitch: float, center: Vector2, size: float, persp: float) -> Vector2:
 	var rv := _rot(v, pitch, roll, yaw)
-	var z := rv.z + persp
+	var z := maxf(rv.z + persp, 0.4)
 	return center + Vector2(rv.x, rv.y) * (size / z)
 
 # The 3D dart ship: shaded faces + depth-sorted wireframe + node dots.
@@ -859,59 +861,109 @@ static func star(c: CanvasItem, center: Vector2, size: float, ax: float, ay: flo
 # these as outer sigil rings; spin is radians, alpha scales the whole sigil.
 enum Sacred { STAR = 0, HEXAGRAM, PENTAGRAM, FLOWER }
 
-static func sacred_ring(c: CanvasItem, center: Vector2, radius: float, spin: float, col: Color, pattern: int, width: float = 1.4, alpha: float = 1.0, points: int = 12) -> void:
+# 3-D sigil rings (G2 batch): every ring is built as closed 3-D loops on the
+# XY plane, then tilted about the X axis and perspective-projected. Segments
+# are depth-sorted back-to-front and shaded by depth (far = dim/thin, near =
+# bright/thick), so the sigils read as tilted orbital geometry around the
+# boss instead of flat screen-plane circles. `tilt` (radians) is appended last
+# so existing call sites keep working; per-pattern offsets give each ring its
+# own plane so the stack looks genuinely three-dimensional.
+static func _ring_proj(v: Vector3, center: Vector2, persp: float, tilt: float) -> Dictionary:
+	var sy := sin(tilt)
+	var cy := cos(tilt)
+	var z2 := -v.y * sy # bottom of the ring tilts toward the camera
+	var s := persp / maxf(z2 + persp, persp * 0.25)
+	return {"p": center + Vector2(v.x, v.y * cy) * s, "z": z2}
+
+static func sacred_ring(c: CanvasItem, center: Vector2, radius: float, spin: float, col: Color, pattern: int, width: float = 1.4, alpha: float = 1.0, points: int = 12, tilt: float = 1.0) -> void:
 	if alpha <= 0.01 or radius <= 0.5:
 		return
 	var a := clampf(alpha, 0.0, 1.0)
-	var gc := col
-	gc.a = 0.16 * a
-	var mc := col
-	mc.a = 0.8 * a
+	# each pattern sits on its own tilted plane
+	var t_off := 0.0
+	match pattern:
+		Sacred.HEXAGRAM:
+			t_off = 0.34
+		Sacred.PENTAGRAM:
+			t_off = -0.30
+		Sacred.FLOWER:
+			t_off = 0.52
+	var tl := clampf(tilt + t_off, 0.30, 1.45)
+	var persp := radius * 2.2
+	# --- build closed 3-D loops (local z = 0, radius applied) ---
+	var loops: Array = []
 	match pattern:
 		Sacred.STAR:
 			var n := maxi(4, points) * 2
-			var ps := PackedVector2Array()
+			var lp := PackedVector3Array()
 			for i in n:
 				var ang := spin + TAU * float(i) / float(n)
 				var rr := radius if i % 2 == 0 else radius * 0.82
-				ps.append(center + Vector2.from_angle(ang) * rr)
-			ps.append(ps[0])
-			c.draw_polyline(ps, gc, width + 4.0)
-			c.draw_polyline(ps, mc, width)
+				lp.append(Vector3(cos(ang) * rr, sin(ang) * rr, 0.0))
+			loops.append(lp)
 		Sacred.HEXAGRAM:
 			for k in 2:
-				var ph := PackedVector2Array()
+				var lp := PackedVector3Array()
 				for i in 3:
 					var ang := spin + TAU * float(i) / 3.0 + float(k) * PI / 3.0
-					ph.append(center + Vector2.from_angle(ang) * radius)
-				ph.append(ph[0])
-				c.draw_polyline(ph, gc, width + 4.0)
-				c.draw_polyline(ph, mc, width)
+					lp.append(Vector3(cos(ang) * radius, sin(ang) * radius, 0.0))
+				loops.append(lp)
 		Sacred.PENTAGRAM:
-			var pp := PackedVector2Array()
+			var lp := PackedVector3Array()
 			for i in [0, 2, 4, 1, 3, 0]:
 				var ang := spin + TAU * float(i) / 5.0
-				pp.append(center + Vector2.from_angle(ang) * radius)
-			c.draw_polyline(pp, gc, width + 4.0)
-			c.draw_polyline(pp, mc, width)
+				lp.append(Vector3(cos(ang) * radius, sin(ang) * radius, 0.0))
+			loops.append(lp)
 		Sacred.FLOWER:
 			# Flower of Life: centre circle + six petals (radius r/2, centres
 			# one r/2 out) inside a bounding rim — the classic 7+1 rosette.
 			var pr := radius * 0.5
 			for i in 7:
-				var cc := center
+				var cx := 0.0
+				var cy2 := 0.0
 				if i > 0:
-					cc = center + Vector2.from_angle(spin + TAU * float(i - 1) / 6.0) * pr
-				var pf := PackedVector2Array()
-				for k in 29:
-					pf.append(cc + Vector2.from_angle(TAU * float(k) / 28.0) * pr)
-				c.draw_polyline(pf, gc, width + 3.0)
-				c.draw_polyline(pf, mc, width)
-			var rim := PackedVector2Array()
-			for k in 49:
-				rim.append(center + Vector2.from_angle(TAU * float(k) / 48.0) * radius)
-			c.draw_polyline(rim, gc, width + 3.0)
-			c.draw_polyline(rim, mc, width * 0.8)
+					var ang := spin + TAU * float(i - 1) / 6.0
+					cx = cos(ang) * pr
+					cy2 = sin(ang) * pr
+				var lp := PackedVector3Array()
+				for k in 17:
+					var a2 := TAU * float(k) / 16.0
+					lp.append(Vector3(cx + cos(a2) * pr, cy2 + sin(a2) * pr, 0.0))
+				loops.append(lp)
+			var rim := PackedVector3Array()
+			for k in 33:
+				var a3 := TAU * float(k) / 32.0
+				rim.append(Vector3(cos(a3) * radius, sin(a3) * radius, 0.0))
+			loops.append(rim)
+	# --- project + segment + depth-sort ---
+	var segs: Array = []
+	for lp in loops:
+		var n: int = lp.size()
+		if n < 2:
+			continue
+		var proj: Array = []
+		for v in lp:
+			proj.append(_ring_proj(v, center, persp, tl))
+		for i in n:
+			var s0: Dictionary = proj[i]
+			var s1: Dictionary = proj[(i + 1) % n]
+			segs.append({"p0": s0["p"], "p1": s1["p"], "z": (float(s0["z"]) + float(s1["z"])) * 0.5})
+	segs.sort_custom(func(x: Dictionary, y: Dictionary) -> bool: return float(x["z"]) > float(y["z"]))
+	var zspan := maxf(radius * sin(tl), 0.001)
+	for sg in segs:
+		# near = 1 when the segment is tilted toward the camera
+		var near := clampf((zspan - float(sg["z"])) / (2.0 * zspan), 0.0, 1.0)
+		var gc := col
+		gc.a = (0.10 + 0.12 * near) * a
+		var mc := col
+		mc.a = (0.38 + 0.52 * near) * a
+		var gw := width + 2.6 + 2.0 * near
+		var cw := maxf(width * (0.65 + 0.5 * near), 0.7)
+		if pattern == Sacred.FLOWER:
+			gw *= 0.85
+			cw *= 0.85
+		c.draw_line(sg["p0"], sg["p1"], gc, gw)
+		c.draw_line(sg["p0"], sg["p1"], mc, cw)
 
 
 # --- Depth staging (G1.1) ---------------------------------------------------

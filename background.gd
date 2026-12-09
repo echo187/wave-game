@@ -40,7 +40,7 @@ var nebulae: Array = []
 var mverts: Array = []
 var medges: Array = []
 
-const STAR_COUNT := 380
+const STAR_COUNT := 150
 const HORIZON_FRAC := 0.42
 
 func _ready() -> void:
@@ -232,9 +232,9 @@ func _draw_photo(idx: int, t: float, par: Vector2, a: float) -> void:
 		return
 	var tex: Texture2D = photos[idx]
 	var far := Vector2(float(Game.WIDTH) * 0.42, float(Game.HEIGHT) * 0.44) + Vector2(sin(t * 0.050) * 26.0, cos(t * 0.041) * 20.0) + par * 0.35
-	_blit(tex, far, 1500.0, t * 0.008, Color(1.0, 1.0, 1.0, a * 0.34))
+	_blit(tex, far, 1500.0, t * 0.008, Color(1.0, 1.0, 1.0, a * 0.50))
 	var near := Vector2(float(Game.WIDTH) * 0.30, float(Game.HEIGHT) * 0.22) + Vector2(cos(t * 0.036) * 18.0, sin(t * 0.047) * 14.0) + par * 0.85
-	_blit(tex, near, 640.0, -t * 0.012 + 1.9, Color(1.0, 1.0, 1.0, a * 0.24))
+	_blit(tex, near, 640.0, -t * 0.012 + 1.9, Color(1.0, 1.0, 1.0, a * 0.36))
 
 func _blit(tex: Texture2D, pos: Vector2, size: float, rot: float, tint: Color) -> void:
 	draw_set_transform(pos, rot, Vector2.ONE)

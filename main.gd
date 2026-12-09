@@ -24,6 +24,14 @@ var sfx: Dictionary = {}
 var acc := 0.0
 var hud: Hud
 var music_player: AudioStreamPlayer
+var music_player_b: AudioStreamPlayer
+var music_active: AudioStreamPlayer
+var music_tracks: Array = []
+var music_movement := 0
+var music_tween: Tween
+const MUSIC_MOVEMENTS := 4
+const MUSIC_VOL := -7.0
+const MUSIC_FADE := 2.5
 var music_on := true
 # Overlapping voices allowed per SFX (item 6): at max_polyphony 1 (the default)
 # rapid fire restarts the shot and clips its tail; sized per sound as
@@ -161,10 +169,17 @@ func _ready() -> void:
 	add_child(hud)   # HUD draws to the window, ungraded
 	AudioBus.setup()   # buses + master chain first: players route onto them below
 	music_player = AudioStreamPlayer.new()
-	music_player.stream = Music.load_wav("res://music.wav")
-	music_player.volume_db = -7.0
+	music_player_b = AudioStreamPlayer.new()
+	music_player.volume_db = MUSIC_VOL
+	music_player_b.volume_db = -60.0
 	music_player.bus = AudioBus.MUSIC_BUS
+	music_player_b.bus = AudioBus.MUSIC_BUS
 	add_child(music_player)
+	add_child(music_player_b)
+	music_active = music_player
+	_init_music_tracks()
+	music_player.stream = music_tracks[0]
+	music_movement = 0
 	music_player.play()
 	var defs := {
 		"shoot": Sfx.shoot(),
@@ -650,9 +665,11 @@ func _unhandled_input(event: InputEvent) -> void:
 		if pressed:
 			music_on = not music_on
 			if music_on:
-				music_player.play()
+				music_active.play()
+				music_active.volume_db = MUSIC_VOL
 			else:
 				music_player.stop()
+				music_player_b.stop()
 	elif kc == KEY_H:
 		if pressed:
 			# open the hangar mid-run (spend without dying); the run is preserved
@@ -953,6 +970,40 @@ func _handle_slot_input(kc: int) -> void:
 func sync_region(instant: bool) -> void:
 	if bg != null:
 		bg.set_region(bg.region_for_wave(level), instant)
+		set_movement(bg.region_for_wave(level) % MUSIC_MOVEMENTS, 0.0 if instant else MUSIC_FADE)
+
+# --- region music: 4 movements crossfaded as regions cycle (region % 4) -----
+func _init_music_tracks() -> void:
+	for i in MUSIC_MOVEMENTS:
+		var p := "res://assets/music/movement_%d.wav" % i
+		var stream: AudioStreamWAV = null
+		if FileAccess.file_exists(p):
+			stream = Music.load_wav(p)
+		if stream == null:
+			stream = Music.load_wav("res://music.wav")
+		music_tracks.append(stream)
+
+func set_movement(idx: int, fade_s: float = MUSIC_FADE) -> void:
+	idx = clampi(idx, 0, maxi(music_tracks.size() - 1, 0))
+	if idx == music_movement:
+		return
+	music_movement = idx
+	var nxt: AudioStreamPlayer = music_player_b if music_active == music_player else music_player
+	nxt.stream = music_tracks[idx]
+	if music_tween != null and music_tween.is_valid():
+		music_tween.kill()
+	if not music_on:
+		music_active.volume_db = -60.0
+		nxt.volume_db = MUSIC_VOL
+		music_active = nxt
+		return
+	nxt.volume_db = -60.0
+	nxt.play(0)
+	music_tween = create_tween()
+	music_tween.set_parallel(true)
+	music_tween.tween_property(music_active, "volume_db", -60.0, fade_s)
+	music_tween.tween_property(nxt, "volume_db", MUSIC_VOL, fade_s)
+	music_active = nxt
 
 func start_game() -> void:
 	state = "game"
@@ -1530,6 +1581,13 @@ func step_game() -> void:
 			if bg != null and bg.region_for_wave(level) != bg.region_idx:
 				bg.set_region(bg.region_for_wave(level))
 				region_changed = true
+				# region-family music change: crossfade + make the crossing felt
+				var mov := bg.region_for_wave(level) % MUSIC_MOVEMENTS
+				if mov != music_movement:
+					set_movement(mov, MUSIC_FADE)
+					duck_music(-9.0, 2.4)
+					add_bloom_pulse(1.6)
+					add_flash(Color(0.55, 0.9, 1.0), 0.4)
 			if not Meta.is_weapon_unlocked(boss_weapon):
 				Meta.unlock_weapon(boss_weapon)
 				var wname: String = Game.BOSS_WEAPONS[boss_weapon]["name"]
