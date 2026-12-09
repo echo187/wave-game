@@ -1,0 +1,32 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+Vulkan 1.4.357 - Forward+ - Using Device #0: NVIDIA - NVIDIA GeForce RTX 3090
+
+=== CENSUS t75 ===
+player pos=(220.0, 360.0) wpn=1 col=(0.0, 1.0, 1.0, 1.0) has3d=true
+BOSS boss.gd pos=(1480.0, 302.4) state=enter has3d=true kind={ "kind": "boss", "px": 144.0 }
+cam pos=(628.3583, 360.0) zoom=(1.50853, 1.50853)
+enemies(0): 
+shards(8): essence_shard.gd@(870.4, 302.4) essence_shard.gd@(904.4, 302.4) essence_shard.gd@(938.4, 302.4) essence_shard.gd@(972.4, 302.4) essence_shard.gd@(870.4, 332.4) essence_shard.gd@(904.4, 332.4) essence_shard.gd@(938.4, 332.4) essence_shard.gd@(972.4, 332.4) 
+powerups(1): powerup.gd@(352.7999, 216.0) 
+bullets(0): 
+particles(2): particle.gd@(1528.027, 302.8489) particle.gd@(1525.732, 302.8052) 
+enemy_bullets(0): 
+=== PROXIES ===
+  proxy player.gd kind=ship px=60.0 pos=(220.0, 360.0)
+  proxy boss.gd kind=boss px=144.0 pos=(1480.0, 302.4)
+SNAP _g32_a.png
+boss placed: boss.gd
+=== CENSUS t135 ===
+player pos=(220.0, 360.0) wpn=1 col=(0.0, 1.0, 1.0, 1.0) has3d=true
+BOSS boss.gd pos=(791.9004, 314.8081) state=fight has3d=true kind={ "kind": "boss", "px": 144.0 }
+cam pos=(624.9025, 360.0) zoom=(1.500216, 1.500216)
+enemies(0): 
+shards(8): essence_shard.gd@(870.4, 302.4) essence_shard.gd@(904.4, 302.4) essence_shard.gd@(938.4, 302.4) essence_shard.gd@(972.4, 302.4) essence_shard.gd@(870.4, 332.4) essence_shard.gd@(904.4, 332.4) essence_shard.gd@(938.4, 332.4) essence_shard.gd@(972.4, 332.4) 
+powerups(1): powerup.gd@(269.5997, 216.0) 
+bullets(0): 
+particles(0): 
+enemy_bullets(0): 
+=== PROXIES ===
+  proxy player.gd kind=ship px=60.0 pos=(220.0, 360.0)
+  proxy boss.gd kind=boss px=144.0 pos=(791.9004, 314.8081)
+SNAP _g32_b.png

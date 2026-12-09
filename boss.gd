@@ -32,6 +32,9 @@ const PATTERNS := {
 }
 
 func _ready() -> void:
+	if game != null and game.world3d != null:
+		game.world3d.register_entity_as(self, "boss", radius * 1.2)
+
 	position = Vector2(Game.WIDTH + 220.0, Game.HEIGHT * 0.42)
 
 func setup(lvl: int) -> void:
@@ -228,9 +231,11 @@ func _draw() -> void:
 	var hue := Fx3d.color_hue(base_col)
 	var sat := minf(0.9, Fx3d.color_sat(base_col) * 1.3)
 	var spin := deg_to_rad(angle) * 0.1 + t * 0.24
-	# 3D Solstice: chroma dodecahedron core (the sacred solid)
-	var d := Fx3d.solid_data("dodeca")
-	Fx3d.chroma(self, Vector2.ZERO, R * 0.6, spin, -0.5, hue, sat, 1.0, 2.0, 0.2, 0.8, d["verts"], d["faces"], d["edges"])
+	# G3.2: the core solid is a real 3-D proxy; 2-D chroma draw retired.
+	if not (game != null and game.world3d != null and game.world3d.has_entity(self)):
+		# 3D Solstice: chroma dodecahedron core (the sacred solid)
+		var d := Fx3d.solid_data("dodeca")
+		Fx3d.chroma(self, Vector2.ZERO, R * 0.6, spin, -0.5, hue, sat, 1.0, 2.0, 0.2, 0.8, d["verts"], d["faces"], d["edges"])
 	# Sacred-geometry sigil rings (G1.6): 12-point star + hexagram + flower
 	# rosette, counter-rotating; flare on telegraph, burst outward on death.
 	var dpr := float(death_timer) / 60.0
@@ -248,6 +253,41 @@ func _draw() -> void:
 	var core := Color(1.0, 1.0, 1.0)
 	core.a = 0.85
 	draw_circle(Vector2.ZERO, 5.0 * scale, core)
+
+# G3.2: HP color language shared by the 3-D proxy material (boss_col).
+func boss_col() -> Color:
+	# exact mirror of _draw's colour language (G3.2): gold -> orange -> red,
+	# phase-3 red tint, telegraph white pulse, hit flash, death white mix
+	var t := float(Time.get_ticks_msec()) * 0.001
+	var hp_ratio := float(hp) / float(maxi(1, max_hp))
+	var base_col: Color
+	if hp_ratio > 0.6:
+		base_col = Color(1.0, 0.82, 0.1)
+	elif hp_ratio > 0.3:
+		base_col = Color(1.0, 0.48, 0.08)
+	else:
+		base_col = Color(1.0, 0.15, 0.1)
+	if phase >= 3:
+		base_col = base_col.lerp(Color(1.0, 0.1, 0.1), 0.3)
+	if state == "telegraph":
+		base_col = base_col.lerp(Color.WHITE, (0.5 + 0.5 * sin(t * 15.0)) * 0.5)
+	base_col = base_col.lerp(Color.WHITE, hit_flash * 0.35)
+	if state == "dying":
+		var dt := float(death_timer) / 60.0
+		base_col = base_col.lerp(Color.WHITE, dt * 0.8)
+	return base_col
+
+func entity_visual() -> Dictionary:
+	var t := float(Time.get_ticks_msec()) / 1000.0
+	var spin := deg_to_rad(angle) * 0.1 + t * 0.25
+	var scl := 1.0
+	if state == "dying":
+		scl = 1.0 - float(death_timer) / 60.0 * 0.5
+	# G3.2b: scale is the death-shrink factor ONLY. The old code returned
+	# radius*1.2*scl/100, which multiplied with the registered px=radius*1.2 to
+	# give a ~207px boss over a ~173px 2-D solid - the "severe glitch" was this
+	# double-count plus the 2-D spectacle overdraw on top.
+	return {"basis": Basis(Vector3.UP, spin) * Basis(Vector3.RIGHT, -0.5), "col": boss_col(), "scale": scl}
 
 func _draw_star_ring(r: float, points: int, rot_deg: float, col: Color, width: float) -> void:
 	var pts := PackedVector2Array()

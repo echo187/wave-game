@@ -222,7 +222,9 @@ func _process(delta: float) -> void:
 # stays 2-D: meshes are pinned to the plane, nothing else. (world3d's transform
 # is identity, so cam.position/cam.basis ARE the camera's world transform.)
 var _ents: Dictionary = {}      # Node2D -> MeshInstance3D (one proxy per entity)
-var _ent_light: OmniLight3D     # single shared light: proof the lighting path works
+var _ent_kind: Dictionary = {}  # node -> proxy mesh kind ('octa'/'ship'/'merkaba'/'dodeca')
+var _key_light: DirectionalLight3D   # G3.2b: plane-locked key light (facet contrast)
+var _fill_light: DirectionalLight3D  # G3.2b: dim cool fill from the opposite side
 var screen_s := 1.0             # 2-D layer screen scale, pushed by main.apply_display
 var cam2d: Camera2D             # G3.1: live 2-D game camera (pushed by main): the
                                 # plane anchors on its view centre and scales by its
@@ -268,28 +270,99 @@ func _update_plane() -> void:
 func has_entity(n: Node2D) -> bool:
 	return _ents.has(n)
 
-func _ent_mat() -> StandardMaterial3D:
+# G3.2: register a proxy with an explicit kind + on-plane size in arena px.
+# kind selects the mesh builder; px is the entity's old 2-D draw width.
+func register_entity_as(n: Node2D, kind: String, px: float) -> void:
+	if _ents.has(n):
+		return
+	_ent_kind[n] = {"kind": kind, "px": px}
+	register_entity(n)
+
+# unregister + free the proxy (entities that die mid-run rather than leaving
+# the tree get this from their owner)
+func despawn_entity(n: Node2D) -> void:
+	unregister_entity(n)
+	_ent_kind.erase(n)
+
+func _solid_mesh(kind: String) -> ArrayMesh:
+	match kind:
+		"ship":
+			return _ship_mesh()
+		"merkaba":
+			return _merkaba_mesh()
+		"dodeca":
+			return _solid_mesh_of("dodeca")
+		"boss":
+			# Solstice's retired 2-D identity was a chroma DODECA core; the proxy
+			# must match or the boss silently changes solid on the 3-D handoff.
+			return _solid_mesh_of("dodeca")
+		_:
+			return _solid_mesh_of("octa")
+
+# per-entity material state (spawn-time colour + hit desat, G3.2 language)
+func _ent_mat(n: Node2D) -> StandardMaterial3D:
 	var mat := StandardMaterial3D.new()
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_PER_PIXEL
-	mat.albedo_color = Color(1.0, 0.55, 0.20)
+	var kind := str(_ent_kind.get(n, {}).get("kind", "dart"))
+	var base := Color(0.2, 1.0, 0.9)
+	var sat := 0.9
+	if kind == "dart":
+		base = Color.from_hsv(fposmod(0.25 + float(Time.get_ticks_msec()) / 1000.0 * 0.05, 1.0), 0.9, 1.0)
+	elif kind == "ship":
+		if n.has_method("ship_color"):
+			base = n.ship_color()
+	elif kind == "merkaba":
+		base = Color(0.62, 0.35, 1.0)
+	elif kind == "dodeca":
+		base = Color.from_hsv(fposmod(0.95 + float(Time.get_ticks_msec()) / 1000.0 * 0.04, 1.0), 0.9, 1.0)
+	elif kind == "boss" or kind == "aegis":
+		if n.has_method("boss_col"):
+			base = n.boss_col()
+	# G3.2b: emission was 1.6x full albedo + bloom = every facet fused into one
+	# glowing square. Albedo carries the colour, emission is just seasoning.
+	mat.albedo_color = base * 0.55
 	mat.emission_enabled = true
-	mat.emission = Color(1.0, 0.45, 0.15)
-	mat.emission_energy_multiplier = 1.6
+	mat.emission = base * 0.3
+	mat.emission_energy_multiplier = 0.5
+	mat.roughness = 0.55
+	mat.metallic = 0.1
 	return mat
+
+# G3.2b: two plane-locked directionals replace the old ride-along OmniLight. A
+# single point light hopping between entities left most proxies in flat ambient
+# and facets unreadable; a fixed warm key + dim cool fill lights every proxy the
+# same way no matter who is registered. Both aim at the gameplay plane centre
+# from fixed camera-space offsets, so they sweep with camera drift instead of
+# sitting out in the arena. Re-derived every frame (cheap: two transforms).
+func _ensure_lights() -> void:
+	if _key_light == null or not is_instance_valid(_key_light):
+		_key_light = DirectionalLight3D.new()
+		_key_light.light_color = Color(1.0, 0.88, 0.72)
+		_key_light.light_energy = 2.4
+		_key_light.shadow_enabled = false
+		add_child(_key_light)
+	if _fill_light == null or not is_instance_valid(_fill_light):
+		_fill_light = DirectionalLight3D.new()
+		_fill_light.light_color = Color(0.45, 0.62, 1.0)
+		_fill_light.light_energy = 0.8
+		_fill_light.shadow_enabled = false
+		add_child(_fill_light)
+	# aim point = centre of the gameplay plane, straight in front of the camera
+	var c: Vector2 = Game.CENTER
+	if is_instance_valid(cam2d):
+		c = cam2d.position + cam2d.offset
+	var aim := arena_to_world(c)
+	_key_light.position = aim + cam.basis * Vector3(1.6, 2.0, -0.8)
+	_fill_light.position = aim + cam.basis * Vector3(-1.8, -0.8, -1.0)
+	# DirectionalLight3D shines along its local -Z; look_at orients that axis
+	_key_light.look_at_from_position(_key_light.position, aim, Vector3.UP)
+	_fill_light.look_at_from_position(_fill_light.position, aim, Vector3.UP)
 
 func _sync_entity_proj() -> void:
 	if cam == null:
 		return
 	_update_plane()
-	if _ent_light != null and not is_instance_valid(_ent_light):
-		_ent_light = null
-	if _ent_light == null:
-		_ent_light = OmniLight3D.new()
-		_ent_light.light_color = Color(1.0, 0.72, 0.45)
-		_ent_light.omni_range = 6.0
-		_ent_light.light_energy = 1.6
-		add_child(_ent_light)
-	var lit := false
+	_ensure_lights()
 	for n in _ents.keys():
 		if not is_instance_valid(n):
 			_ents.erase(n)
@@ -300,24 +373,30 @@ func _sync_entity_proj() -> void:
 			continue
 		var w := arena_to_world(n.position)
 		mi.global_position = w
-		# uniform scale: make the unit octa span ENTITY_PX arena px on the plane
-		var k := ENTITY_PX * _px2u / _octa_span
+		var kind := str(_ent_kind.get(n, {}).get("kind", "dart"))
+		var px := ENTITY_PX if kind == "dart" else float(_ent_kind.get(n, {}).get("px", ENTITY_PX))
+		var k := px * _px2u / _octa_span
 		var rot := Basis()
 		if n.has_method("dart_visual"):
 			rot = n.dart_visual()
+			# same chroma hue language as the old 2-D draw (slow drift, desat on hit)
 			var mat := mi.material_override as StandardMaterial3D
 			var hitf: float = n.hit_flash
-			var tt := float(Time.get_ticks_msec()) / 1000.0
-			# same chroma hue language as the old 2-D draw (slow drift, desat on hit)
-			mat.albedo_color = Color.from_hsv(fposmod(0.25 + tt * 0.05, 1.0), 0.9 * (1.0 - hitf), 1.0)
+			mat.albedo_color = Color.from_hsv(fposmod(0.25 + float(Time.get_ticks_msec()) / 1000.0 * 0.05, 1.0), 0.9 * (1.0 - hitf), 1.0)
 			mat.emission = mat.albedo_color
+		elif n.has_method("entity_visual"):
+			var v: Dictionary = n.entity_visual()
+			rot = v.get("basis", Basis())
+			k *= float(v.get("scale", 1.0))
+			var mat2 := mi.material_override as StandardMaterial3D
+			# hit-flash desat: enemies own `hit_flash`; the player owns `invuln`
+			# instead, so read it defensively or the ship's per-frame sync aborts.
+			var hitf := 0.0
+			if n.get("hit_flash") != null:
+				hitf = float(n.get("hit_flash"))
+			mat2.albedo_color = v.get("col", mat2.albedo_color).lerp(Color.WHITE, hitf * 0.5) * 0.55
+			mat2.emission = mat2.albedo_color * 0.55
 		mi.basis = rot.scaled(Vector3.ONE * k)
-		if not lit:
-			lit = true
-			# light rides just in front of the first dart, toward the camera
-			_ent_light.global_position = w + cam.basis.z * 0.5
-	if not lit and is_instance_valid(_ent_light):
-		_ent_light.global_position = cam.position + cam.basis * Vector3(0, 0, -PLANE_DIST)
 
 # register/unregister a 2-D node's 3-D proxy; called from the owning node's
 # _ready / _exit_tree so spawns and frees wire themselves up automatically.
@@ -325,16 +404,43 @@ func register_entity(n: Node2D) -> void:
 	if _ents.has(n):
 		return
 	var mi := MeshInstance3D.new()
-	mi.mesh = _octa_mesh()
-	mi.material_override = _ent_mat()
+	mi.mesh = _solid_mesh(str(_ent_kind.get(n, {}).get("kind", "dart")))
+	mi.material_override = _ent_mat(n)
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mi)
+	# G3.2b: edge cage child for the regular solids (not the ship/merkaba, whose
+	# structures already read as solids). Parented to the proxy so it inherits
+	# position + basis; its own unshaded material keeps the wire bright.
+	var kind := str(_ent_kind.get(n, {}).get("kind", "dart"))
+	if kind in ["dart", "dodeca", "boss", "merkaba"]:
+		var solid := "octa"
+		if kind in ["dodeca", "boss"]:
+			solid = "dodeca"
+		elif kind == "merkaba":
+			solid = "tetra"  # cage both tets: merged below
+		var cage_cols := Color(1.0, 0.85, 0.3)
+		var cage := MeshInstance3D.new()
+		if kind == "merkaba":
+			var verts: Array = []
+			var edges: Array = []
+			for sname in ["tetra", "tetra_down"]:
+				var d: Dictionary = Fx3d.solid_data(sname)
+				var base := verts.size()
+				for v in d["verts"]:
+					verts.append(Vector3(v.x, v.y, v.z))
+				for e in d["edges"]:
+					edges.append([base + int(e[0]), base + int(e[1])])
+			cage.mesh = _edge_cage(verts, edges, Color(0.8, 0.55, 1.0))
+		else:
+			var d: Dictionary = Fx3d.solid_data(solid)
+			cage.mesh = _edge_cage(d["verts"], d["edges"], cage_cols)
+		cage.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.add_child(cage)
 	_ents[n] = mi
+	# _octa_span: meshes are now normalized to max-dim 2.0 at build time, so the
+	# scale denominator is constant - set once, no per-kind measurement needed.
 	if _octa_span <= 0.0:
-		var aabb := mi.mesh.get_aabb()
-		_octa_span = maxf(aabb.size.x, maxf(aabb.size.y, aabb.size.z))
-		if _octa_span <= 0.0:
-			_octa_span = 2.0
+		_octa_span = 2.0
 
 func unregister_entity(n: Node2D) -> void:
 	var mi: MeshInstance3D = _ents.get(n)
@@ -342,19 +448,102 @@ func unregister_entity(n: Node2D) -> void:
 		mi.queue_free()
 	_ents.erase(n)
 
-func _octa_mesh() -> ArrayMesh:
-	# built at unit scale; _sync_entity_proj scales the instance to ENTITY_PX
-	var verts := PackedVector3Array()
-	for v in Fx3d.solid_data("octa")["verts"]:
-		verts.append(Vector3(v.x, v.y, v.z))
-	var idx := PackedInt32Array()
-	for f in Fx3d.solid_data("octa")["faces"]:
-		for vi in f["idx"]:
-			idx.append(int(vi))
+# G3.2b: faceted mesh builder. Indexed meshes share vertices, so Godot averages
+# normals across faces and every facet of a solid shades identically -> the old
+# "washed-out square" look. Instead: unindexed triangles with explicit per-face
+# normals, so each facet takes its own lighting angle. Also normalized so the
+# mesh's largest dimension is exactly 2.0 local units - every kind's `px` then
+# means the same thing (px = on-screen width), which fixes the boss double-count
+# (old _octa_span was measured from whichever kind registered first).
+func _faceted_mesh(verts_in: Array, faces: Array, edges: Array = []) -> ArrayMesh:
+	var arr := PackedVector3Array()
+	var nrm := PackedVector3Array()
+	# G3.2b fix: normalize by actual mesh DIAMETER, not max-abs-coordinate.
+	# A dodecahedron's max coord is 1.618 but its diameter is 3.46 - the old
+	# code normalized by 1.618, making the mesh 4.28 units wide (double). Now
+	# every solid is normalized to exactly 2.0 units across its widest axis.
+	var dmax := 0.0
+	for i in verts_in.size():
+		for j in range(i + 1, verts_in.size()):
+			var d: float = (verts_in[i] as Vector3).distance_to(verts_in[j] as Vector3)
+			dmax = maxf(dmax, d)
+	var s := 1.0
+	if dmax > 0.0:
+		s = 2.0 / dmax
+	for f in faces:
+		var a: Vector3 = verts_in[int(f["idx"][0])] * s
+		var b: Vector3 = verts_in[int(f["idx"][1])] * s
+		var c: Vector3 = verts_in[int(f["idx"][2])] * s
+		var n := (b - a).cross(c - a).normalized()
+		for v in [a, b, c]:
+			arr.append(v)
+			nrm.append(n)
 	var st := []
 	st.resize(ArrayMesh.ARRAY_MAX)
-	st[ArrayMesh.ARRAY_VERTEX] = verts
-	st[ArrayMesh.ARRAY_INDEX] = idx
+	st[ArrayMesh.ARRAY_VERTEX] = arr
+	st[ArrayMesh.ARRAY_NORMAL] = nrm
 	var am := ArrayMesh.new()
 	am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, st)
 	return am
+
+# edge cage: unshaded lines along the solid's wireframe. The strongest 3-D cue
+# (same trick the ship's Sierpinski structure gets for free from its own edges).
+func _edge_cage(verts: Array, edges: Array, col: Color) -> ArrayMesh:
+	var arr := PackedVector3Array()
+	var dmax := 0.0
+	for i in verts.size():
+		for j in range(i + 1, verts.size()):
+			var d: float = (verts[i] as Vector3).distance_to(verts[j] as Vector3)
+			dmax = maxf(dmax, d)
+	var s := 2.0 / maxf(dmax, 0.001)
+	for e in edges:
+		var a: Vector3 = verts[int(e[0])] * s
+		var b: Vector3 = verts[int(e[1])] * s
+		arr.append(a)
+		arr.append(b)
+	var st := []
+	st.resize(ArrayMesh.ARRAY_MAX)
+	st[ArrayMesh.ARRAY_VERTEX] = arr
+	var am := ArrayMesh.new()
+	am.add_surface_from_arrays(Mesh.PRIMITIVE_LINES, st)
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.albedo_color = col
+	mat.emission_enabled = true
+	mat.emission = col
+	mat.emission_energy_multiplier = 1.2
+	am.surface_set_material(0, mat)
+	return am
+
+func _solid_mesh_of(solid: String) -> ArrayMesh:
+	var d: Dictionary = Fx3d.solid_data(solid)
+	return _faceted_mesh(d["verts"], d["faces"], d["edges"])
+
+# G3.2: ship = Sierpinski tetrahedron, apex along local +Y (player_visual orients it)
+func _ship_mesh() -> ArrayMesh:
+	# Sierpinski stack of tetrahedra, apex along local +Y (player aims via
+	# entity_visual). Built faceted like the other solids: each small tet's
+	# faces get their own normals so the structure reads as solid, not a blob.
+	var verts: Array = []
+	var faces: Array = []
+	for tet in Fx3d.sierp_tets(2):
+		var base := verts.size()
+		for v in tet:
+			verts.append(Vector3(v.x, v.y, v.z))
+		for f in [[0, 1, 2], [0, 2, 3], [0, 3, 1], [1, 3, 2]]:
+			faces.append({"idx": [base + f[0], base + f[1], base + f[2]]})
+	return _faceted_mesh(verts, faces, [])
+
+# G3.2: merkaba = two interpenetrating tetrahedra (up + down)
+func _merkaba_mesh() -> ArrayMesh:
+	var verts: Array = []
+	var faces: Array = []
+	for solid in ["tetra", "tetra_down"]:
+		var d: Dictionary = Fx3d.solid_data(solid)
+		var base := verts.size()
+		for v in d["verts"]:
+			verts.append(Vector3(v.x, v.y, v.z))
+		for f in d["faces"]:
+			faces.append({"idx": [base + int(f["idx"][0]), base + int(f["idx"][1]), base + int(f["idx"][2])]})
+	return _faceted_mesh(verts, faces, [])
+

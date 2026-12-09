@@ -344,6 +344,25 @@ static func _sierp_recurse(tet: Array, depth: int, out: Array) -> void:
 	_sierp_recurse([c, ac, bc, cd], depth - 1, out)
 	_sierp_recurse([d, ad, bd, cd], depth - 1, out)
 
+static func sierp_tets(depth: int) -> Array:
+	var tets := []
+	_sierp_recurse(_sierp_base_tets(), depth, tets)
+	return tets
+
+static func _sierp_base_tets() -> Array:
+	# ONE tetrad (4 Vector3 corners), NOT a list of tetrads: _sierp_recurse
+	# indexes tet[0..3] as Vector3s. The old [[...]] nesting made tet[0] an
+	# Array -> "Cannot assign Array to Vector3" -> null ship mesh -> invisible
+	# player (the 2-D draw is gated off by has_entity, so nothing rendered).
+	var r := 2.0 * sqrt(2.0) / 3.0
+	var rb := sqrt(6.0) / 3.0
+	return [
+		Vector3(0.0, 1.0, 0.0),
+		Vector3(r, -1.0 / 3.0, 0.0),
+		Vector3(-r / 2.0, -1.0 / 3.0, rb),
+		Vector3(-r / 2.0, -1.0 / 3.0, -rb),
+	]
+
 static func _sierp_tetra(depth: int) -> Dictionary:
 	if _sierp_cache.has(depth):
 		return _sierp_cache[depth]

@@ -98,6 +98,12 @@ func _update_spectacle(delta: float, fx_on: bool) -> void:
 		want = 0.22
 	flare_a = lerpf(flare_a, want, 1.0 - exp(-delta * 3.5))
 	flare_flash = maxf(flare_flash - delta * 2.0, 0.0)
+	# G3.2b: the boss now has a real 3-D proxy (world3d), so the flat 2-D
+	# god-ray fan + lens flare would draw OVER the mesh and read as a glitch.
+	# Cut the whole spectacle to a whisper; the 3-D core is the star now.
+	if game.world3d != null and game.world3d.has_entity(b):
+		flare_a *= 0.25
+		flare_flash *= 0.25
 
 # Called by main.gd on phase turns and death: punch the spectacle for a beat.
 func boss_flash(amt: float = 1.0) -> void:

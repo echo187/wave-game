@@ -22,6 +22,15 @@ var level := 1
 var xp_to_next := 60
 var trail_tick := 0
 var ghosts: Array = []
+
+# G3.2: 3-D proxy lifecycle (same self-registration pattern as octa_dart)
+func _ready() -> void:
+	if game != null and game.world3d != null:
+		game.world3d.register_entity_as(self, "ship", 60.0)
+
+func _exit_tree() -> void:
+	if game != null and game.world3d != null:
+		game.world3d.unregister_entity(self)
 var charging := false
 var charge := 0.0
 var mouse_aim := false         # set by main while the cursor is the aiming source
@@ -181,9 +190,13 @@ func _draw() -> void:
 	# translucent 3D bubble shield (brighter the fuller the shield is)
 	var shield_pulse := float(shield_hp) / float(maxi(1, shield_max)) * 0.6
 	Fx3d.bubble(self, off, 46.0, hue, sat, val, t * 0.4, shield_pulse)
+	# G3.2: the ship body is a real 3-D proxy now; the 2-D Sierpinski draw is
+	# retired (ghosts/bubble/shield/cockpit stay 2-D until G3.3).
+	var has3d: bool = game != null and game.world3d != null and game.world3d.has_entity(self)
 	# --- Sierpinski pyramid ship (apex points along facing, slow spin) ---
 	var ship_size := 30.0
-	Fx3d.sierp(self, off, ship_size, spin, facing, hue, sat, val, 1.2, 0.06, 1.0, 0.25, 2)
+	if not has3d:
+		Fx3d.sierp(self, off, ship_size, spin, facing, hue, sat, val, 1.2, 0.06, 1.0, 0.25, 2)
 	# nose = the apex (points along facing); cockpit dot at the tip
 	var ndir := Vector2.from_angle(facing)
 	var nose := off + ndir * (ship_size * 0.92)
@@ -229,6 +242,21 @@ func _draw() -> void:
 		var ac := col
 		ac.a = 0.8
 		draw_arc(off, 48.0, -PI / 2.0, -PI / 2.0 + TAU * charge, 48, ac, 2.5)
+
+# G3.2b: 3-D visual handed to the proxy each frame. The Sierpinski apex is
+# local +Y, so in-plane aim is a rotation about the plane NORMAL (+/-Z) -
+# rotating about UP (the old bug) can never move +Y, which is why the ship
+# spun in place instead of pointing at the mouse. Canvas +Y is down, the 3-D
+# camera is +Y-up, hence the negative sign. Verified: facing 0 -> apex +X,
+# facing PI/2 (mouse below) -> apex -Y. Roll about the nose axis fixes
+# (0,1,0), so the nose direction is untouched by the idle spin + bank.
+func entity_visual() -> Dictionary:
+	var aim := Basis(Vector3.FORWARD, -facing - PI / 2.0)
+	# lateral speed along the facing line -> bank (G3.2 ask: ship banks from speed)
+	var lat := Vector2.RIGHT.rotated(facing).dot(vel) / 420.0
+	var roll := spin_phase * 0.35 + clampf(lat, -1.0, 1.0) * 0.4
+	var basis := aim * Basis(Vector3.UP, roll)
+	return {"basis": basis, "col": ship_color(), "scale": 1.0}
 
 func _tri(a: Vector2, b: Vector2, c: Vector2, col: Color, w: float) -> void:
 	draw_line(a, b, col, w)
