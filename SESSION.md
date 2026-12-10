@@ -528,3 +528,35 @@ re-evaluate with the user before starting the next. Keep going in that order.
   boss rings v2, 6e powerup geometry polish; plus Phase G3 full-3-D conversion slices
   G3.1 pipeline proof (octa_dart → real MeshInstance3D, 2-D coords projected) through
   G3.5 HUD-as-overlay. Order: 6b → 6c → 6d/6e → G3.1+.
+
+
+## 2026-12-09 — menu split + ship-bay hangar (G3.8)
+
+- **Title screen separated from the hangar.** `hud.gd::_draw_title_screen()` (dimmed nebula
+  backdrop via `_draw_title_bg()`) is now the entry point: NEW GAME / LOAD GAME / HANGAR /
+  DIFFICULTY / MODE / OVERCLOCK / SETTINGS (`main.gd::title_options()`). Ship management no
+  longer lives here.
+- **Hangar = dedicated ship-bay screen** over new procedurally generated art
+  (`tools/make_hangar_bg.py` → `assets/nebulae/hangar.png`, loaded by `_draw_hangar_bg()`):
+  one-point-perspective bay, vanishing point right-of-center so the **left wall reads as a
+  wall**, carrying a **multi-pane viewport window** to a nebula/starfield; **docking cradle**
+  with clamp arms, hazard chevrons, landing lights; **docked wireframe sierpinski ship**;
+  split hangar door with status lamps; receding ceiling light strips; CRT scanlines + grain
+  + vignette. Hangar options (`main.gd::hangar_options()`) are ship-side only:
+  RESUME/SAVE (mid-run) or BACK (from title), EQUIPMENT, WEAPONS, UPGRADES, REFUND ALL.
+- **Equipment sub-window moved out of pause into the hangar** (`menu_mode == "loadout"`,
+  `_draw_menu_loadout()` + `_handle_loadout_input()`): 3 slots, A/D picks slot, W/S cycles
+  the mod, unlocked-mods list below. Only offered while a run is live (loadout lives on the
+  player). Pause screen no longer has slot cycling.
+- **Pause menu rebuilt as a real menu** (`main.gd::pause_options()` +
+  `_handle_pause_input()`, `hud.gd::_draw_pause()`): RESUME / SAVE GAME (slot picker) /
+  LOAD GAME (double-press confirm; overwrites in-memory run, autosave written on pause-entry
+  is the safety net) / NEW GAME (double-press confirm) / OPTIONS. H from pause jumps to the
+  hangar for equipment. Footer: LV · SCORE · run autosaved.
+- **`hangar_from_title` flag fixed the title→hangar flow:** BACK option (sets
+  `state = "menu"`), H/ESC from a title-opened hangar returns to the title (no resume/save
+  offered, no `_draw_game` on a null player), footer text switches accordingly.
+- **Verification:** `tests/_cap20.gd` windowed SceneTree harness, 5 captures clean (title,
+  title-hangar, mid-run hangar, loadout sub-window, pause menu); zero script errors.
+  Generator bug fixes along the way: `fill_poly` needed `global img`; dead rivet block
+  removed; window uses linear depth (`wall_pt(..., lin=True)`) so it stays on screen.

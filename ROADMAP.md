@@ -34,8 +34,11 @@ Goal: gameplay lives in the same true-3-D scene as the backdrop, not behind it.
 | ~~G3.4~~ | ~~Camera & light pass~~ — **done 2026-12-09** (camera tilt −11°+sway, glow/bloom env, 8-light OmniLight3D pool w/ per-event flash, radial-blur fake DoF on pause + boss-death pulse. NOTE: this build's Environment has no `dof_blur_*` props or `PointLight3D` — verified, DoF is a shader on the bg3d_rect surface) | `focus_blur.gdshader` + `world3d._flash_light` |
 | ~~G3.5~~ | ~~Arena bounds visualized~~ — **done 2026-12-09** (grid/rim/brackets removed per the standing G2.0 "no lines" order; the edge is now a single additive gradient glow quad + the 2-D letterbox veils — LIGHT, not drawn lines). Also G3.6: `Vector3.FORWARD` is (0,0,−1), so the ship aim basis mirrored left↔right — switched to `Vector3.BACK`; snap harness pins the cursor for verification | `arena_glow.gdshader` + `player.entity_visual()` |
 
-Order of attack: ~~6b → 6c → (6d/6e)~~ ~~G3.1~~ ~~G3.2~~ ~~G3.3~~ ~~G3.4~~ ~~G3.5~~ **all done 2026-12-09**
-— motion + boss music were the highest impact-per-effort; next up is the 3-D conversion sweep.
+| ~~G3.7~~ | **Boss sigil rig → real 3-D** (beaded torus rings + flower-of-life), accumulated spin, aegis ico proxy — **done 2026-12-09** (`b62b0c0`) | `world3d.gd` boss proxies |
+| ~~G3.8~~ | **Menu/flow split + ship-bay hangar** — **done 2026-12-09.** Title screen (`_draw_title_screen`, nebula backdrop) = NEW GAME / LOAD / HANGAR / difficulty / mode / overclock / settings. Hangar is now a dedicated ship-bay screen over procedurally generated bay art (`tools/make_hangar_bg.py`: one-point-perspective bay, left-wall viewport window to space, docking cradle with clamps + hazard chevrons, docked sierpinski wireframe ship, status lamps, CRT grain): EQUIPMENT sub-window (3 slots, moved out of pause), WEAPONS, UPGRADES, REFUND; `hangar_from_title` flag drives BACK vs RESUME/SAVE + safe H/ESC exit. Pause menu rebuilt as a real menu: RESUME / SAVE GAME / LOAD GAME / NEW GAME / OPTIONS | `main.gd` + `hud.gd` + `tools/make_hangar_bg.py` |
+
+Order of attack: ~~6b → 6c → (6d/6e)~~ ~~G3.1~~ ~~G3.2~~ ~~G3.3~~ ~~G3.4~~ ~~G3.5~~ ~~G3.7~~ ~~G3.8~~ **all done 2026-12-09**
+— motion + boss music + menu split were the highest impact-per-effort; G3 sweep is complete, next candidates are wave archetypes (P0 gameplay).
 
 ---
 

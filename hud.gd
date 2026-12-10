@@ -81,9 +81,11 @@ func _time_ago(ts: int) -> String:
 func _draw() -> void:
 	match game.state:
 		"menu":
-			_draw_hangar()
+			_draw_title_screen()
 		"hangar":
-			_draw_game()
+			# live run behind the bay (dimmed); from the title there is no run
+			if game.player != null:
+				_draw_game()
 			_draw_hangar()
 		"game":
 			_draw_game()
@@ -185,6 +187,23 @@ func _draw_bullet_time() -> void:
 		var inset := f * 130.0 * b
 		_draw_frame_rect(inset, rc)
 
+func _draw_screen_frame() -> void:
+	# thin cyan rect + bright corner brackets (hangar framing; gameplay stays clean)
+	var cyan := Color(0.45, 0.92, 1.0)
+	var w := float(Game.WIDTH)
+	var h := float(Game.HEIGHT)
+	_draw_frame_rect(8.0, Color(cyan.r, cyan.g, cyan.b, 0.20))
+	var bc := Color(cyan.r, cyan.g, cyan.b, 0.85)
+	var L := 24.0
+	draw_line(Vector2(8, 8), Vector2(8 + L, 8), bc, 2.5)
+	draw_line(Vector2(8, 8), Vector2(8, 8 + L), bc, 2.5)
+	draw_line(Vector2(w - 8, 8), Vector2(w - 8 - L, 8), bc, 2.5)
+	draw_line(Vector2(w - 8, 8), Vector2(w - 8, 8 + L), bc, 2.5)
+	draw_line(Vector2(8, h - 8), Vector2(8 + L, h - 8), bc, 2.5)
+	draw_line(Vector2(8, h - 8), Vector2(8, h - 8 - L), bc, 2.5)
+	draw_line(Vector2(w - 8, h - 8), Vector2(w - 8 - L, h - 8), bc, 2.5)
+	draw_line(Vector2(w - 8, h - 8), Vector2(w - 8, h - 8 - L), bc, 2.5)
+
 func _draw_frame_rect(inset: float, col: Color) -> void:
 	var w := float(Game.WIDTH)
 	var h := float(Game.HEIGHT)
@@ -197,7 +216,8 @@ func _draw_frame_rect(inset: float, col: Color) -> void:
 
 func _draw_hangar() -> void:
 	# mid-run overlay: dim the paused game behind the menu
-	if game.state == "hangar":
+	if game.state == "hangar" and game.player != null:
+		_draw_screen_frame()
 		draw_rect(Rect2(0, 0, float(Game.WIDTH), Game.HEIGHT), Color(0.0, 0.0, 0.05, 0.82))
 	match game.menu_mode:
 		"shop":
@@ -206,43 +226,78 @@ func _draw_hangar() -> void:
 			_draw_menu_slots(true)
 		"save":
 			_draw_menu_slots(false)
+		"loadout":
+			_draw_menu_loadout()
 		"weapons":
 			_draw_menu_weapons()
 		_:
 			_draw_menu_main()
 
-func _draw_menu_main() -> void:
-	# title screen: dim the nebula photos behind the menu rows so text stays
-	# readable (mid-run hangar gets its full dim in _draw_hangar)
-	if game.state == "menu":
-		draw_rect(Rect2(0, 0, float(Game.WIDTH), Game.HEIGHT), Color(0.0, 0.0, 0.04, 0.45))
+var _hangar_bg: Texture2D = null
+var _hangar_bg_tried := false
+
+func _draw_hangar_bg() -> void:
+	# procedurally generated backdrop (tools/make_hangar_bg.py -> assets/nebulae/hangar.png);
+	# loaded lazily so a missing file can never break the menu
+	if not _hangar_bg_tried:
+		_hangar_bg_tried = true
+		var p := "res://assets/nebulae/hangar.png"
+		if ResourceLoader.exists(p):
+			_hangar_bg = load(p)
+	if _hangar_bg:
+		draw_texture(_hangar_bg, Vector2.ZERO)
+	else:
+		draw_rect(Rect2(0, 0, float(Game.WIDTH), Game.HEIGHT), Color(0.01, 0.02, 0.06))
+	# gentle dim so menu text stays readable
+	draw_rect(Rect2(0, 0, float(Game.WIDTH), Game.HEIGHT), Color(0.0, 0.0, 0.04, 0.35))
+
+var _title_bg: Texture2D = null
+var _title_bg_tried := false
+
+func _draw_title_bg() -> void:
+	# a dimmed nebula so the title screen doesn't reuse the hangar bay art
+	if not _title_bg_tried:
+		_title_bg_tried = true
+		var p := "res://assets/nebulae/orion.png"
+		if ResourceLoader.exists(p):
+			_title_bg = load(p)
+	if _title_bg:
+		draw_texture(_title_bg, Vector2.ZERO, Color(1, 1, 1, 0.30))
+	else:
+		draw_rect(Rect2(0, 0, float(Game.WIDTH), Game.HEIGHT), Color(0.01, 0.02, 0.06))
+	draw_rect(Rect2(0, 0, float(Game.WIDTH), Game.HEIGHT), Color(0.0, 0.0, 0.04, 0.45))
+
+# --- title screen ----------------------------------------------------------------
+# Pure entry point: start/restore a run, tune difficulty, or open the hangar.
+# Ship management (equipment / weapons / upgrades / refund) lives in the hangar.
+func _draw_title_screen() -> void:
+	_draw_title_bg()
 	var f := ThemeDB.fallback_font
 	var cx := float(Game.WIDTH) / 2.0
 	var pulse := 0.6 + 0.4 * sin(Time.get_ticks_msec() * 0.003)
-	var title := Color(0.0, 1.0, 1.0)
-	title.a = pulse
-	_center(f, cx, 96.0, "S A C R E D   G E O M E T R Y", 40, title)
-	_center(f, cx, 132.0, "HANGAR  -  manage your ship, your run, your essence", 16, Color(0.7, 0.75, 1.0))
-	var eg := Color(0.5, 0.85, 1.0)
-	eg.a = 0.25
-	_center(f, cx, 172.0, "ESSENCE   %d" % Meta.essence, 24, eg)
-	_center(f, cx, 172.0, "ESSENCE   %d" % Meta.essence, 24, Color(0.85, 0.95, 1.0))
-	var opts: Array = game.hangar_options()
-	var y := 232.0
-	var row_h := 42.0  # 11 options must fit above the footer hints (game is 800 tall)
+	_draw_title(f, cx)
+	_center(f, cx, 132.0, "A  retro  sacred-geometry  shooter", 16, Color(0.7, 0.75, 1.0))
+	var opts: Array = game.title_options()
 	var labels := {
-		"resume": ["RESUME RUN", "continue where you left off"],
-		"save": ["SAVE GAME", "store this run in a slot"],
 		"new_game": ["NEW GAME", "start fresh  -  0 essence, 0 upgrades"],
 		"load": ["LOAD GAME", "restore a saved run"],
-		"refund": ["REFUND ALL", "return spent essence to reallocate"],
+		"hangar": ["HANGAR", "ship bay: equipment / weapons / upgrades"],
 		"difficulty": ["DIFFICULTY", "cycle: easy / normal / hard"],
 		"mode": ["MODE", "cycle: standard / hyper"],
 		"overclock": ["OVERCLOCK", "hyper only: push the speed further"],
-		"weapons": ["WEAPONS", "select your blaster"],
-		"upgrades": ["UPGRADES", "buy permanent upgrades"],
 		"settings": ["SETTINGS", "graphics: bloom / nebulae / shake / particles / fps"],
 	}
+	_draw_option_rows(opts, labels, 232.0, 46.0)
+	var c := Color(1.0, 1.0, 1.0)
+	c.a = pulse
+	_center(f, cx, 592.0, "W/S  select      SPACE  confirm", 18, c)
+	if high_score > 0:
+		_center(f, cx, 624.0, "HIGH SCORE  %d" % high_score, 15, Color(1.0, 0.85, 0.3))
+
+# shared option-row renderer (title + hangar lists share the same look)
+func _draw_option_rows(opts: Array, labels: Dictionary, y0: float, row_h: float) -> void:
+	var f := ThemeDB.fallback_font
+	var y := y0
 	for i in opts.size():
 		var opt: String = opts[i]
 		var sel: bool = (i == game.menu_index)
@@ -273,17 +328,89 @@ func _draw_menu_main() -> void:
 				("on" if game.set_particles else "off"),
 				("fps unlimited" if game.set_fps_cap == 0 else "%d fps cap" % game.set_fps_cap),
 				("on" if game.fullscreen_on else "off")]
+		elif opt == "refund":
+			desc = "essence on hand: %d" % Meta.essence
 		if confirm:
 			desc = "PRESS AGAIN TO CONFIRM"
 		draw_string(f, Vector2(192.0, y + 15.0), desc, HORIZONTAL_ALIGNMENT_LEFT, 320, 13, Color(0.6, 0.7, 0.85))
 		y += row_h
+
+func _draw_menu_main() -> void:
+	# the ship bay: procedurally generated hangar interior with a docked ship
+	_draw_hangar_bg()
+	var f := ThemeDB.fallback_font
+	var cx := float(Game.WIDTH) / 2.0
+	var pulse := 0.6 + 0.4 * sin(Time.get_ticks_msec() * 0.003)
+	var title := Color(0.0, 1.0, 1.0)
+	title.a = pulse
+	_draw_title(f, cx)
+	_center(f, cx, 132.0, "HANGAR  -  ship systems and essence", 16, Color(0.7, 0.75, 1.0))
+	var eg := Color(0.5, 0.85, 1.0)
+	eg.a = 0.25
+	_center(f, cx, 172.0, "ESSENCE   %d" % Meta.essence, 24, eg)
+	_center(f, cx, 172.0, "ESSENCE   %d" % Meta.essence, 24, Color(0.85, 0.95, 1.0))
+	var opts: Array = game.hangar_options()
+	var labels := {
+		"resume": ["RESUME RUN", "continue where you left off"],
+		"save": ["SAVE GAME", "store this run in a slot"],
+		"back": ["BACK", "return to the title screen"],
+		"loadout": ["EQUIPMENT", "3 slots  -  cycle the mods on your ship"],
+		"refund": ["REFUND ALL", "return spent essence to reallocate"],
+		"weapons": ["WEAPONS", "select your blaster"],
+		"upgrades": ["UPGRADES", "buy permanent upgrades"],
+	}
+	_draw_option_rows(opts, labels, 232.0, 46.0)
+	var y := 232.0 + opts.size() * 46.0
 	var c := Color(1.0, 1.0, 1.0)
 	c.a = pulse
 	_center(f, cx, y + 18.0, "W/S  select      SPACE  confirm", 18, c)
-	if game.state == "hangar":
+	if game.state == "hangar" and not game.hangar_from_title:
 		_center(f, cx, y + 44.0, "H / ESC  resume the run", 14, Color(0.6, 0.7, 0.85))
+	elif game.hangar_from_title:
+		_center(f, cx, y + 44.0, "H / ESC  back to the title", 14, Color(0.6, 0.7, 0.85))
 	if high_score > 0:
 		_center(f, cx, y + (70.0 if game.state == "hangar" else 44.0), "HIGH SCORE  %d" % high_score, 15, Color(1.0, 0.85, 0.3))
+
+# --- equipment screen (moved out of the pause menu into the hangar) ------------
+func _draw_menu_loadout() -> void:
+	var f := ThemeDB.fallback_font
+	var cx := float(Game.WIDTH) / 2.0
+	var pulse := 0.6 + 0.4 * sin(Time.get_ticks_msec() * 0.003)
+	_draw_title(f, cx)
+	_center(f, cx, 132.0, "EQUIPMENT  -  three slots wired into the ship", 16, Color(0.7, 0.75, 1.0))
+	var p: Player = game.player
+	var y := 250.0
+	var slot_w := 260.0
+	var total := 3.0 * slot_w + 2.0 * 26.0
+	var x0 := cx - total / 2.0
+	for i in 3:
+		var sx := x0 + float(i) * (slot_w + 26.0)
+		var sel: bool = i == game.equip_index
+		var border := Color(0.3, 1.0, 1.0) if sel else Color(0.3, 0.4, 0.6)
+		draw_rect(Rect2(sx, y, slot_w, 110), border)
+		draw_rect(Rect2(sx + 3, y + 3, slot_w - 6, 104), Color(0.04, 0.07, 0.13, 0.96))
+		_center(f, sx + slot_w / 2.0, y + 26.0, "SLOT %d" % (i + 1), 13, Color(0.5, 0.6, 0.75))
+		var modid: String = p.loadout[i]
+		var label: String = "EMPTY" if modid == "" else Game.MOD_NAME[modid]
+		var lcol := Color(0.35, 0.45, 0.55) if modid == "" else Color(1, 1, 1)
+		_center(f, sx + slot_w / 2.0, y + 58.0, label, 17, lcol)
+		if modid != "":
+			_center(f, sx + slot_w / 2.0, y + 86.0, Game.MOD_DESC[modid], 12, Color(0.7, 0.8, 0.9))
+	y += 150.0
+	var c := Color(1.0, 1.0, 1.0)
+	c.a = pulse
+	_center(f, cx, y, "A / D  select slot      W / S  cycle mod", 18, c)
+	y += 30.0
+	_center(f, cx, y, "H / ESC  back", 15, Color(0.6, 0.7, 0.85))
+	y += 34.0
+	var unlocked := Game.unlocked_mods(p.level)
+	if unlocked.is_empty():
+		_center(f, cx, y, "Reach higher levels to unlock more mods.", 15, Color(0.5, 0.6, 0.7))
+	else:
+		var names := []
+		for id in unlocked:
+			names.append(Game.MOD_NAME[id])
+		_center(f, cx, y, "Unlocked:  " + ", ".join(names), 15, Color(0.6, 0.8, 1.0))
 
 func _draw_menu_shop() -> void:
 	var f := ThemeDB.fallback_font
@@ -291,7 +418,7 @@ func _draw_menu_shop() -> void:
 	var pulse := 0.6 + 0.4 * sin(Time.get_ticks_msec() * 0.003)
 	var title := Color(0.0, 1.0, 1.0)
 	title.a = pulse
-	_center(f, cx, 96.0, "S A C R E D   G E O M E T R Y", 40, title)
+	_draw_title(f, cx)
 	_center(f, cx, 132.0, "UPGRADES  -  permanent  (they grow with your level)", 16, Color(0.7, 0.75, 1.0))
 	var eg := Color(0.5, 0.85, 1.0)
 	eg.a = 0.25
@@ -335,7 +462,7 @@ func _draw_menu_slots(is_load: bool) -> void:
 	var pulse := 0.6 + 0.4 * sin(Time.get_ticks_msec() * 0.003)
 	var title := Color(0.0, 1.0, 1.0)
 	title.a = pulse
-	_center(f, cx, 96.0, "S A C R E D   G E O M E T R Y", 40, title)
+	_draw_title(f, cx)
 	var heading := "LOAD GAME  -  restore a saved run" if is_load else "SAVE GAME  -  store this run in a slot"
 	_center(f, cx, 132.0, heading, 16, Color(0.7, 0.75, 1.0))
 	var y := 220.0
@@ -389,148 +516,144 @@ func _draw_game() -> void:
 	var f := ThemeDB.fallback_font
 	var p: Player = game.player
 	var w := float(Game.WIDTH)
-	# score (soft glow underlay) + wave
-	var sg := Color(0.4, 0.9, 1.0)
-	sg.a = 0.22
-	draw_string(f, Vector2(20, 32), "SCORE  %d" % game.score, HORIZONTAL_ALIGNMENT_LEFT, 300, 20, sg)
-	draw_string(f, Vector2(20, 32), "SCORE  %d" % game.score, HORIZONTAL_ALIGNMENT_LEFT, 300, 20, Color(0.9, 0.9, 1.0))
-	draw_string(f, Vector2(20, 56), "WAVE  %d" % game.level, HORIZONTAL_ALIGNMENT_LEFT, 300, 15, Color(0.6, 0.7, 1.0))
-	# --- combo / kill-streak: multiplier chip + depleting chain-window bar ---
+	var h := float(Game.HEIGHT)
+	var gold := Color(1.0, 0.84, 0.35)
+	var cyan := Color(0.45, 0.92, 1.0)
+	var lbl := Color(0.55, 0.85, 1.0)
+	# --- top-left panel: score / multiplier / wave+region ---
+	_gs(f, Vector2(12, 28), "SCORE:  %s" % _fmt(game.score), 22, Color(0.95, 0.97, 1.0), cyan)
+	# multiplier chip: ramps cyan -> gold -> amber -> red as the chain escalates
+	var mtxt := "x1"
+	var mc := Color(0.55, 0.6, 0.7)
 	if game.combo > 0:
 		var mult: int = game.combo_mult()
-		# ramp: cyan base -> gold -> amber -> hot red as the chain escalates
-		var cc := Color(0.5, 0.95, 1.0)
+		mtxt = "x%d" % mult
+		mc = Color(0.5, 0.95, 1.0)
 		if mult >= 5:
-			cc = Color(1.0, 0.35, 0.25)
+			mc = Color(1.0, 0.35, 0.25)
 		elif mult >= 3:
-			cc = Color(1.0, 0.6, 0.2)
+			mc = Color(1.0, 0.6, 0.2)
 		elif mult >= 2:
-			cc = Color(1.0, 0.9, 0.3)
-		# the chip swells briefly on each kill so a gained kill reads instantly
-		var pop: float = 1.0 + game.combo_pop * 0.4
-		var chip := "%dx" % mult
-		var sw := f.get_string_size("SCORE  %d" % game.score, HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x
-		var mx := 20.0 + sw + 14.0
-		var cg := cc
-		cg.a = 0.25
-		draw_string(f, Vector2(mx, 32), chip, HORIZONTAL_ALIGNMENT_LEFT, 200, int(15.0 * pop) + 3, cg)
-		draw_string(f, Vector2(mx, 32), chip, HORIZONTAL_ALIGNMENT_LEFT, 200, int(15.0 * pop), cc)
-		# raw kill count, quieter, tucked just after the multiplier
-		draw_string(f, Vector2(mx + 30.0, 31), "%d" % game.combo, HORIZONTAL_ALIGNMENT_LEFT, 120, 12, Color(0.75, 0.8, 0.95, 0.65))
+			mc = Color(1.0, 0.9, 0.3)
+	draw_string(f, Vector2(12, 52), "MULTIPLIER:", HORIZONTAL_ALIGNMENT_LEFT, 200, 13, lbl)
+	var pop: float = 1.0 + game.combo_pop * 0.4
+	_gs(f, Vector2(106, 52), mtxt, int(15.0 * pop) + 1, mc, mc)
+	if game.combo > 0:
+		draw_string(f, Vector2(142, 51), "%d" % game.combo, HORIZONTAL_ALIGNMENT_LEFT, 120, 11, Color(0.75, 0.8, 0.95, 0.6))
 		# chain window draining - tells you how long you have to land the next kill
-		var bw := 90.0
 		var frac := clampf(game.combo_timer / game.COMBO_WINDOW, 0.0, 1.0)
-		draw_rect(Rect2(20.0, 39.0, bw, 2.0), Color(0.13, 0.18, 0.3, 0.8))
-		draw_rect(Rect2(20.0, 39.0, bw * frac, 2.0), Color(cc.r, cc.g, cc.b, 0.9))
-	# run essence (banked as you collect shards)
-	var er := Color(0.45, 0.9, 1.0)
-	er.a = 0.85
-	draw_string(f, Vector2(20, 80), "ESSENCE  %d" % game.run_essence, HORIZONTAL_ALIGNMENT_LEFT, 200, 14, er)
-	_right(f, w - 20.0, 32.0, "HIGH  %d" % high_score, 17, Color(0.8, 0.8, 1.0))
-	_right(f, w - 20.0, 58.0, "H  HANGAR", 13, Color(0.5, 0.75, 0.9))
-	_right(f, w - 20.0, 80.0, Game.diff_name(), 14, Game.diff_color())
-	var mode_label := Game.mode_name() + ("  +OC" if Game.overclock else "")
-	_right(f, w - 20.0, 102.0, mode_label, 14, Game.mode_color())
-	# small diamond anchoring the cluster (sacred-geometry framing)
-	_diamond(14.0, 26.0, 5.0, Color(0.4, 0.9, 1.0))
-	var y := 96.0
-	# level + xp (glowing bar with a diamond end-cap)
-	draw_string(f, Vector2(20, y), "LV %d" % p.level, HORIZONTAL_ALIGNMENT_LEFT, 200, 19, Color(1.0, 0.85, 0.3))
-	var xp_f := clampf(float(p.xp) / float(p.xp_to_next), 0.0, 1.0)
-	_bar(80.0, y - 14.0, 130.0, 12.0, xp_f, Color(0.4, 0.9, 1.0))
-	draw_string(f, Vector2(216, y), "%d/%d" % [p.xp, p.xp_to_next], HORIZONTAL_ALIGNMENT_LEFT, 200, 13, Color(0.7, 0.8, 1.0))
-	y += 30.0
-	# weapon pips (diamonds)
-	draw_string(f, Vector2(20, y), "WPN", HORIZONTAL_ALIGNMENT_LEFT, 200, 14, Color(0.7, 0.8, 1.0))
-	for i in 3:
-		var filled := i < p.weapon_level
-		var c := Color(0.2, 0.2, 0.3) if not filled else Color(1.0, 1.0, 0.0)
-		_pip(80.0 + i * 22.0, y - 7.0, 7.0, c, filled)
-	y += 28.0
-	# shield pips (hexagons) + recharge bar
-	draw_string(f, Vector2(20, y), "SHD", HORIZONTAL_ALIGNMENT_LEFT, 200, 14, Color(0.7, 0.8, 1.0))
+		draw_rect(Rect2(12.0, 58.0, 100.0, 2.0), Color(0.13, 0.18, 0.3, 0.8))
+		draw_rect(Rect2(12.0, 58.0, 100.0 * frac, 2.0), Color(mc.r, mc.g, mc.b, 0.9))
+	# wave + region name ("WAVE 42: METATRON'S BELT" treatment from the ref art)
+	draw_string(f, Vector2(12, 78), "WAVE %d%s" % [game.level, _region_label()], HORIZONTAL_ALIGNMENT_LEFT, 330, 14, Color(0.85, 0.9, 1.0))
+	# essence readout (lives under the panel)
+	var ess := Color(0.45, 0.9, 1.0, 0.9)
+	draw_string(f, Vector2(6, 104), "ESSENCE  %d" % game.run_essence, HORIZONTAL_ALIGNMENT_LEFT, 240, 14, ess)
+	# --- top-right: hi-score + scan radar ---
+	_gr(f, w - 16.0, 38.0, "HI-SCORE:  %s" % _fmt(high_score), 20, Color(0.95, 0.97, 1.0), cyan)
+	_draw_radar(w - 70.0, 114.0, 58.0)
+	_right(f, w - 16.0, 186.0, Game.mode_name() + ("  +OC" if Game.overclock else ""), 13, Game.mode_color())
+	_right(f, w - 16.0, 204.0, Game.diff_name(), 13, Game.diff_color())
+	# --- left column: active effect chips under the score panel ---
+	var ey := 124.0
+	if p.invincible > 0:
+		draw_string(f, Vector2(12, ey), "INVINCIBLE  %ds" % int(ceil(float(p.invincible) / 60.0)), HORIZONTAL_ALIGNMENT_LEFT, 300, 14, Color(1.0, 0.6, 1.0))
+		ey += 19.0
+	if p.speed_boost > 0:
+		draw_string(f, Vector2(12, ey), "SPEED  %ds" % int(ceil(float(p.speed_boost) / 60.0)), HORIZONTAL_ALIGNMENT_LEFT, 300, 14, Color(0.3, 1.0, 0.5))
+	# --- bottom-left panel: shield / weapon / level / essence (compact slab) ---
+	var py := h - 80.0
+	draw_string(f, Vector2(16, py + 24), "SHIELD", HORIZONTAL_ALIGNMENT_LEFT, 120, 13, lbl)
 	for i in p.shield_max:
 		var filled: bool = i < p.shield_hp
-		var c := Color(0.15, 0.4, 0.6) if not filled else Color(0.2, 0.8, 1.0)
-		_hex(79.0 + i * 20.0, y - 7.0, 7.0, c, filled)
+		var hc := Color(0.15, 0.4, 0.6) if not filled else Color(0.2, 0.8, 1.0)
+		_hex(90.0 + i * 18.0, py + 19.0, 6.5, hc, filled)
 	if p.shield_hp < p.shield_max:
 		var rc := clampf(float(p.shield_recharge) / float(p.shield_recharge_max), 0.0, 1.0)
-		var bx: float = 72.0 + p.shield_max * 20.0 + 10.0
-		_bar(bx, y - 12.0, 44.0, 10.0, rc, Color(0.3, 0.9, 0.6))
-	y += 28.0
-	# lives (diamonds) — top-level health; losing them all opens the continue screen
-	draw_string(f, Vector2(20, y), "LIVES", HORIZONTAL_ALIGNMENT_LEFT, 200, 14, Color(0.7, 0.8, 1.0))
+		_bar(54.0 + p.shield_max * 18.0 + 6.0, py + 13.0, 40.0, 9.0, rc, Color(0.3, 0.9, 0.6))
+	draw_string(f, Vector2(16, py + 46), "WEAPON", HORIZONTAL_ALIGNMENT_LEFT, 120, 13, lbl)
+	var wname := "DEFAULT BLASTER"
+	if Meta.equipped_weapon != "" and Game.BOSS_WEAPONS.has(Meta.equipped_weapon):
+		wname = str(Game.BOSS_WEAPONS[Meta.equipped_weapon]["name"]).to_upper()
+	var maxed := p.weapon_level >= 3
+	if maxed:
+		wname += " [MAX]"
+	var wcol := gold if maxed else Color(0.85, 0.9, 1.0)
+	_gs(f, Vector2(86, py + 46), wname, 13, wcol, wcol)
+	for i in 3:
+		var wf: bool = i < p.weapon_level
+		_pip(254.0 + i * 18.0, py + 41.0, 5.5, Color(0.2, 0.2, 0.3) if not wf else Color(1.0, 1.0, 0.0), wf)
+	draw_string(f, Vector2(16, py + 68), "LV %d" % p.level, HORIZONTAL_ALIGNMENT_LEFT, 120, 15, gold)
+	var xp_f := clampf(float(p.xp) / float(p.xp_to_next), 0.0, 1.0)
+	_bar(74.0, py + 58.0, 140.0, 10.0, xp_f, cyan)
+	draw_string(f, Vector2(222, py + 68), "%d/%d" % [p.xp, p.xp_to_next], HORIZONTAL_ALIGNMENT_LEFT, 110, 12, Color(0.7, 0.8, 1.0))
+	# --- bottom-right panel: lives / chrono / stamina (compact slab) ---
+	var qx := w - 232.0
+	draw_string(f, Vector2(qx + 6, py + 24), "LIVES", HORIZONTAL_ALIGNMENT_LEFT, 120, 13, lbl)
 	for i in game.lives:
-		_diamond(80.0 + i * 20.0, y - 7.0, 7.0, Color(1.0, 0.3, 0.5))
-	y += 28.0
-	# stamina (glowing bar)
-	draw_string(f, Vector2(20, y), "STA", HORIZONTAL_ALIGNMENT_LEFT, 200, 14, Color(0.7, 0.8, 1.0))
-	var st_f := clampf(float(p.stamina) / float(p.stamina_max), 0.0, 1.0)
-	var stc := Color(0.3, 1.0, 0.5) if st_f > 0.3 else Color(1.0, 0.6, 0.2)
-	_bar(72.0, y - 12.0, 130.0, 10.0, st_f, stc)
-	y += 28.0
-	# chrono (time dilation) — hold F; the bar glows while slow-mo is active
-	draw_string(f, Vector2(20, y), "CHRONO", HORIZONTAL_ALIGNMENT_LEFT, 200, 14, Color(0.7, 0.8, 1.0))
+		_tri(qx + 72.0 + i * 20.0, py + 19.0, 7.0, Color(0.75, 0.95, 1.0))
+	draw_string(f, Vector2(qx + 6, py + 46), "CHRONO", HORIZONTAL_ALIGNMENT_LEFT, 120, 13, lbl)
 	var ch_f := clampf(float(p.chrono) / float(p.chrono_max), 0.0, 1.0)
 	var chc := Color(0.35, 0.75, 1.0)
 	if game.chrono_active:
 		chc = chc.lerp(Color.WHITE, 0.4 + 0.2 * sin(float(Time.get_ticks_msec()) * 0.02))
-	_bar(72.0, y - 12.0, 130.0, 10.0, ch_f, chc)
-	if ch_f > 0.02:
-		_diamond(72.0 + 130.0 * ch_f, y - 7.0, 4.0, chc)
-	# active effects
-	var ey := y + 28.0
-	if p.invincible > 0:
-		draw_string(f, Vector2(20, ey), "INVINCIBLE  %ds" % int(ceil(float(p.invincible) / 60.0)), HORIZONTAL_ALIGNMENT_LEFT, 300, 15, Color(1.0, 0.6, 1.0))
-		ey += 20.0
-	if p.speed_boost > 0:
-		draw_string(f, Vector2(20, ey), "SPEED  %ds" % int(ceil(float(p.speed_boost) / 60.0)), HORIZONTAL_ALIGNMENT_LEFT, 300, 15, Color(0.3, 1.0, 0.5))
-	# boss bar
+	_bar(qx + 68.0, py + 37.0, 148.0, 9.0, ch_f, chc)
+	if ch_f >= 0.999:
+		var rg := gold
+		rg.a = 0.7 + 0.3 * sin(Time.get_ticks_msec() * 0.008)
+		_right(f, qx + 220.0, py + 46.0, "READY", 12, rg)
+	draw_string(f, Vector2(qx + 6, py + 68), "STA", HORIZONTAL_ALIGNMENT_LEFT, 120, 13, lbl)
+	var st_f := clampf(float(p.stamina) / float(p.stamina_max), 0.0, 1.0)
+	var stc := Color(0.3, 1.0, 0.5) if st_f > 0.3 else Color(1.0, 0.6, 0.2)
+	_bar(qx + 68.0, py + 59.0, 148.0, 9.0, st_f, stc)
+	# hangar hint stays pinned near the right screen edge, independent of the block
+	_right(f, w - 12.0, py + 90.0, "H  HANGAR", 12, Color(0.5, 0.75, 0.9))
+	if game.state != "game":
+		# continue/paused screens: dim the HUD so the overlay stays the focus
+		draw_rect(Rect2(0, 0, w, h), Color(0.0, 0.0, 0.03, 0.35))
+	# --- boss bar (top centre, gold treatment) ---
 	if game.boss:
 		var bf := clampf(float(game.boss.hp) / float(game.boss.max_hp), 0.0, 1.0)
-		_center(f, w / 2.0, 40.0, game.boss.boss_name, 18, Color(1.0, 0.4, 0.4))
-		var bc := Color(1.0, 0.0, 1.0).lerp(Color(1, 1, 0), 1.0 - bf)
-		_bar(180.0, 50.0, w - 360.0, 12.0, bf, bc)
-		_diamond(172.0, 56.0, 5.0, bc)
-		_diamond(w - 172.0, 56.0, 5.0, bc)
+		_gc(f, w / 2.0, 44.0, game.boss.boss_name, 18, Color(1.0, 0.55, 0.4), gold)
+		var bcol := Color(1.0, 0.0, 1.0).lerp(Color(1, 1, 0), 1.0 - bf)
+		_bar(w / 2.0 - 250.0, 54.0, 500.0, 6.0, bf, bcol)
+		_diamond(w / 2.0 - 258.0, 57.0, 4.0, bcol)
+		_diamond(w / 2.0 + 258.0, 57.0, 4.0, bcol)
+
 
 func _draw_pause() -> void:
 	var f := ThemeDB.fallback_font
 	var w := float(Game.WIDTH)
-	draw_rect(Rect2(0, 0, w, Game.HEIGHT), Color(0.0, 0.0, 0.05, 0.74))
+	draw_rect(Rect2(0, 0, w, Game.HEIGHT), Color(0.0, 0.0, 0.05, 0.80))
+	# the load/save slot picker shares the hangar's screen
+	if game.menu_mode == "load":
+		_draw_menu_slots(true)
+		return
+	if game.menu_mode == "save":
+		_draw_menu_slots(false)
+		return
 	var cx := w / 2.0
+	var pulse := 0.6 + 0.4 * sin(Time.get_ticks_msec() * 0.003)
+	var title := Color(0.0, 1.0, 1.0)
+	title.a = pulse
+	var y := 120.0
+	_center(f, cx, y, "P A U S E D", 38, Color(0.9, 0.9, 1.0))
+	y += 40.0
 	var p: Player = game.player
-	var y := 150.0
-	_center(f, cx, y, "PAUSED", 38, Color(0.9, 0.9, 1.0))
-	y += 44.0
-	_center(f, cx, y, "E Q U I P M E N T", 20, Color(0.5, 0.8, 1.0))
-	y += 56.0
-	var slot_w := 210.0
-	var total := 3.0 * slot_w + 2.0 * 22.0
-	var x0 := cx - total / 2.0
-	for i in 3:
-		var sx := x0 + float(i) * (slot_w + 22.0)
-		var sel: bool = i == game.equip_index
-		var border := Color(0.3, 1.0, 1.0) if sel else Color(0.3, 0.4, 0.6)
-		draw_rect(Rect2(sx, y, slot_w, 74), border)
-		draw_rect(Rect2(sx + 3, y + 3, slot_w - 6, 68), Color(0.04, 0.07, 0.13, 0.96))
-		var modid: String = p.loadout[i]
-		var label: String = "EMPTY" if modid == "" else Game.MOD_NAME[modid]
-		var lcol := Color(0.35, 0.45, 0.55) if modid == "" else Color(1, 1, 1)
-		_center(f, sx + slot_w / 2.0, y + 30.0, label, 18, lcol)
-		if modid != "":
-			_center(f, sx + slot_w / 2.0, y + 54.0, Game.MOD_DESC[modid], 12, Color(0.7, 0.8, 0.9))
-	y += 110.0
-	_center(f, cx, y, "A/D  select slot      W/S  cycle mod      O  options      P / ESC  resume      F11  fullscreen", 16, Color(0.6, 0.7, 0.8))
-	y += 34.0
-	var unlocked := Game.unlocked_mods(p.level)
-	if unlocked.is_empty():
-		_center(f, cx, y, "Reach higher levels to unlock more mods.", 15, Color(0.5, 0.6, 0.7))
-	else:
-		var names := []
-		for id in unlocked:
-			names.append(Game.MOD_NAME[id])
-		_center(f, cx, y, "Unlocked:  " + ", ".join(names), 15, Color(0.6, 0.8, 1.0))
+	if p != null:
+		_center(f, cx, y, "LV %d   \u00b7   SCORE %d   \u00b7   run autosaved" % [p.level, game.score], 15, Color(0.55, 0.7, 0.9))
+	var labels := {
+		"resume": ["RESUME", "back to the fight"],
+		"save": ["SAVE GAME", "store this run in a slot"],
+		"load": ["LOAD GAME", "restore a saved run  -  overwrites this one"],
+		"new_game": ["NEW GAME", "abandon this run and start fresh"],
+		"options": ["OPTIONS", "graphics: bloom / nebulae / shake / particles / fps"],
+	}
+	_draw_option_rows(game.pause_options(), labels, 288.0, 46.0)
+	var c := Color(1.0, 1.0, 1.0)
+	c.a = pulse
+	_center(f, cx, 548.0, "W/S  select      SPACE  confirm      H  hangar (equipment)", 17, c)
+	_center(f, cx, 576.0, "P / ESC  resume      F11  fullscreen", 14, Color(0.6, 0.7, 0.85))
 
 # --- graphics settings overlay (opened from the hangar or pause with O) --------
 func _draw_settings() -> void:
@@ -739,6 +862,133 @@ func _diamond(x: float, y: float, s: float, c: Color) -> void:
 	draw_line(b, cc, c, 1.5)
 	draw_line(cc, d, c, 1.5)
 	draw_line(d, a, c, 1.5)
+
+# ---------------------------------------------------------------------------
+# G4 HUD helpers (ref-art pass): bracketed panels, glow text, comma numbers,
+# life triangles, title emblem, and the circular scan radar.
+# ---------------------------------------------------------------------------
+
+var _bg: Node = null  # cached background node (for the wave/region label)
+
+func _fmt(n: int) -> String:
+	# comma-grouped number: 1482900 -> "1,482,900" (ref-art score treatment)
+	var s := str(absi(n))
+	var out := ""
+	var c := 0
+	for i in range(s.length() - 1, -1, -1):
+		out = s[i] + out
+		c += 1
+		if c % 3 == 0 and i > 0:
+			out = "," + out
+	return ("-" if n < 0 else "") + out
+
+func _gs(f: Font, pos: Vector2, text: String, size: int, col: Color, halo: Color) -> void:
+	# crisp text over a soft 4-way offset halo. NB: do NOT bump the halo's font
+	# size - a larger underlay spreads past the crisp pass and reads as
+	# duplicate characters (the old "[MAX]AX" / "4,0000" ghosting).
+	var hg := halo
+	hg.a = 0.16
+	for d in [Vector2(1.5, 0), Vector2(-1.5, 0), Vector2(0, 1.5), Vector2(0, -1.5)]:
+		draw_string(f, pos + d, text, HORIZONTAL_ALIGNMENT_LEFT, 600, size, hg)
+	draw_string(f, pos, text, HORIZONTAL_ALIGNMENT_LEFT, 600, size, col)
+
+func _gr(f: Font, rx: float, y: float, text: String, size: int, col: Color, halo: Color) -> void:
+	var sw := f.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
+	_gs(f, Vector2(rx - sw, y), text, size, col, halo)
+
+func _gc(f: Font, cx: float, y: float, text: String, size: int, col: Color, halo: Color) -> void:
+	var sw := f.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
+	_gs(f, Vector2(cx - sw / 2.0, y), text, size, col, halo)
+
+func _tri(x: float, y: float, s: float, c: Color) -> void:
+	# upward triangle (life pip — ref art uses triangles, not diamonds)
+	var pts := PackedVector2Array([Vector2(x, y - s), Vector2(x - s * 0.9, y + s * 0.7), Vector2(x + s * 0.9, y + s * 0.7)])
+	draw_polygon(pts, PackedColorArray([c]))
+
+func _emblem(cx: float, cy: float, s: float, col: Color) -> void:
+	# nested diamond sigil with axes — sits behind the menu title (ref art)
+	for k in [1.0, 0.5]:
+		var d := PackedVector2Array([
+			Vector2(cx, cy - s * k), Vector2(cx + s * 0.78 * k, cy),
+			Vector2(cx, cy + s * k), Vector2(cx - s * 0.78 * k, cy),
+			Vector2(cx, cy - s * k)])
+		draw_polyline(d, col, 1.5)
+	draw_line(Vector2(cx, cy - s), Vector2(cx, cy + s), col, 1.0)
+	draw_line(Vector2(cx - s * 0.78, cy), Vector2(cx + s * 0.78, cy), col, 1.0)
+
+func _draw_title(f: Font, cx: float) -> void:
+	# shared menu title: gold spaced capitals + halo + diamond emblem behind
+	var gold := Color(1.0, 0.84, 0.35)
+	var t := "S A C R E D   G E O M E T R Y"
+	_emblem(cx, 82.0, 46.0, Color(gold.r, gold.g, gold.b, 0.35))
+	var halo := gold
+	halo.a = 0.25 + 0.1 * sin(Time.get_ticks_msec() * 0.003)
+	_center(f, cx, 96.0, t, 43, halo)
+	_center(f, cx, 96.0, t, 40, gold)
+
+func _region_label() -> String:
+	# ": REGION NAME" suffix for the wave line; empty string if unavailable
+	if _bg == null or not is_instance_valid(_bg):
+		_bg = _find_script(game, "background.gd")
+	if _bg != null and _bg.has_method("region_name"):
+		return ": " + str(_bg.region_name())
+	return ""
+
+func _find_script(n: Node, sname: String) -> Node:
+	var sc: Script = n.get_script()
+	if sc != null and String(sc.resource_path).ends_with(sname):
+		return n
+	for c in n.get_children():
+		var r := _find_script(c, sname)
+		if r != null:
+			return r
+	return null
+
+func _draw_radar(cx: float, cy: float, r: float) -> void:
+	# circular scan radar (ref art): player-centred, 1000-unit scan radius,
+	# rotating sweep with fading trail, gold enemy blips, ringed boss blip
+	var cyan := Color(0.45, 0.92, 1.0)
+	var c := Vector2(cx, cy)
+	draw_circle(c, r, Color(0.0, 0.03, 0.08, 0.35))
+	draw_arc(c, r, 0.0, TAU, 64, Color(cyan.r, cyan.g, cyan.b, 0.55), 1.5)
+	draw_arc(c, r * 0.66, 0.0, TAU, 48, Color(cyan.r, cyan.g, cyan.b, 0.3), 1.0)
+	draw_arc(c, r * 0.33, 0.0, TAU, 32, Color(cyan.r, cyan.g, cyan.b, 0.3), 1.0)
+	draw_line(c + Vector2(-r, 0), c + Vector2(r, 0), Color(cyan.r, cyan.g, cyan.b, 0.22), 1.0)
+	draw_line(c + Vector2(0, -r), c + Vector2(0, r), Color(cyan.r, cyan.g, cyan.b, 0.22), 1.0)
+	for i in 8:
+		var dir := Vector2.RIGHT.rotated(TAU * float(i) / 8.0)
+		draw_line(c + dir * (r - 4.0), c + dir * r, Color(cyan.r, cyan.g, cyan.b, 0.6), 1.5)
+	# sweep wedge + leading line
+	var sa := fposmod(Time.get_ticks_msec() * 0.0018, TAU) - PI / 2.0
+	var trail := 0.9
+	for i in 12:
+		var a0 := sa - float(i) * (trail / 12.0)
+		var al := 0.32 * (1.0 - float(i) / 12.0)
+		draw_arc(c, r - 2.0, a0 - trail / 12.0 - 0.01, a0 + 0.01, 4, Color(cyan.r, cyan.g, cyan.b, al), 3.0)
+	draw_line(c, c + Vector2.RIGHT.rotated(sa) * (r - 2.0), Color(cyan.r, cyan.g, cyan.b, 0.9), 2.0)
+	# blips
+	var p: Player = game.player
+	if p != null and is_instance_valid(p):
+		var sc := (r * 0.9) / 1000.0
+		for e in game.enemies:
+			if not is_instance_valid(e):
+				continue
+			var off: Vector2 = e.position - p.position
+			var bl := off.length()
+			if bl > 1000.0:
+				continue
+			var bp: Vector2 = c + off * sc
+			# brighter + slightly larger blips up close
+			var near := clampf(1.0 - bl / 1000.0, 0.0, 1.0)
+			var bs := 1.5 + near * 1.5
+			draw_rect(Rect2(bp - Vector2(bs, bs), Vector2(bs * 2.0, bs * 2.0)), Color(1.0, 0.8, 0.3, 0.55 + near * 0.45))
+		if game.boss != null and is_instance_valid(game.boss):
+			var bp: Vector2 = c + (game.boss.position - p.position).limit_length(1000.0) * sc
+			draw_arc(bp, 6.0, 0.0, TAU, 16, Color(1.0, 0.45, 0.3, 0.9), 1.5)
+			_diamond(bp.x, bp.y, 3.5, Color(1.0, 0.5, 0.35))
+		# player marker: fixed up-triangle at the centre
+		var pts := PackedVector2Array([c + Vector2(0, -6), c + Vector2(-4.5, 4.5), c + Vector2(4.5, 4.5)])
+		draw_polygon(pts, PackedColorArray([Color(cyan.r, cyan.g, cyan.b, 0.95)]))
 
 func save_high_score() -> void:
 	var f := FileAccess.open("user://highscore.save", FileAccess.WRITE)

@@ -80,6 +80,7 @@ var lmb_held := false
 var rmb_held := false
 const MOUSE_AIM_IDLE := 2.5        # keyboard facing takes over after this much mouse silence
 var equip_index := 0
+var hangar_from_title := false  # hangar opened from the title (no live run behind it)
 var pu_drought := 0
 var shop_index := 0
 var menu_mode := "main"  # "main" | "shop" | "load" | "save"
@@ -730,19 +731,69 @@ func _unhandled_input(event: InputEvent) -> void:
 			player.charge = 0.0
 			Meta.save_autosave(self)  # checkpoint: paused = safe to save
 			state = "paused"
+			menu_mode = "main"
+			menu_index = 0
+			confirm_opt = ""
+
+# Pause menu: run-level actions. The equipment (powerup) slots live in the
+# hangar sub-window, not here.
+func pause_options() -> Array:
+	return ["resume", "save", "load", "new_game", "options"]
 
 func _handle_pause_input(kc: int) -> void:
-	if kc == KEY_P or kc == KEY_ESCAPE:
-		state = "game"
-	elif kc == KEY_O:
-		open_settings("paused")
-	elif kc == KEY_A or kc == KEY_LEFT:
-		equip_index = (equip_index + 2) % 3
-	elif kc == KEY_D or kc == KEY_RIGHT:
-		equip_index = (equip_index + 1) % 3
-	elif kc == KEY_W or kc == KEY_UP or kc == KEY_S or kc == KEY_DOWN:
-		var dir := 1 if (kc == KEY_S or kc == KEY_DOWN) else -1
-		_cycle_equip(dir)
+	# slot picker shares the hangar's load/save handler
+	if menu_mode == "load" or menu_mode == "save":
+		_handle_slot_input(kc)
+		return
+	var opts := pause_options()
+	if kc == KEY_W or kc == KEY_UP:
+		confirm_opt = ""
+		menu_index = (menu_index + opts.size() - 1) % opts.size()
+	elif kc == KEY_S or kc == KEY_DOWN:
+		confirm_opt = ""
+		menu_index = (menu_index + 1) % opts.size()
+	elif kc == KEY_SPACE or kc == KEY_ENTER:
+		match opts[menu_index]:
+			"resume":
+				state = "game"
+				play_sound("pickup")
+			"options":
+				open_settings("paused")
+			"new_game":
+				if confirm_opt == "new_game":
+					confirm_opt = ""
+					Meta.new_game()
+					play_sound("buy")
+					start_game()
+				else:
+					confirm_opt = "new_game"
+					play_sound("pickup")
+			"load":
+				confirm_opt = ""
+				menu_mode = "load"
+				menu_index = 0
+				play_sound("pickup")
+			"save":
+				confirm_opt = ""
+				menu_mode = "save"
+				menu_index = 0
+				play_sound("pickup")
+	elif kc == KEY_H:
+		# the equipment slots live in the hangar sub-window; hop over from pause
+		player.charging = false
+		player.charge = 0.0
+		state = "hangar"
+		hangar_from_title = false
+		menu_mode = "main"
+		confirm_opt = ""
+		menu_index = 0
+	elif kc == KEY_P or kc == KEY_ESCAPE:
+		if menu_mode != "main":
+			menu_mode = "main"
+			confirm_opt = ""
+		else:
+			state = "game"
+			play_sound("pickup")
 
 # --- graphics settings overlay --------------------------------------------------
 # Opened from the hangar menu (SETTINGS) or the pause screen (O). W/S moves,
@@ -821,21 +872,26 @@ func _cycle_equip(dir: int) -> void:
 	idx = (idx + dir + avail.size()) % avail.size()
 	player.loadout[equip_index] = avail[idx]
 
-# Top-level hangar menu. Mid-run you can also resume + save the live run.
+# Title-screen options: entering a run + global settings. The hangar (ship
+# systems) is reached via the HANGAR entry, not mixed in here.
+func title_options() -> Array:
+	return ["new_game", "load", "hangar", "difficulty", "mode", "overclock", "settings"]
+
+# Hangar options: ship-side management only. Mid-run (state "hangar") you can
+# also resume + save the live run; EQUIPMENT only exists while a run is live
+# (the loadout lives on the player, it is not part of a save slot).
 func hangar_options() -> Array:
 	var opts := []
-	if state == "hangar":
+	if hangar_from_title:
+		opts.append("back")
+	else:
 		opts.append("resume")
 		opts.append("save")
-	opts.append("new_game")
-	opts.append("load")
-	opts.append("refund")
-	opts.append("difficulty")
-	opts.append("mode")
-	opts.append("overclock")
+	if player != null:
+		opts.append("loadout")
 	opts.append("weapons")
 	opts.append("upgrades")
-	opts.append("settings")
+	opts.append("refund")
 	return opts
 
 func _handle_hangar_input(kc: int) -> void:
@@ -848,8 +904,11 @@ func _handle_hangar_input(kc: int) -> void:
 	if menu_mode == "weapons":
 		_handle_weapons_input(kc)
 		return
+	if menu_mode == "loadout":
+		_handle_loadout_input(kc)
+		return
 	# menu_mode == "main"
-	var opts := hangar_options()
+	var opts: Array = title_options() if state == "menu" else hangar_options()
 	if kc == KEY_W or kc == KEY_UP:
 		confirm_opt = ""
 		menu_index = (menu_index + opts.size() - 1) % opts.size()
@@ -859,13 +918,38 @@ func _handle_hangar_input(kc: int) -> void:
 	elif kc == KEY_SPACE or kc == KEY_ENTER or kc == KEY_D or kc == KEY_RIGHT:
 		_select_option(opts[menu_index])
 	elif kc == KEY_H or kc == KEY_P or kc == KEY_ESCAPE:
-		if state == "hangar":
+		if hangar_from_title:
+			# leave the bay and return to the title screen
+			state = "menu"
+			menu_mode = "main"
+			menu_index = 0
+			confirm_opt = ""
+		elif state == "hangar":
 			Meta.save_autosave(self)
 			state = "game"
 		# from the start menu, Esc does nothing
 
 func _select_option(opt: String) -> void:
 	match opt:
+		"hangar":
+			# title screen -> open the ship bay
+			confirm_opt = ""
+			state = "hangar"
+			hangar_from_title = true
+			menu_mode = "main"
+			menu_index = 0
+			play_sound("level_up")
+		"back":
+			confirm_opt = ""
+			state = "menu"
+			hangar_from_title = false
+			menu_mode = "main"
+			menu_index = 0
+			play_sound("pickup")
+		"loadout":
+			confirm_opt = ""
+			menu_mode = "loadout"
+			play_sound("pickup")
 		"new_game":
 			if confirm_opt == "new_game":
 				confirm_opt = ""
@@ -924,6 +1008,22 @@ func _select_option(opt: String) -> void:
 			Meta.save_autosave(self)
 			state = "game"
 			play_sound("level_up")
+
+# Equipment-slot screen (moved here from the pause menu). A/D picks a slot,
+# W/S cycles the mod in it. Only reachable while a run is live.
+func _handle_loadout_input(kc: int) -> void:
+	if kc == KEY_A or kc == KEY_LEFT:
+		equip_index = (equip_index + 2) % 3
+		play_sound("pickup")
+	elif kc == KEY_D or kc == KEY_RIGHT:
+		equip_index = (equip_index + 1) % 3
+		play_sound("pickup")
+	elif kc == KEY_W or kc == KEY_UP or kc == KEY_S or kc == KEY_DOWN:
+		var dir := 1 if (kc == KEY_S or kc == KEY_DOWN) else -1
+		_cycle_equip(dir)
+	elif kc == KEY_H or kc == KEY_P or kc == KEY_ESCAPE or kc == KEY_BACKSPACE:
+		menu_mode = "main"
+		play_sound("pickup")
 
 func _handle_weapons_input(kc: int) -> void:
 	var weapons: Array = [""]
