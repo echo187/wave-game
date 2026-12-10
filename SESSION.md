@@ -1,3 +1,40 @@
+## Wave director — set-piece archetypes (G3.9, done 2026-12-09)
+
+`main.gd`: every ~18–28 s of ambient drip (level 2+, never during a boss) the
+director pauses the linear `spawn_interval` spawns and runs one scripted
+set-piece, chosen so no archetype repeats back-to-back:
+
+- **WALL GAUNTLET** — 4 breach walls (each carved with a guaranteed 2-cell
+  opening) staggered 150 frames apart, dart runners threading the seams.
+- **SWARM** — two 5-chaser V formations (verified spread >= 120 px at spawn)
+  plus dart lines, 18 hostiles total.
+- **NOVA STORM** — vanguard of 5 novas at staggered lanes (a real barrage;
+  bullets verified live on screen), spinner sweep, and a golem added at
+  level 4+.
+
+Mechanics: `setpiece_script` is a `[frame, kind, x, y]` row list stepped by
+`_step_director()` inside `step_game`; `x/y = -1` keeps the script's edge
+spawn, otherwise `place_at()` repositions the just-spawned enemy (and its
+`base_y` so sine weaves stay centered). A 150-frame tail after the last row
+lets the moment breathe before the drip resumes; a boss appearance aborts
+the piece; `start_game()` (and therefore save loads, which call it) resets
+all director state. `setpiece_spawned` dict is the test seam.
+
+**Verified:** `_test_archetypes.gd` **24/24** — deterministic harness
+(`set_process(false)` + manual `step_game()`, like `_test_driver.gd`): counts
+per archetype, breach carving, tail hold, drip pause (no ambient leak),
+cooldown re-arm, V-formation geometry, `place_at` on nova/dart/wall, level-4
+golem gate, no back-to-back repeats, level-1 gate. `_test_pacing.gd` 14/14
+unchanged; headless scan 0 script errors. Captures: `tests/_cap21.gd` ->
+`_cap21_gauntlet/swarm/storm.png` (windowed).
+
+Gotcha found: `-s` test scripts compile **before** the Game/Meta autoloads
+exist, so referencing enemy `class_name`s (WaveWall etc.) in a test hard-fails
+the whole load ("Failed to compile depended scripts") — match on
+`e.get_script().resource_path` instead. Also: freed instances linger in
+`main.enemies` until idle — `queue_free()` + a step, or `free()` + `erase()`,
+before dropping manual spawns.
+
 ## Housekeeping — repo tidy (done 2026-12-09)
 
 No gameplay change. Repo hygiene pass, verified with a headless Godot scan

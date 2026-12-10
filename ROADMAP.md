@@ -84,7 +84,7 @@ Added 2026-12-08 from playtest feedback. **Tier 1 = do first.** Effort: S / M / 
 | 11 | 7 enemy types | `triangle_chaser.gd`, `merkaba_mine.gd`, `wave_wall.gd`, `dodeca_golem.gd`, `octa_dart.gd`, `star_nova.gd`, `ico_spinner.gd` | 🟡 | great Fx3d visuals; **golem splits into 2 OctaDarts on death**, merkaba mine has `generation`; still no formations/dodging |
 | 12 | Enemy bullets | `enemy_bullet.gd` | 🟢 | — |
 | 13 | **3 bosses, 3 phases each, 4 patterns each** | `boss.gd` (SOLSTICE), `boss_merkaba.gd`, `boss_aegis.gd` | 🟢 | **DONE — v1 roadmap's "boss is a stub" is stale.** Telegraphs, phase transitions, drops |
-| 14 | Wave / spawn director | `main.gd` | 🟡 | still linear `spawn_interval`; no wave archetypes / scripted set-pieces |
+| 14 | Wave / spawn director | `main.gd` | ✅ | director runs 3 scripted set-pieces (wall gauntlet / swarm / nova storm) every ~18–28s at level 2+; ambient drip pauses during a piece |
 
 ### Economy & progression
 | # | System | File(s) | Maturity | Notes |
@@ -256,7 +256,7 @@ wireframe it replaces, revert that slice.
 
 ### P0 — Quick wins
 - [x] **Combo / kill-streak** — **DONE 2026-12-08.** Chain kills inside a 2.5s window build a multiplier (2x/3x/4x/5x at 5/10/20/35 kills); taking a hit breaks the chain. Score = base × mult; SFX pitch climbs with the chain; HUD shows a color-ramping multiplier chip + draining window bar. Verified: `_test_combo.gd`, 22/22 checks, plus a real-render HUD capture. (`main.gd` + `hud.gd` + `sfx.gd`)
-- [ ] **Wave archetypes** — 3 set-piece flavors (wall gauntlet / swarm / nova storm) to replace linear `spawn_interval`. Impact: **high**, Effort: M
+- [x] **Wave archetypes** (G3.9) — director injects WALL GAUNTLET (4 breach walls + dart runners), SWARM (V formations + dart lines), NOVA STORM (vanguard barrage + golem at lvl 4) every ~18–28s of ambient drip (level 2+), no back-to-back repeats, boss appearance aborts the piece. Verified `_test_archetypes.gd` 24/24.
 - [ ] **Enemy behavior depth** — 2–3 more archetypes (strafe-burst, slow tank, dodge) + formations. Impact: med–high, Effort: M
 
 ### P1 — Depth

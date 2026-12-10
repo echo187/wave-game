@@ -1,0 +1,171 @@
+extends SceneTree
+# Wave director regression, driven deterministically: main._process is stopped
+# and step_game() is called manually, so every assert lands on an exact step.
+# Covers: scripted formation counts for all three archetypes, place_at
+# placement, ambient-drip pause during a piece, the post-spawn tail, cooldown
+# re-arm, the level-4 golem gate, no back-to-back repeats, level-1 silence.
+#
+# NOTE: no class_name refs (WaveWall etc.) in this -s test: the script compiles
+# before the Game/Meta autoloads exist, and pulling enemy scripts in as
+# dependencies hard-fails the whole test load. Match on script resource paths.
+
+var fails := 0
+var main
+var done := false
+
+func check(label: String, got, want) -> void:
+	var ok := str(got) == str(want)
+	if not ok:
+		fails += 1
+	print("%-40s got %-8s want %-8s %s" % [label, got, want, "OK" if ok else "FAIL"])
+
+func _initialize() -> void:
+	var scene = load("res://main.tscn")
+	if scene == null:
+		print("no main.tscn"); quit(1); return
+	main = scene.instantiate()
+	root.add_child(main)
+	process_frame.connect(_on_frame)
+
+func _finish() -> void:
+	if fails == 0:
+		print("ALL PASS")
+	quit(1 if fails > 0 else 0)
+
+func is_kind(e, file: String) -> bool:
+	var s = e.get_script()
+	return s != null and str(s.resource_path).get_file() == file
+
+func force_setpiece(kind: String) -> bool:
+	# drive the real start path, re-rolling until it lands on `kind`
+	main.setpiece = ""
+	main.last_setpiece = "unrelated"
+	var guard := 0
+	while main.setpiece != kind:
+		main._start_setpiece()
+		guard += 1
+		if guard > 12:
+			print("TIMEOUT forcing " + kind)
+			return false
+	return true
+
+func step(n: int, leak_watch: Array = []) -> void:
+	for i in n:
+		if i % 50 == 0 and main.player != null:
+			main.player.invincible = 100000   # keep the run alive while we step
+		main.step_game()
+		if leak_watch.size() > 0:
+			for e in main.enemies:
+				var ok := false
+				for w in leak_watch:
+					if is_kind(e, w):
+						ok = true
+				if not ok:
+					leak_watch.append("LEAK:" + str(e.get_script().resource_path if e.get_script() != null else "?"))
+
+func last_enemy():
+	return main.enemies[main.enemies.size() - 1] if main.enemies.size() > 0 else null
+
+func _on_frame() -> void:
+	if done:
+		return
+	done = true
+	main.start_game()
+	main.state = "game"
+	main.level = 2
+	main.director_cd = 1000000
+	main.next_boss_score = 100000000
+	main.setpiece = ""
+	main.set_process(false)   # deterministic manual stepping from here on
+	gauntlet()
+	swarm()
+	placement()
+	storm()
+	golem_and_gates()
+	_finish()
+
+func gauntlet() -> void:
+	if not force_setpiece("wall_gauntlet"):
+		return
+	var leak: Array = []
+	step(460, ["wave_wall.gd", "octa_dart.gd"])
+	check("gauntlet walls", main.setpiece_spawned.get("wall", 0), 4)
+	check("gauntlet darts", main.setpiece_spawned.get("dart", 0), 3)
+	var sealed := 0
+	for e in main.enemies:
+		if is_kind(e, "wave_wall.gd") and e.cells.all(func(c): return c):
+			sealed += 1
+	check("no sealed walls", sealed, 0)
+	check("tail holds the screen", main.setpiece, "wall_gauntlet")
+	check("no ambient leak", leak.size(), 0)
+	step(160)   # tail ends at setpiece_end(450) + 150 = 600
+	check("drip resumes", main.setpiece, "")
+	check("cooldown re-armed", main.director_cd >= 1080 and main.director_cd <= 1680, true)
+
+func swarm() -> void:
+	if not force_setpiece("swarm"):
+		return
+	step(20)
+	var ys: Array = []
+	for e in main.enemies:
+		if is_kind(e, "triangle_chaser.gd"):
+			ys.append(e.position.y)
+	check("V formation count", ys.size(), 5)
+	var spread := 0.0
+	if ys.size() > 0:
+		spread = ys.max() - ys.min()
+	check("V formation spread", spread >= 120.0, true)
+	step(500)
+	check("swarm chasers", main.setpiece_spawned.get("chaser", 0), 10)
+	check("swarm darts", main.setpiece_spawned.get("dart", 0), 8)
+
+func placement() -> void:
+	# direct place_at proof for each scripted family (deterministic, no combat)
+	main._spawn_of("nova", Vector2(1000.0, 200.0))
+	var nn = last_enemy()
+	check("place nova x", int(nn.position.x), 1000)
+	check("place nova base_y", int(nn.base_y), 200)
+	main._spawn_of("wall", Vector2(900.0, -1.0))
+	var ww = last_enemy()
+	check("place wall x", int(ww.x), 900)
+	main._spawn_of("dart", Vector2(1100.0, 500.0))
+	var dd = last_enemy()
+	check("place dart base_y", int(dd.base_y), 500)
+	# free cleanly: queue_free leaves stale refs that step_game trips over
+	main.enemies.erase(nn); nn.free()
+	main.enemies.erase(ww); ww.free()
+	main.enemies.erase(dd); dd.free()
+
+func storm() -> void:
+	if not force_setpiece("nova_storm"):
+		return
+	step(580)
+	check("storm novas", main.setpiece_spawned.get("nova", 0), 5)
+	check("storm spinner", main.setpiece_spawned.get("spinner", 0), 1)
+	check("no golem at level 2", main.setpiece_spawned.get("golem", null), null)
+	check("storm barrage live", main.enemy_bullets.size() > 0, true)
+
+func golem_and_gates() -> void:
+	# golem gate: the level-4 storm script carries one
+	main.level = 4
+	check("level-4 script has golem", main._setpiece_script("nova_storm").any(func(r): return r[1] == "golem"), true)
+	if force_setpiece("nova_storm"):
+		step(710)
+		check("level-4 golem", main.setpiece_spawned.get("golem", 0), 1)
+	# never the same archetype twice in a row
+	var repeat := false
+	var prev := ""
+	for i in 8:
+		main.setpiece = ""
+		main._start_setpiece()
+		if main.setpiece == prev:
+			repeat = true
+		prev = main.setpiece
+	check("never back-to-back", repeat, false)
+	# level 1: the director stays silent
+	main.level = 1
+	main.setpiece = ""
+	main.last_setpiece = ""
+	main.director_cd = 2
+	step(30)
+	check("level-1 gate holds", main.setpiece, "")

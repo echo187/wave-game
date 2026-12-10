@@ -20,6 +20,19 @@ var run_essence := 0  # essence collected this run (for the game-over screen)
 var score := 0
 var level := 1
 var spawn_timer := 0
+# --- wave director: scripted set-pieces break up the ambient drip ----------
+# Every ~18-28s of ambient spawns (level 2+) the director pauses the drip and
+# runs one set-piece: WALL GAUNTLET (breach walls + dart runners), SWARM
+# (V formations + dart lines), or NOVA STORM (vanguard barrage). No back-to-
+# back repeats; a boss appearance aborts the piece.
+var director_cd := 600            # steps until the next set-piece triggers
+var last_setpiece := ""           # never the same archetype twice in a row
+var setpiece := ""                # active archetype ("" = ambient drip runs)
+var setpiece_script: Array = []   # [frame, kind, x, y] rows; x/y -1 = edge default
+var setpiece_i := 0
+var setpiece_t := 0
+var setpiece_end := 0             # frame of the last scripted spawn (tail waits on this)
+var setpiece_spawned := {}        # kind -> count (test seam)
 var sfx: Dictionary = {}
 var acc := 0.0
 var hud: Hud
@@ -1296,6 +1309,13 @@ func start_game() -> void:
 	level = 1
 	sync_region(true)
 	spawn_timer = 0
+	director_cd = 600
+	last_setpiece = ""
+	setpiece = ""
+	setpiece_script = []
+	setpiece_i = 0
+	setpiece_t = 0
+	setpiece_spawned = {}
 	boss_count = 0
 	pu_drought = 0
 	run_essence = 0
@@ -1415,7 +1435,109 @@ func spawn_enemy() -> void:
 			break
 	_spawn_of(pick)
 
-func _spawn_of(kind: String) -> void:
+# --- wave director ----------------------------------------------------------
+
+const SETPIECES := ["wall_gauntlet", "swarm", "nova_storm"]
+
+func _setpiece_script(kind: String) -> Array:
+	var s: Array = []
+	var W := float(Game.WIDTH)
+	var H := float(Game.HEIGHT)
+	match kind:
+		"wall_gauntlet":
+			# four breach walls, staggered, with dart runners threading the seams
+			for i in 4:
+				s.append([i * 150, "wall", -1.0, -1.0])
+				if i < 3:
+					s.append([i * 150 + 70, "dart", -1.0, -1.0])
+		"swarm":
+			# two chaser V-formations bracketing two dart lines
+			var cy := H * 0.5
+			var rows := [[0.0, 0.0], [6.0, -70.0], [6.0, 70.0], [12.0, -140.0], [12.0, 140.0]]
+			for r0 in rows:
+				s.append([r0[0], "chaser", W + 40.0 + r0[0] * 6.0, cy + r0[1]])
+			for i in 5:
+				s.append([150.0 + i * 8.0, "dart", -1.0, H * (0.15 + 0.175 * i)])
+			for r1 in rows:
+				s.append([320.0 + r1[0], "chaser", W + 40.0 + r1[0] * 6.0, cy + r1[1]])
+			for i in 3:
+				s.append([470.0 + i * 10.0, "dart", -1.0, H * (0.3 + 0.2 * i)])
+		"nova_storm":
+			# vanguard of novas raining bullets, spinner sweeping the middle line
+			s.append([0.0, "nova", W + 80.0, H * 0.25])
+			s.append([45.0, "nova", W + 80.0, H * 0.75])
+			s.append([90.0, "nova", W + 80.0, H * 0.5])
+			s.append([330.0, "spinner", -1.0, -1.0])
+			s.append([520.0, "nova", W + 80.0, H * 0.18])
+			s.append([565.0, "nova", W + 80.0, H * 0.82])
+			if level >= 4:
+				s.append([700.0, "golem", -1.0, -1.0])
+	return s
+
+func _start_setpiece() -> void:
+	var pool: Array = SETPIECES.duplicate()
+	pool.erase(last_setpiece)
+	setpiece = pool[randi() % pool.size()]
+	last_setpiece = setpiece
+	setpiece_script = _setpiece_script(setpiece)
+	setpiece_i = 0
+	setpiece_t = 0
+	setpiece_spawned = {}
+	setpiece_end = int(float(setpiece_script[setpiece_script.size() - 1][0]))
+	match setpiece:
+		"wall_gauntlet":
+			show_banner("WALL GAUNTLET", "SHOOT THE GAPS - RIDE THE SEAMS", Color(1.0, 0.5, 0.35))
+		"swarm":
+			show_banner("SWARM INBOUND", "HOLD FORMATION - CLEAR THE PATH", Color(0.5, 1.0, 0.6))
+		"nova_storm":
+			show_banner("NOVA STORM", "BARRAGE AHEAD - WEAVE THE BRIGHTS", Color(0.75, 0.6, 1.0))
+	play_sound("level_up")
+	if world3d != null:
+		world3d.pulse_stars(0.5)
+
+func _setpiece_spawn(kind: String, x: float, y: float) -> void:
+	var at := Vector2(-1.0, -1.0)
+	if x >= 0.0:
+		at = Vector2(x, y)
+	_spawn_of(kind, at)
+	setpiece_spawned[kind] = int(setpiece_spawned.get(kind, 0)) + 1
+	# gauntlet walls always carry a guaranteed two-cell breach to thread
+	if kind == "wall" and enemies.size() > 0:
+		var w = enemies[enemies.size() - 1]
+		if w.cells.size() > 1:
+			var i := randi() % int(w.cells.size() - 1)
+			w.cells[i] = false
+			w.cells[i + 1] = false
+
+func _step_director() -> void:
+	if setpiece != "":
+		setpiece_t += 1
+		while setpiece_i < setpiece_script.size() and float(setpiece_script[setpiece_i][0]) <= float(setpiece_t):
+			var row: Array = setpiece_script[setpiece_i]
+			setpiece_i += 1
+			_setpiece_spawn(str(row[1]), float(row[2]), float(row[3]))
+		# the piece owns the screen for a tail after its last spawn so the
+		# ambient drip doesn't stomp the moment
+		if setpiece_i >= setpiece_script.size() and setpiece_t >= setpiece_end + 150:
+			setpiece = ""
+			director_cd = randi_range(1080, 1680)  # 18-28s of drip before the next
+		return
+	director_cd -= 1
+	if director_cd > 0 or level < 2:
+		return
+	_start_setpiece()
+
+# Formation helper: move a just-spawned enemy to an explicit point. Every
+# enemy script places itself in _ready; the wave-path ones also track base_y,
+# which must follow or their sine weave stays centred on the old edge slot.
+func place_at(e: Node2D, at: Vector2) -> void:
+	e.position = at
+	if e is OctaDart or e is StarNova or e is IcoSpinner:
+		e.base_y = at.y
+	if e is WaveWall:
+		e.x = at.x
+
+func _spawn_of(kind: String, at := Vector2(-1.0, -1.0)) -> void:
 	var e
 	match kind:
 		"wall":
@@ -1441,6 +1563,8 @@ func _spawn_of(kind: String) -> void:
 	e.game = self
 	add_world(e)
 	enemies.append(e)
+	if at.x >= 0.0:
+		place_at(e, at)
 	# difficulty: scale enemy HP and drop chance
 	if e is not WaveWall:
 		e.hp = int(ceil(float(e.hp) * Game.total_mult("enemy_hp")))
@@ -1694,8 +1818,9 @@ func step_game() -> void:
 	# Spawning
 	if boss == null:
 		spawn_timer += 1
+		_step_director()
 		var spawn_interval := int(float(maxi(80, 140 - level * 6)) * Game.total_mult("spawn_rate"))
-		if spawn_timer > spawn_interval:
+		if setpiece == "" and spawn_timer > spawn_interval:
 			spawn_timer = 0
 			spawn_enemy()
 			pu_drought += 1
@@ -1720,6 +1845,8 @@ func step_game() -> void:
 				boss = BOSS_MERKABA.new()
 			_:
 				boss = BOSS_AEGIS.new()
+		setpiece = ""          # boss appearance aborts any running set-piece
+		setpiece_script = []
 		boss.game = self
 		add_world(boss)
 		boss.setup(player.level)
