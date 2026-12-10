@@ -4,6 +4,7 @@ extends Node2D
 var type := "weapon"
 var active := true
 var timer := 0.0
+var game  # G3.3b: back-ref to main, set at spawn; used to register the 3-D proxy
 
 # unit cube verts for the stamina drop (Fx3d.poly derives faces/edges itself)
 const _CUBE := [
@@ -12,6 +13,31 @@ const _CUBE := [
 
 func _ready() -> void:
 	position = Vector2(Game.WIDTH + 40.0, randf_range(90.0, Game.HEIGHT - 90.0))
+	# G3.3b: 3-D handoff - each drop type becomes its own real solid
+	if game != null and game.world3d != null:
+		game.world3d.register_entity_as(self, "drop", 26.0)
+
+func _exit_tree() -> void:
+	if game != null and game.world3d != null:
+		game.world3d.unregister_entity(self)
+
+func entity_visual() -> Dictionary:
+	# same spin language as the retired 2-D glyphs, plus the up/down bob
+	var t := timer
+	var b := Basis(Vector3.UP, t * 0.6) * Basis(Vector3.RIGHT, 0.25)
+	match type:
+		"weapon":
+			b = Basis(Vector3.UP, t * 1.05) * Basis(Vector3.RIGHT, sin(t * 0.7) * 0.35)
+		"shield":
+			b = Basis(Vector3.UP, t * 0.55) * Basis(Vector3.RIGHT, t * 0.8)
+		"invincible":
+			b = Basis(Vector3.UP, t * 0.5) * Basis(Vector3.RIGHT, t * 0.72) * Basis(Vector3.FORWARD, t * 0.25)
+		"speed":
+			b = Basis(Vector3.UP, t * 0.42) * Basis(Vector3.RIGHT, t * 0.78)
+		_:
+			pass
+	return {"basis": b, "col": _color(),
+			"off": Vector3(0.0, sin(t) * 5.0, 0.0)}  # px
 
 func _process(_delta: float) -> void:
 	queue_redraw()
@@ -67,6 +93,13 @@ func _draw() -> void:
 	var off := sin(timer) * 5.0
 	var c := _color()
 	var cc := Vector2(0.0, off)
+	# G3.3b: the 3-D proxy owns the solid; 2-D keeps only the type label
+	if game != null and game.world3d != null and game.world3d.has_entity(self):
+		var lc := Color.WHITE
+		lc.a = 0.85
+		draw_string(ThemeDB.fallback_font, Vector2(-5, 30.0), _label(),
+				HORIZONTAL_ALIGNMENT_LEFT, 20, 11, lc)
+		return
 	# shared soft halo
 	var g := c
 	g.a = 0.22

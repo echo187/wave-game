@@ -64,6 +64,26 @@ func _on_frame():
 		for i in range(8):
 			main.spawn_shard(Vector2(Game.WIDTH * 0.68 + (i % 4) * 34, Game.HEIGHT * 0.42 + (i / 4) * 30), 3)
 		main._spawn_drop("shield", Vector2(Game.WIDTH * 0.30, Game.HEIGHT * 0.30))
+	if f == 45:
+		# G3.3b: one of every bullet type + an enemy orb + every drop type,
+		# spawned 3 frames before the census so all proxies are mid-flight
+		var by: float = Game.HEIGHT * 0.55
+		for i in range(6):
+			var t: String = ["normal", "spread", "hyper", "twin_fang", "nova_burst", "homing_lance"][i]
+			main.add_bullet(Vector2(Game.WIDTH * 0.20 + i * Game.WIDTH * 0.045, by), 0.0, t)
+		main.fire_charge()
+		main.spawn_enemy_bullet(Vector2(Game.WIDTH * 0.50, Game.HEIGHT * 0.20), Vector2(-6.0, 2.0), 0.0)
+		var drops := {
+			"weapon": Vector2(Game.WIDTH * 0.25, Game.HEIGHT * 0.55),
+			"health": Vector2(Game.WIDTH * 0.35, Game.HEIGHT * 0.15),
+			"energy": Vector2(Game.WIDTH * 0.45, Game.HEIGHT * 0.85),
+			"stamina": Vector2(Game.WIDTH * 0.55, Game.HEIGHT * 0.12),
+			"invincible": Vector2(Game.WIDTH * 0.15, Game.HEIGHT * 0.75),
+			"speed": Vector2(Game.WIDTH * 0.75, Game.HEIGHT * 0.15),
+			"xp": Vector2(Game.WIDTH * 0.60, Game.HEIGHT * 0.62),
+		}
+		for dt in drops:
+			main._spawn_drop(dt, drops[dt])
 	if f == 50:
 		main.score = 9999  # force the Solstice boss (next_boss_score = 600)
 		# G3.2b: park the mouse so the ship's facing is non-zero and we can

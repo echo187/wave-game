@@ -8,6 +8,7 @@ var dmg := 2
 var weapon_id := ""
 var homing_target := Vector2.ZERO  # set by main each frame for homing_lance
 var hist: Array = []        # world-space flight history (newest first) for the depth ribbon
+var game  # G3.3b: back-ref to main, set at spawn; used to register the 3-D proxy
 
 func update() -> void:
 	if type == "homing_lance" and homing_target != Vector2.ZERO:
@@ -34,7 +35,38 @@ func color() -> Color:
 		return Color(1.0, 0.85, 0.4)
 	return Color(1.0, 1.0, 0.392)
 
+# G3.3b: 3-D handoff. The head becomes a real spinning octa (px ~ 2x the old
+# 2-D head radius); 2-D keeps only the soft motion-trail line under it.
+func _ready() -> void:
+	if game != null and game.world3d != null:
+		game.world3d.register_entity_as(self, "bullet", proxy_px())
+
+func _exit_tree() -> void:
+	if game != null and game.world3d != null:
+		game.world3d.unregister_entity(self)
+
+func proxy_px() -> float:
+	match type:
+		"charge":
+			return 24.0
+		"hyper":
+			return 12.0
+		"homing_lance":
+			return 11.0
+		_:
+			return 10.0
+
+func entity_visual() -> Dictionary:
+	# fast spin reads as energy; head colour is the weapon-type colour
+	return {"basis": Basis(Vector3.UP, float(Time.get_ticks_msec()) / 1000.0 * 6.0), "col": color()}
+
 func _draw() -> void:
+	# G3.3b: the 3-D octa proxy owns the head; 2-D keeps only the soft trail
+	if game != null and game.world3d != null and game.world3d.has_entity(self):
+		var tc := color()
+		tc.a = 0.30
+		draw_line(Vector2.ZERO, -vel.normalized() * (22.0 if type == "hyper" else 13.0), tc, 8.0)
+		return
 	var col := color()
 	var is_hyper := type == "hyper"
 	var is_charge := type == "charge"

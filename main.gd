@@ -1240,6 +1240,7 @@ func fire_charge() -> void:
 	var b := Projectile.new()
 	b.position = nose
 	b.type = "charge"
+	b.game = self  # G3.3b: 3-D proxy registration back-ref
 	b.vel = Vector2.from_angle(a) * 26.0
 	b.dmg = int(ceil((14 + player.level * 2) * player.damage_mult))
 	b.life = 90
@@ -1255,6 +1256,7 @@ func add_bullet(x: Vector2, ang: float, t: String) -> void:
 	b.position = x
 	b.type = t
 	b.weapon_id = player.equipped_weapon
+	b.game = self  # G3.3b: 3-D proxy registration back-ref
 	var sp := 18.0 if t == "normal" else 22.0
 	b.vel = Vector2.from_angle(ang) * sp
 	var dmg := 2 if t == "normal" else (1 if t == "spread" else 4)
@@ -1338,6 +1340,7 @@ func _collect_shard(s) -> void:
 # Spawn a hostile bullet (StarNova).
 func spawn_enemy_bullet(pos: Vector2, vel: Vector2, homing: float = 0.0, life: int = 240) -> void:
 	var eb := EnemyBullet.new()
+	eb.game = self  # G3.3b: set before add_child so _ready can register the proxy
 	eb.position = pos
 	eb.vel = vel
 	eb.homing = homing
@@ -1366,6 +1369,7 @@ func _nearest_target(pos: Vector2) -> Vector2:
 func _spawn_drop(type: String, pos: Vector2) -> void:
 	var pu := PowerUp.new()
 	pu.type = type
+	pu.game = self  # G3.3b: 3-D proxy registration back-ref
 	add_world(pu)
 	powerups.append(pu)
 	pu.position = pos
@@ -1374,6 +1378,7 @@ func spawn_shard(pos: Vector2, base_value: int) -> void:
 	var s := EssenceShard.new()
 	s.position = pos
 	s.value = Meta.shard_value(base_value, level)
+	s.game = self  # G3.3b: 3-D proxy registration back-ref
 	s.vel = Vector2.from_angle(randf() * TAU) * randf_range(0.5, 2.2)
 	add_world(s)
 	shards.append(s)
@@ -1541,6 +1546,7 @@ func step_game() -> void:
 				var pu := PowerUp.new()
 				var pool := ["weapon", "shield", "invincible", "speed", "xp", "health", "energy", "stamina"]
 				pu.type = pool[randi() % pool.size()]
+				pu.game = self  # G3.3b
 				add_world(pu)
 				powerups.append(pu)
 

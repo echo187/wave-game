@@ -284,7 +284,7 @@ func despawn_entity(n: Node2D) -> void:
 	unregister_entity(n)
 	_ent_kind.erase(n)
 
-func _solid_mesh(kind: String) -> ArrayMesh:
+func _solid_mesh(kind: String, n: Node2D = null) -> ArrayMesh:
 	match kind:
 		"ship":
 			return _ship_mesh()
@@ -304,6 +304,15 @@ func _solid_mesh(kind: String) -> ArrayMesh:
 			# Solstice's retired 2-D identity was a chroma DODECA core; the proxy
 			# must match or the boss silently changes solid on the 3-D handoff.
 			return _solid_mesh_of("dodeca")
+		"bullet", "ebullet":
+			# G3.3b: bullets + enemy orbs become real octa heads (the 2-D trail
+			# stays as a drawn line under the proxy)
+			return _solid_mesh_of("octa")
+		"shard":
+			return _shard_mesh()
+		"drop":
+			var dtp = n.get("type")
+			return _drop_mesh(str(dtp) if dtp != null else "xp")
 		_:
 			return _solid_mesh_of("octa")
 
@@ -334,6 +343,16 @@ func _ent_mat(n: Node2D) -> StandardMaterial3D:
 	elif kind == "boss" or kind == "aegis":
 		if n.has_method("boss_col"):
 			base = n.boss_col()
+	elif kind == "bullet":
+		if n.has_method("color"):
+			base = n.color()
+	elif kind == "ebullet":
+		base = Color(1.0, 0.25, 0.4)
+	elif kind == "shard":
+		base = Color(0.45, 0.9, 1.0)
+	elif kind == "drop":
+		if n.has_method("_color"):
+			base = n._color()
 	# G3.2b: emission was 1.6x full albedo + bloom = every facet fused into one
 	# glowing square. Albedo carries the colour, emission is just seasoning.
 	mat.albedo_color = base * 0.55
@@ -388,22 +407,19 @@ func _sync_entity_proj() -> void:
 			_ents.erase(n)
 			continue
 		var w := arena_to_world(n.position)
-		mi.global_position = w
 		var kind := str(_ent_kind.get(n, {}).get("kind", "dart"))
 		var px := ENTITY_PX if kind == "dart" else float(_ent_kind.get(n, {}).get("px", ENTITY_PX))
 		var k := px * _px2u / _octa_span
 		var rot := Basis()
-		if n.has_method("dart_visual"):
-			rot = n.dart_visual()
-			# same chroma hue language as the old 2-D draw (slow drift, desat on hit)
-			var mat := mi.material_override as StandardMaterial3D
-			var hitf: float = n.hit_flash
-			mat.albedo_color = Color.from_hsv(fposmod(0.25 + float(Time.get_ticks_msec()) / 1000.0 * 0.05, 1.0), 0.9 * (1.0 - hitf), 1.0)
-			mat.emission = mat.albedo_color
-		elif n.has_method("entity_visual"):
+		var off := Vector3.ZERO
+		# G3.3b: every 3-D entity hands its spin/colour/offset over through the
+		# shared entity_visual() contract; the dart keeps its dart_visual alias.
+		if n.has_method("entity_visual"):
 			var v: Dictionary = n.entity_visual()
 			rot = v.get("basis", Basis())
 			k *= float(v.get("scale", 1.0))
+			# "off" is in arena px (bob/float flourishes); convert with live _px2u
+			off = v.get("off", Vector3.ZERO) * _px2u
 			var mat2 := mi.material_override as StandardMaterial3D
 			# hit-flash desat: enemies own `hit_flash`; the player owns `invuln`
 			# instead, so read it defensively or the ship's per-frame sync aborts.
@@ -412,6 +428,14 @@ func _sync_entity_proj() -> void:
 				hitf = float(n.get("hit_flash"))
 			mat2.albedo_color = v.get("col", mat2.albedo_color).lerp(Color.WHITE, hitf * 0.5) * 0.55
 			mat2.emission = mat2.albedo_color * 0.55
+		elif kind == "dart" and n.has_method("dart_visual"):
+			rot = n.dart_visual()
+			# same chroma hue language as the old 2-D draw (slow drift, desat on hit)
+			var mat := mi.material_override as StandardMaterial3D
+			var hitf: float = n.hit_flash
+			mat.albedo_color = Color.from_hsv(fposmod(0.25 + float(Time.get_ticks_msec()) / 1000.0 * 0.05, 1.0), 0.9 * (1.0 - hitf), 1.0)
+			mat.emission = mat.albedo_color
+		mi.global_position = w + cam.basis * off
 		mi.basis = rot.scaled(Vector3.ONE * k)
 
 # register/unregister a 2-D node's 3-D proxy; called from the owning node's
@@ -420,7 +444,7 @@ func register_entity(n: Node2D) -> void:
 	if _ents.has(n):
 		return
 	var mi := MeshInstance3D.new()
-	mi.mesh = _solid_mesh(str(_ent_kind.get(n, {}).get("kind", "dart")))
+	mi.mesh = _solid_mesh(str(_ent_kind.get(n, {}).get("kind", "dart")), n)
 	mi.material_override = _ent_mat(n)
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mi)
@@ -428,7 +452,7 @@ func register_entity(n: Node2D) -> void:
 	# structures already read as solids). Parented to the proxy so it inherits
 	# position + basis; its own unshaded material keeps the wire bright.
 	var kind := str(_ent_kind.get(n, {}).get("kind", "dart"))
-	if kind in ["dart", "dodeca", "boss", "merkaba", "mine", "chaser", "spinner", "nova"]:
+	if kind in ["dart", "dodeca", "boss", "merkaba", "mine", "chaser", "spinner", "nova", "drop"]:
 		var solid := "octa"
 		if kind in ["dodeca", "boss"]:
 			solid = "dodeca"
@@ -461,6 +485,24 @@ func register_entity(n: Node2D) -> void:
 		elif kind == "nova":
 			var sd: Dictionary = _star_data()
 			cage.mesh = _edge_cage(sd["verts"], sd["edges"], Color(1.0, 0.8, 0.25))
+		elif kind == "drop":
+			# G3.3b: the cage matches the drop's own solid family, tinted with
+			# the type colour so it reads like the old 2-D glyph's wire outline
+			var dt0 = n.get("type")
+			var dt := str(dt0) if dt0 != null else "xp"
+			var dcage := Color(1.0, 1.0, 1.0)
+			if n.has_method("_color"):
+				dcage = n._color()
+			var cage_d: Dictionary = {}
+			if dt == "speed":
+				cage_d = _star_data()
+			elif dt == "shield":
+				cage_d = Fx3d.solid_data("ico")
+			elif dt == "health":
+				cage_d = Fx3d.solid_data("tetra")
+			else:
+				cage_d = Fx3d.solid_data("octa")
+			cage.mesh = _edge_cage(cage_d["verts"], cage_d["edges"], dcage)
 		else:
 			var d: Dictionary = Fx3d.solid_data(solid)
 			cage.mesh = _edge_cage(d["verts"], d["edges"], cage_cols)
@@ -595,6 +637,51 @@ func _star_data() -> Dictionary:
 		for i in range(4):
 			edges.append([base_i + i, base_i + (i + 1) % 4])
 	return {"verts": verts, "faces": faces, "edges": edges}
+
+# G3.3b: essence shard = elongated diamond (bipyramid), long axis local Y.
+# Ring order +X,+Z,-X,-Z; fans wound so every face normal points outward.
+func _shard_mesh() -> ArrayMesh:
+	var verts: Array = [
+		Vector3(0, 1.5, 0), Vector3(0, -1.5, 0),
+		Vector3(0.75, 0, 0), Vector3(0, 0, 0.75), Vector3(-0.75, 0, 0), Vector3(0, 0, -0.75)]
+	var faces: Array = []
+	for i in range(2, 6):
+		var j := 2 + (i + 1) % 4
+		faces.append({"idx": [0, j, i]})  # top fan
+		faces.append({"idx": [1, i, j]})  # bottom fan
+	return _faceted_mesh(verts, faces, [])
+
+# G3.3b: powerup drops become real solids, matching their old 2-D glyph family
+func _drop_mesh(t: String) -> ArrayMesh:
+	match t:
+		"shield":
+			return _solid_mesh_of("ico")
+		"invincible":
+			return _merkaba_mesh()
+		"speed":
+			var sd: Dictionary = _star_data()
+			return _faceted_mesh(sd["verts"], sd["faces"], [])
+		"health":
+			return _solid_mesh_of("tetra")
+		"energy":
+			return _ship_mesh()  # sierpinski lattice
+		"stamina":
+			return _cube_mesh()
+		_:
+			return _solid_mesh_of("octa")  # weapon dart / xp gem / default
+
+func _cube_mesh() -> ArrayMesh:
+	var verts: Array = [
+		Vector3(-1, -1, -1), Vector3(1, -1, -1), Vector3(1, 1, -1), Vector3(-1, 1, -1),
+		Vector3(-1, -1, 1), Vector3(1, -1, 1), Vector3(1, 1, 1), Vector3(-1, 1, 1)]
+	# six quads (as vert lists), each wound CCW seen from outside, split into tris
+	var quads: Array = [
+		[0, 3, 2, 1], [4, 5, 6, 7], [0, 1, 5, 4], [2, 3, 7, 6], [1, 2, 6, 5], [3, 0, 4, 7]]
+	var faces: Array = []
+	for q in quads:
+		faces.append({"idx": [q[0], q[1], q[2]]})
+		faces.append({"idx": [q[0], q[2], q[3]]})
+	return _faceted_mesh(verts, faces, [])
 
 func _solid_mesh_of(solid: String) -> ArrayMesh:
 	var d: Dictionary = Fx3d.solid_data(solid)

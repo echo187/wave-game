@@ -9,9 +9,26 @@ var life := 600.0
 var max_life := 600.0
 var vel := Vector2.ZERO
 var seed := 0.0
+var game  # G3.3b: back-ref to main, set at spawn; used to register the 3-D proxy
 
 func _ready() -> void:
 	seed = randf() * TAU
+	# G3.3b: 3-D handoff - the diamond becomes a real spinning bipyramid
+	if game != null and game.world3d != null:
+		game.world3d.register_entity_as(self, "shard", 16.0)
+
+func _exit_tree() -> void:
+	if game != null and game.world3d != null:
+		game.world3d.unregister_entity(self)
+
+func entity_visual() -> Dictionary:
+	# keeps the old 2-D language: spin, stage-scale depth, gentle bob
+	var t := float(Time.get_ticks_msec()) / 1000.0
+	var st := Fx3d.stage(position.y)
+	return {"basis": Basis(Vector3.UP, t * 2.2 + seed),
+			"col": Color(0.45, 0.9, 1.0),
+			"scale": st.x,
+			"off": Vector3(0.0, sin(t * 3.0 + seed) * 3.0, 0.0)}  # px
 
 func update() -> void:
 	life -= 1.0
@@ -34,6 +51,9 @@ func _process(_delta: float) -> void:
 	queue_redraw()
 
 func _draw() -> void:
+	# G3.3b: the 3-D diamond proxy owns the visual now
+	if game != null and game.world3d != null and game.world3d.has_entity(self):
+		return
 	if life <= 0.0:
 		return
 	var t := float(Time.get_ticks_msec()) * 0.001
