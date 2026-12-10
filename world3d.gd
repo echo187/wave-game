@@ -242,6 +242,7 @@ func _process(delta: float) -> void:
 # is identity, so cam.position/cam.basis ARE the camera's world transform.)
 var _ents: Dictionary = {}      # Node2D -> MeshInstance3D (one proxy per entity)
 var _ent_kind: Dictionary = {}  # node -> proxy mesh kind ('octa'/'ship'/'merkaba'/'dodeca')
+var _sigils: Dictionary = {}    # G3.7: boss node -> sigil rig {ring1, ring2, flower}
 var _key_light: DirectionalLight3D   # G3.2b: plane-locked key light (facet contrast)
 var _fill_light: DirectionalLight3D  # G3.2b: dim cool fill from the opposite side
 # G3.5: the arena boundary as real 3-D geometry on the gameplay plane — a bright
@@ -317,6 +318,10 @@ func _solid_mesh(kind: String, n: Node2D = null) -> ArrayMesh:
 			return _merkaba_mesh()
 		"dodeca":
 			return _solid_mesh_of("dodeca")
+		"aegis":
+			# G3.7: Aegis Prime's 2-D identity was a chroma ICOSAHEDRON shield
+			# dome; the proxy must match or the boss changes solid on handoff.
+			return _solid_mesh_of("ico")
 		"chaser":
 			return _solid_mesh_of("tetra")
 		"spinner":
@@ -365,7 +370,7 @@ func _ent_mat(n: Node2D) -> StandardMaterial3D:
 		base = Color.from_hsv(0.13, 0.9, 1.0)
 	elif kind == "dodeca":
 		base = Color.from_hsv(fposmod(0.95 + float(Time.get_ticks_msec()) / 1000.0 * 0.04, 1.0), 0.9, 1.0)
-	elif kind == "boss" or kind == "aegis":
+	elif kind in ["boss", "aegis", "merkaba"]:
 		if n.has_method("boss_col"):
 			base = n.boss_col()
 	elif kind == "bullet":
@@ -538,6 +543,7 @@ func _sync_entity_proj() -> void:
 	for n in _ents.keys():
 		if not is_instance_valid(n):
 			_ents.erase(n)
+			_sigils.erase(n)
 			continue
 		var mi: MeshInstance3D = _ents[n]
 		if not is_instance_valid(mi):
@@ -574,6 +580,10 @@ func _sync_entity_proj() -> void:
 			mat.emission = mat.albedo_color
 		mi.global_position = w + cam.basis * off
 		mi.basis = rot.scaled(Vector3.ONE * k)
+		# G3.7: the sigil rig rides the proxy transform automatically (children);
+		# only spin/colour/state need driving from the boss itself.
+		if _sigils.has(n):
+			_update_sigils(n, _sigils[n])
 
 # register/unregister a 2-D node's 3-D proxy; called from the owning node's
 # _ready / _exit_tree so spawns and frees wire themselves up automatically.
@@ -589,12 +599,14 @@ func register_entity(n: Node2D) -> void:
 	# structures already read as solids). Parented to the proxy so it inherits
 	# position + basis; its own unshaded material keeps the wire bright.
 	var kind := str(_ent_kind.get(n, {}).get("kind", "dart"))
-	if kind in ["dart", "dodeca", "boss", "merkaba", "mine", "chaser", "spinner", "nova", "drop"]:
+	if kind in ["dart", "dodeca", "boss", "aegis", "merkaba", "mine", "chaser", "spinner", "nova", "drop"]:
 		var solid := "octa"
 		if kind in ["dodeca", "boss"]:
 			solid = "dodeca"
 		elif kind in ["merkaba", "mine"]:
 			solid = "tetra"  # cage both tets: merged below
+		elif kind == "aegis":
+			solid = "ico"
 		elif kind == "chaser":
 			solid = "tetra"
 		elif kind == "spinner":
@@ -607,6 +619,8 @@ func register_entity(n: Node2D) -> void:
 			cage_cols = Color(0.75, 0.5, 1.0)
 		elif kind == "mine":
 			cage_cols = Color(1.0, 0.35, 0.4)
+		elif kind == "aegis":
+			cage_cols = Color(0.45, 0.85, 1.0)  # shield-blue cage for the dome
 		var cage := MeshInstance3D.new()
 		if kind in ["merkaba", "mine"]:
 			var verts: Array = []
@@ -645,6 +659,11 @@ func register_entity(n: Node2D) -> void:
 			cage.mesh = _edge_cage(d["verts"], d["edges"], cage_cols)
 		cage.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		mi.add_child(cage)
+	# G3.7: all three bosses share ONE sigil rig — two solid torus rings hugging
+	# the core + a flower-of-life rosette floating in front. Real 3-D geometry,
+	# driven per-frame from the boss's boss_visual() (accumulated spin, no lines).
+	if kind in ["boss", "aegis", "merkaba"]:
+		_sigils[n] = _build_sigils(mi)
 	_ents[n] = mi
 	# _octa_span: meshes are now normalized to max-dim 2.0 at build time, so the
 	# scale denominator is constant - set once, no per-kind measurement needed.
@@ -656,6 +675,7 @@ func unregister_entity(n: Node2D) -> void:
 	if mi != null and is_instance_valid(mi):
 		mi.queue_free()
 	_ents.erase(n)
+	_sigils.erase(n)
 
 # G3.2b: faceted mesh builder. Indexed meshes share vertices, so Godot averages
 # normals across faces and every facet of a solid shades identically -> the old
@@ -851,4 +871,189 @@ func _merkaba_mesh() -> ArrayMesh:
 		for f in d["faces"]:
 			faces.append({"idx": [base + int(f["idx"][0]), base + int(f["idx"][1]), base + int(f["idx"][2])]})
 	return _faceted_mesh(verts, faces, [])
+
+# G3.7: boss sigil rig — real 3-D geometry replacing the retired 2-D line rings.
+# Parametric torus on the XY plane (normal +Z), faceted like every other solid.
+# Local units match the proxy convention: the core solid's diameter is 2.0.
+func _torus_data(R: float, r: float, nseg: int = 56, ntube: int = 8) -> Dictionary:
+	var verts: Array = []
+	var faces: Array = []
+	for i in nseg:
+		var a := TAU * float(i) / float(nseg)
+		for j in ntube:
+			var b := TAU * float(j) / float(ntube)
+			var rr := R + r * cos(b)
+			verts.append(Vector3(cos(a) * rr, sin(a) * rr, r * sin(b)))
+	for i in nseg:
+		var i2 := (i + 1) % nseg
+		for j in ntube:
+			var j2 := (j + 1) % ntube
+			var v0 := i * ntube + j
+			var v1 := i2 * ntube + j
+			var v2 := i2 * ntube + j2
+			var v3 := i * ntube + j2
+			faces.append({"idx": [v0, v1, v2]})
+			faces.append({"idx": [v0, v2, v3]})
+	return {"verts": verts, "faces": faces}
+
+# G3.7: flower of life as SOLID geometry — the classic 7+1 rosette (centre
+# circle + six petals + bounding rim), every circle a real torus. No lines.
+func _flower_data(radius: float, tube: float) -> Dictionary:
+	var verts: Array = []
+	var faces: Array = []
+	var pr := radius * 0.5
+	for i in 7:
+		var cx := 0.0
+		var cy := 0.0
+		if i > 0:
+			var ang := TAU * float(i - 1) / 6.0
+			cx = cos(ang) * pr
+			cy = sin(ang) * pr
+		var td := _torus_data(pr, tube, 32, 6)
+		var base := verts.size()
+		for v in td["verts"]:
+			verts.append(Vector3(v.x + cx, v.y + cy, v.z))
+		for f in td["faces"]:
+			faces.append({"idx": [base + int(f["idx"][0]), base + int(f["idx"][1]), base + int(f["idx"][2])]})
+	var rim := _torus_data(radius, tube, 64, 6)
+	var rbase := verts.size()
+	for v in rim["verts"]:
+		verts.append(v)
+	for f in rim["faces"]:
+		faces.append({"idx": [rbase + int(f["idx"][0]), rbase + int(f["idx"][1]), rbase + int(f["idx"][2])]})
+	return {"verts": verts, "faces": faces}
+
+# Like _faceted_mesh but WITHOUT the diameter normalisation: sigil parts are
+# sized relative to the (already normalised) core solid, so their local units
+# must survive intact.
+func _raw_faceted_mesh(data: Dictionary) -> ArrayMesh:
+	var verts_in: Array = data["verts"]
+	var faces: Array = data["faces"]
+	var arr := PackedVector3Array()
+	var nrm := PackedVector3Array()
+	for f in faces:
+		var a: Vector3 = verts_in[int(f["idx"][0])]
+		var b: Vector3 = verts_in[int(f["idx"][1])]
+		var c: Vector3 = verts_in[int(f["idx"][2])]
+		var n := (b - a).cross(c - a).normalized()
+		for v in [a, b, c]:
+			arr.append(v)
+			nrm.append(n)
+	var st := []
+	st.resize(ArrayMesh.ARRAY_MAX)
+	st[ArrayMesh.ARRAY_VERTEX] = arr
+	st[ArrayMesh.ARRAY_NORMAL] = nrm
+	var am := ArrayMesh.new()
+	am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, st)
+	return am
+
+func _sigil_mat() -> StandardMaterial3D:
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED  # winding-agnostic: never vanish
+	mat.albedo_color = Color(1.0, 0.85, 0.3)
+	mat.emission_enabled = true
+	mat.emission = Color(1.0, 0.85, 0.3)
+	return mat
+
+# G3.7b: one sigil rig for all three bosses, rebuilt after the first pass got
+# flagged as "a stuck-on neon hat + dull bright hoops":
+#  - BEADED orbital rings: thin torus with fused octahedron beads at evenly
+#    spaced angles. The beads catch the two plane lights facet-by-facet, so the
+#    rings read as machined 3-D tracks instead of flat neon lines.
+#  - the flower-of-life rides its own tilted orbital plane THROUGH the core
+#    centre (z=0, not parked in front): the opaque core occludes its far half,
+#    so it can never blot out the boss, and tilt + precession + spin read as a
+#    real 3-D orbit instead of a hat glued to the head.
+#  - everything is dimmer (alpha ~0.5, gentle emission) so bloom no longer
+#    washes the whole assembly out.
+#  - a shared rig yaw turns the entire system as one coherent mechanism.
+func _build_sigils(mi: MeshInstance3D) -> Dictionary:
+	var rig := Node3D.new()
+	mi.add_child(rig)
+	var r1 := MeshInstance3D.new()
+	r1.mesh = _raw_faceted_mesh(_beaded_ring_data(1.18, 0.016, 12, 0.075))
+	r1.material_override = _sigil_mat()
+	r1.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	rig.add_child(r1)
+	var r2 := MeshInstance3D.new()
+	r2.mesh = _raw_faceted_mesh(_beaded_ring_data(1.02, 0.013, 8, 0.06))
+	r2.material_override = _sigil_mat()
+	r2.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	rig.add_child(r2)
+	var fl := MeshInstance3D.new()
+	fl.mesh = _raw_faceted_mesh(_flower_data(0.8, 0.016))
+	fl.material_override = _sigil_mat()
+	fl.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	rig.add_child(fl)
+	return {"rig": rig, "ring1": r1, "ring2": r2, "flower": fl}
+
+# G3.7b: beaded orbital ring — a thin torus with fused octahedron beads at
+# evenly spaced angles. Bead size is scale-agnostic: the solid's verts are
+# normalised against their own max length before placement.
+func _beaded_ring_data(R: float, tube: float, beads: int, bead_r: float) -> Dictionary:
+	var d: Dictionary = _torus_data(R, tube, 72, 6)
+	var verts: Array = d["verts"]
+	var faces: Array = d["faces"]
+	var octa: Dictionary = Fx3d.solid_data("octa")
+	var om := 0.0
+	for v in octa["verts"]:
+		om = maxf(om, (v as Vector3).length())
+	var bs := bead_r / maxf(om, 0.001)
+	for i in beads:
+		var ang := TAU * float(i) / float(beads)
+		var c := Vector3(cos(ang) * R, sin(ang) * R, 0.0)
+		var base := verts.size()
+		for v in octa["verts"]:
+			verts.append(c + (v as Vector3) * bs)
+		for f in octa["faces"]:
+			faces.append({"idx": [base + int(f["idx"][0]), base + int(f["idx"][1]), base + int(f["idx"][2])]})
+	return {"verts": verts, "faces": faces}
+
+# G3.7: per-frame sigil drive. Spin angles come ACCUMULATED from the boss
+# (boss_visual), so the telegraph rate swell can never whip the rings around
+# the way t*rate(t) did. Colour/flare/burst mirror the boss's own state.
+func _update_sigils(n: Node2D, s: Dictionary) -> void:
+	if not n.has_method("boss_visual"):
+		return
+	var v: Dictionary = n.boss_visual()
+	var col: Color = v.get("col", Color(1.0, 0.85, 0.3))
+	var glow := float(v.get("glow", 0.0))
+	var die := float(v.get("die", 0.0))
+	var t := float(Time.get_ticks_msec()) * 0.001
+	var burst := 1.0 + die * 0.9
+	var rig: Node3D = s["rig"]
+	var r1: MeshInstance3D = s["ring1"]
+	var r2: MeshInstance3D = s["ring2"]
+	var fl: MeshInstance3D = s["flower"]
+	# the whole assembly turns slowly as ONE mechanism ...
+	rig.basis = Basis(Vector3(0.0, 1.0, 0.0), t * 0.06)
+	# ... while each part keeps its own tilted plane + accumulated spin
+	r1.basis = Basis(Vector3.RIGHT, 1.05 + 0.12 * sin(t * 0.23)) * Basis(Vector3(0, 0, 1), float(v.get("s1", 0.0)))
+	r1.scale = Vector3.ONE * burst
+	r2.basis = Basis(Vector3.RIGHT, -0.85 + 0.10 * cos(t * 0.19)) * Basis(Vector3(0, 0, 1), float(v.get("s2", 0.0)))
+	r2.scale = Vector3.ONE * burst
+	# the flower rides its OWN tilted orbital plane through the core centre:
+	# the opaque core occludes its far half (never blots out the boss), and the
+	# tilt + precession + spin read as a real 3-D orbit, not a stuck-on hat.
+	fl.basis = Basis(Vector3.RIGHT, 0.62 + 0.22 * sin(t * 0.11)) * Basis(Vector3(0, 0, 1), float(v.get("sf", 0.0)))
+	fl.scale = Vector3.ONE * (1.0 + die * 0.4)
+	# colour language: ring1 = boss colour, ring2 = complement, flower = pale.
+	# G3.7b: all dimmed — the first pass washed the boss out completely.
+	var col2 := Color.from_hsv(fposmod(Fx3d.color_hue(col) + 0.45, 1.0), 0.75, 1.0)
+	var colf := col.lerp(Color.WHITE, 0.4)
+	var a := clampf(1.0 - die, 0.0, 1.0)
+	var m1: StandardMaterial3D = r1.material_override
+	m1.albedo_color = Color(col.r, col.g, col.b, 0.55 * a)
+	m1.emission = col
+	m1.emission_energy_multiplier = (0.3 + glow * 0.9) * a
+	var m2: StandardMaterial3D = r2.material_override
+	m2.albedo_color = Color(col2.r, col2.g, col2.b, 0.45 * a)
+	m2.emission = col2
+	m2.emission_energy_multiplier = (0.25 + glow * 0.8) * a
+	var mf: StandardMaterial3D = fl.material_override
+	mf.albedo_color = Color(colf.r, colf.g, colf.b, 0.5 * a)
+	mf.emission = colf
+	mf.emission_energy_multiplier = (0.35 + glow * 1.0) * a
 

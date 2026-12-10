@@ -11,6 +11,11 @@ var hp := 260
 var max_hp := 260
 var active := true
 var angle := 0.0
+# G3.7: sigil spin angles are ACCUMULATED per-frame — never t*rate(t), which
+# made the rings whip around every time the telegraph rate oscillated.
+var ring1_spin := 0.0
+var ring2_spin := 0.0
+var flower_spin := 0.0
 var state := "enter"
 var radius := 140.0
 var boss_name := "AEGIS PRIME"
@@ -35,15 +40,62 @@ const PATTERNS := {
 }
 
 func _ready() -> void:
+	# G3.7: Aegis joins the 3-D pipeline — icosahedron shield-dome proxy (px =
+	# its 2-D chroma silhouette, R*0.6 radius) + cage + shared sigil rig.
+	if game != null and game.world3d != null:
+		game.world3d.register_entity_as(self, "aegis", radius * 1.2)
 	position = Vector2(Game.WIDTH + 260.0, Game.HEIGHT * 0.5)
 
 func setup(lvl: int) -> void:
 	hp = 120 + lvl * 28
 	max_hp = hp
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	queue_redraw()
 	hit_flash = maxf(hit_flash - 0.05, 0.0)
+	var tg := 0.0
+	if state == "telegraph":
+		tg = 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.001 * 20.0)
+	var rate := 1.0 + tg * 1.5
+	ring1_spin -= delta * 0.6 * rate
+	ring2_spin += delta * 0.8 * rate
+	flower_spin -= delta * 0.2
+
+# G3.7: make sure the 3-D proxy + sigil rig are always released with the boss.
+func _exit_tree() -> void:
+	if game != null and game.world3d != null:
+		game.world3d.unregister_entity(self)
+
+# G3.7: the boss colour language, shared by the 3-D proxy material and the
+# sigil rig (hp-phase hue -> dying white-out -> telegraph flash -> hit flash).
+func boss_col() -> Color:
+	var t := float(Time.get_ticks_msec()) * 0.001
+	var hp_ratio := float(hp) / float(maxi(1, max_hp))
+	var base_col: Color
+	if hp_ratio > 0.6:
+		base_col = Color(0.15, 0.9, 0.55)
+	elif hp_ratio > 0.3:
+		base_col = Color(0.1, 0.65, 0.75)
+	else:
+		base_col = Color(1.0, 0.15, 0.3)
+	if state == "dying":
+		base_col = base_col.lerp(Color.WHITE, (1.0 - float(dying_timer) / 60.0) * 0.8)
+	if state == "telegraph":
+		base_col = base_col.lerp(Color.WHITE, 0.4 + 0.3 * sin(t * 20.0))
+	base_col = base_col.lerp(Color.WHITE, hit_flash * 0.35)
+	return base_col
+
+# G3.7: the world3d sigil rig reads this every frame — accumulated spin,
+# telegraph glow and death progress; no t*rate jumps anywhere.
+func boss_visual() -> Dictionary:
+	var glow := 0.0
+	if state == "telegraph":
+		glow = 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.001 * 20.0)
+	var die := 0.0
+	if state == "dying":
+		die = clampf(float(dying_timer) / 60.0, 0.0, 1.0)
+	return {"col": boss_col(), "glow": glow, "die": die,
+			"s1": ring1_spin, "s2": ring2_spin, "sf": flower_spin}
 
 func update(target: Vector2) -> void:
 	match state:
@@ -217,24 +269,13 @@ func _draw() -> void:
 	var hue := Fx3d.color_hue(base_col)
 	var sat := minf(0.9, Fx3d.color_sat(base_col) * 1.3)
 	var spin := deg_to_rad(angle) * 0.1 + t * 0.28
-	var d := Fx3d.solid_data("ico")
-	# 3D Aegis: chroma icosahedron shield dome
-	Fx3d.chroma(self, Vector2.ZERO, R * 0.6, spin, -0.5, hue, sat, 1.0, 2.0, 0.2, 0.8, d["verts"], d["faces"], d["edges"])
-	# Sacred-geometry sigil rings (G1.6): 10-point star ring (the icosahedron's
-	# vertex count) + pentagram + flower rosette — the shield's sigil layers.
-	var apr := 0.0
-	if state == "dying":
-		apr = 1.0 - float(dying_timer) / 60.0
-	var atg := 0.0
-	if state == "telegraph":
-		atg = 0.5 + 0.5 * sin(t * 20.0)
-	var aa := (1.0 - apr) * (0.5 + 0.45 * atg)
-	var ax := 1.0 + apr * 0.9 + atg * 0.12
-	# Orbit rings (6d): chroma orbital rings keyed to the icosahedron's vertex
-	# counts (10 + 5 star teeth); spin flares while telegraphing.
-	Fx3d.orbit_ring(self, Vector2.ZERO, R * 1.22 * ax, -t * 0.6 * (1.0 + atg * 1.5), 1.15, hue, minf(0.85, sat * 1.2), 1.0, 1.6, aa, 60, 10)
-	Fx3d.orbit_ring(self, Vector2.ZERO, R * 1.0 * ax, t * 0.8 * (1.0 + atg * 1.5), -1.0, fposmod(hue + 0.4, 1.0), minf(0.8, sat * 1.1), 1.0, 1.3, aa * 0.85, 52, 5)
-	Fx3d.sacred_ring(self, Vector2.ZERO, R * 0.72 * ax, -t * 0.2, base_col, Fx3d.Sacred.FLOWER, 1.0, aa * 0.6)
+	# G3.2: the core solid is a real 3-D proxy (icosahedron shield dome);
+	# 2-D chroma only remains as the no-world3d fallback.
+	if not (game != null and game.world3d != null and game.world3d.has_entity(self)):
+		var d := Fx3d.solid_data("ico")
+		Fx3d.chroma(self, Vector2.ZERO, R * 0.6, spin, -0.5, hue, sat, 1.0, 2.0, 0.2, 0.8, d["verts"], d["faces"], d["edges"])
+	# G3.7: the 2-D sigil rings are RETIRED — the world3d sigil rig (two solid
+	# torus rings + flower-of-life rosette) rides the 3-D proxy instead.
 	# Center core
 	var glow := base_col
 	glow.a = 0.3 + 0.2 * sin(t * 4.0)

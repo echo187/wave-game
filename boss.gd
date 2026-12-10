@@ -8,6 +8,11 @@ var hp := 200
 var max_hp := 200
 var active := true
 var angle := 0.0
+# G3.7: sigil spin angles are ACCUMULATED per-frame — never t*rate(t), which
+# made the rings whip around every time the telegraph rate oscillated.
+var ring1_spin := 0.0
+var ring2_spin := 0.0
+var flower_spin := 0.0
 var state := "enter"  # "enter" | "fight" | "telegraph" | "dying"
 var radius := 120.0
 var boss_name := "SOLSTICE"
@@ -41,9 +46,22 @@ func setup(lvl: int) -> void:
 	hp = 80 + lvl * 20
 	max_hp = hp
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	queue_redraw()
 	hit_flash = maxf(hit_flash - 0.04, 0.0)
+	var tg := 0.0
+	if state == "telegraph":
+		tg = 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.001 * 15.0)
+	var rate := 1.0 + tg * 1.5
+	ring1_spin += delta * 0.7 * rate
+	ring2_spin -= delta * 0.95 * rate
+	flower_spin += delta * 0.18
+
+# G3.7: make sure the 3-D proxy + sigil rig are always released with the boss
+# (main.gd does not unregister bosses itself; mines/darts do it in theirs).
+func _exit_tree() -> void:
+	if game != null and game.world3d != null:
+		game.world3d.unregister_entity(self)
 
 func update(target: Vector2) -> void:
 	if state == "enter":
@@ -184,6 +202,18 @@ func check_hit(b: Vector2, dmg: int, wid: String = "") -> bool:
 func check_col(p: Vector2) -> bool:
 	return p.distance_to(position) < radius
 
+# G3.7: the world3d sigil rig reads this every frame — ACCUMULATED spin angles
+# (no t*rate jumps), the boss colour language, telegraph glow + death progress.
+func boss_visual() -> Dictionary:
+	var glow := 0.0
+	if state == "telegraph":
+		glow = 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.001 * 15.0)
+	var die := 0.0
+	if state == "dying":
+		die = clampf(float(death_timer) / 60.0, 0.0, 1.0)
+	return {"col": boss_col(), "glow": glow, "die": die,
+			"s1": ring1_spin, "s2": ring2_spin, "sf": flower_spin}
+
 # --- Drawing ---
 
 func _draw() -> void:
@@ -236,16 +266,9 @@ func _draw() -> void:
 		# 3D Solstice: chroma dodecahedron core (the sacred solid)
 		var d := Fx3d.solid_data("dodeca")
 		Fx3d.chroma(self, Vector2.ZERO, R * 0.6, spin, -0.5, hue, sat, 1.0, 2.0, 0.2, 0.8, d["verts"], d["faces"], d["edges"])
-	# Sacred-geometry sigil rings (G1.6): 12-point star + hexagram + flower
-	# rosette, counter-rotating; flare on telegraph, burst outward on death.
-	var dpr := float(death_timer) / 60.0
-	var ra := (1.0 - dpr) * (0.5 + 0.45 * telegraph_glow)
-	var rx := 1.0 + dpr * 0.9 + telegraph_glow * 0.1
-	# Orbit rings (6d): chroma hue-stepped orbital rings, counter-precessing;
-	# spin flares up while telegraphing. Flower rosette stays inside.
-	Fx3d.orbit_ring(self, Vector2.ZERO, R * 1.22 * rx, t * 0.7 * (1.0 + telegraph_glow * 1.5), 1.1, hue, minf(0.85, sat * 1.2), 1.0, 1.6, ra, 56, 12)
-	Fx3d.orbit_ring(self, Vector2.ZERO, R * 1.0 * rx, -t * 0.95 * (1.0 + telegraph_glow * 1.5) + 1.2, -0.9, fposmod(hue + 0.45, 1.0), minf(0.8, sat * 1.1), 1.0, 1.3, ra * 0.9, 48, 6)
-	Fx3d.sacred_ring(self, Vector2.ZERO, R * 0.74 * rx, t * 0.18, base_col, Fx3d.Sacred.FLOWER, 1.0, ra * 0.65)
+	# G3.7: the 2-D sigil rings (orbit_ring / sacred_ring lines) are RETIRED —
+	# the world3d sigil rig (two solid torus rings + flower-of-life rosette)
+	# rides the 3-D proxy instead, with accumulated spin and boss-colour drive.
 	# Center glow core
 	var glow := base_col
 	glow.a = 0.25 + 0.15 * sin(t * 4.0)

@@ -11,6 +11,12 @@ var hp := 220
 var max_hp := 220
 var active := true
 var angle := 0.0
+# G3.7: sigil spin angles are ACCUMULATED per-frame — never t*rate(t), which
+# made the rings whip around every time the telegraph rate oscillated.
+# ring2 keeps its old +2.0 rad phase offset from the 2-D rings.
+var ring1_spin := 0.0
+var ring2_spin := 2.0
+var flower_spin := 0.0
 var state := "enter"
 var radius := 130.0
 var boss_name := "MERKABA WARDEN"
@@ -34,14 +40,60 @@ const PATTERNS := {
 }
 
 func _ready() -> void:
+	# G3.7: Merkaba joins the 3-D pipeline — star-tetrahedron proxy (px =
+	# its 2-D chroma silhouette, R*0.62 radius) + cage + shared sigil rig.
+	if game != null and game.world3d != null:
+		game.world3d.register_entity_as(self, "merkaba", radius * 1.2)
 	position = Vector2(Game.WIDTH + 240.0, Game.HEIGHT * 0.5)
 
 func setup(lvl: int) -> void:
 	hp = 100 + lvl * 24
 	max_hp = hp
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	queue_redraw()
+	var tg := 0.0
+	if state == "telegraph":
+		tg = 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.001 * 20.0)
+	var rate := 1.0 + tg * 1.5
+	ring1_spin += delta * 0.85 * rate
+	ring2_spin -= delta * 0.7 * rate
+	flower_spin -= delta * 0.2
+
+# G3.7: make sure the 3-D proxy + sigil rig are always released with the boss.
+func _exit_tree() -> void:
+	if game != null and game.world3d != null:
+		game.world3d.unregister_entity(self)
+
+# G3.7: the boss colour language, shared by the 3-D proxy material and the
+# sigil rig (hp-phase violet -> magenta -> red, dying white-out, telegraph flash).
+func boss_col() -> Color:
+	var t := float(Time.get_ticks_msec()) * 0.001
+	var hp_ratio := float(hp) / float(maxi(1, max_hp))
+	var base_col: Color
+	if hp_ratio > 0.6:
+		base_col = Color(0.62, 0.35, 1.0)
+	elif hp_ratio > 0.3:
+		base_col = Color(0.85, 0.2, 0.9)
+	else:
+		base_col = Color(1.0, 0.15, 0.3)
+	if state == "dying":
+		base_col = base_col.lerp(Color.WHITE, (1.0 - float(dying_timer) / 60.0) * 0.8)
+	if state == "telegraph":
+		base_col = base_col.lerp(Color.WHITE, 0.4 + 0.3 * sin(t * 20.0))
+	return base_col
+
+# G3.7: the world3d sigil rig reads this every frame — accumulated spin,
+# telegraph glow and death progress; no t*rate jumps anywhere.
+func boss_visual() -> Dictionary:
+	var glow := 0.0
+	if state == "telegraph":
+		glow = 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.001 * 20.0)
+	var die := 0.0
+	if state == "dying":
+		die = clampf(float(dying_timer) / 60.0, 0.0, 1.0)
+	return {"col": boss_col(), "glow": glow, "die": die,
+			"s1": ring1_spin, "s2": ring2_spin, "sf": flower_spin}
 
 func update(target: Vector2) -> void:
 	match state:
@@ -204,26 +256,15 @@ func _draw() -> void:
 	var hue := Fx3d.color_hue(base_col)
 	var sat := minf(0.9, Fx3d.color_sat(base_col) * 1.3)
 	var spin := deg_to_rad(angle) * 0.1 + t * 0.24
-	var du := Fx3d.solid_data("tetra")
-	var dd := Fx3d.solid_data("tetra_down")
-	# 3D Merkaba: two interpenetrating chroma tetrahedra
-	Fx3d.chroma(self, Vector2.ZERO, R * 0.62, spin, -0.5, hue, sat, 1.0, 2.0, 0.2, 0.8, du["verts"], du["faces"], du["edges"])
-	Fx3d.chroma(self, Vector2.ZERO, R * 0.62, spin, -0.5, fposmod(hue + 0.5, 1.0), sat, 1.0, 2.0, 0.2, 0.8, dd["verts"], dd["faces"], dd["edges"])
-	# Sacred-geometry sigil rings (G1.6): twin counter-rotating hexagrams
-	# frame the merkaba; a slow flower rosette turns inside them.
-	var mpr := 0.0
-	if state == "dying":
-		mpr = 1.0 - float(dying_timer) / 60.0
-	var mtg := 0.0
-	if state == "telegraph":
-		mtg = 0.5 + 0.5 * sin(t * 20.0)
-	var ma := (1.0 - mpr) * (0.5 + 0.45 * mtg)
-	var mx := 1.0 + mpr * 0.9 + mtg * 0.12
-	# Orbit rings (6d): twin chroma hexagram-modulated orbital rings, spin flares
-	# while telegraphing; slow flower rosette keeps turning inside.
-	Fx3d.orbit_ring(self, Vector2.ZERO, R * 1.2 * mx, t * 0.85 * (1.0 + mtg * 1.5), 1.25, hue, minf(0.9, sat * 1.3), 1.0, 1.6, ma, 56, 6)
-	Fx3d.orbit_ring(self, Vector2.ZERO, R * 1.2 * mx, -t * 0.7 * (1.0 + mtg * 1.5) + 2.0, -1.15, fposmod(hue + 0.5, 1.0), minf(0.9, sat * 1.2), 1.0, 1.3, ma * 0.75, 56, 6)
-	Fx3d.sacred_ring(self, Vector2.ZERO, R * 0.78 * mx, -t * 0.2, base_col, Fx3d.Sacred.FLOWER, 1.0, ma * 0.6)
+	# G3.2: the core solid is a real 3-D proxy (star tetrahedron);
+	# 2-D chroma only remains as the no-world3d fallback.
+	if not (game != null and game.world3d != null and game.world3d.has_entity(self)):
+		var du := Fx3d.solid_data("tetra")
+		var dd := Fx3d.solid_data("tetra_down")
+		Fx3d.chroma(self, Vector2.ZERO, R * 0.62, spin, -0.5, hue, sat, 1.0, 2.0, 0.2, 0.8, du["verts"], du["faces"], du["edges"])
+		Fx3d.chroma(self, Vector2.ZERO, R * 0.62, spin, -0.5, fposmod(hue + 0.5, 1.0), sat, 1.0, 2.0, 0.2, 0.8, dd["verts"], dd["faces"], dd["edges"])
+	# G3.7: the 2-D sigil rings are RETIRED — the world3d sigil rig (two solid
+	# torus rings + flower-of-life rosette) rides the 3-D proxy instead.
 	# Center core
 	var glow := base_col
 	glow.a = 0.3 + 0.2 * sin(t * 4.0)
