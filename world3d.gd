@@ -40,6 +40,19 @@ func _ready() -> void:
 	# G3.1: gameplay proxies live in THIS viewport, so glow must be on here too
 	# or their emissive meshes won't bloom (the 2-D world env is a separate env)
 	env.glow_enabled = true
+	# G3.4: bloom parity - proxies bloomed in the 2-D world env (intensity 1.0 /
+	# bloom 0.45) before the G3.2/3.3 conversion moved them here; on this env's
+	# defaults (0.3 / 0.0) their glow went flat. Near the 2-D grade but dialed
+	# back a touch: ~800 unshaded stars share this glow and the build has no
+	# glow_threshold property to separate them.
+	env.glow_intensity = 0.7
+	env.glow_bloom = 0.22
+	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_ADDITIVE
+	# G3.4: cool ambient lift so key-shadowed facets keep their colour instead of
+	# sinking to black (matches the cool fill light). Unshaded layers (stars,
+	# nebulae, cages) ignore ambient, so only the solids are affected.
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color(0.10, 0.13, 0.22)
 	we.environment = env
 	add_child(we)
 	cam = Camera3D.new()
@@ -188,13 +201,19 @@ func _process(delta: float) -> void:
 	cam.position = Vector3(sin(t * 0.05) * 7.0 + sway.x, cos(t * 0.041) * 5.0 + sway.y,
 			10.0 - warp * 2.2 - focus * 1.4 + pulse * 1.6)
 	cam.fov = 70.0 + warp * 9.0 - focus * 5.0 + pulse * 5.0
-	cam.rotation_degrees = Vector3(sin(t * 0.031) * 1.4, cos(t * 0.026) * 1.4,
-			sin(t * 0.019) * 0.7 - sway.x * 0.04)
+	# G3.4: slight perspective tilt - a constant pitch looking down into the star
+	# field plus a banking roll into horizontal ship velocity. The gameplay plane
+	# is camera-locked (re-derived from cam.basis every frame), so every proxy
+	# stays pixel-pinned; only the deep backdrop actually shifts - a free
+	# "tilted cockpit" read with zero projection changes.
+	cam.rotation_degrees = Vector3(-2.1 + sin(t * 0.031) * 1.4, cos(t * 0.026) * 1.4,
+			-vel.x * 0.0045 + sin(t * 0.019) * 0.7 - sway.x * 0.04)
 	nebs[0].rotate_z(delta * 0.020)    # swirl you can actually see
 	nebs[1].rotate_z(-delta * 0.030)
 	# G3.1: entities live in this scene on the gameplay plane, so keep the
 	# projection fresh while the camera drifts/sways/pulses (cheap: one matrix).
 	_sync_entity_proj()
+	_sync_flash_lights(delta)
 	# region crossfade: dip alpha out, swap the photo, dip back in
 	if pending >= 0:
 		xfade = maxf(xfade - delta / 0.7, 0.0)
@@ -392,6 +411,72 @@ func _ensure_lights() -> void:
 	# DirectionalLight3D shines along its local -Z; look_at orients that axis
 	_key_light.look_at_from_position(_key_light.position, aim, Vector3.UP)
 	_fill_light.look_at_from_position(_fill_light.position, aim, Vector3.UP)
+
+# --- G3.4: dynamic explosion lights ------------------------------------------
+# A pooled OmniLight3D (this build has no PointLight3D) that briefly lights the
+# REAL solids around an explosion: enemy kills, boss phase turns / death, lost
+# lives, the crash itself. Every light lives in the tree from the first use on
+# (idle ones at energy 0) so the forward+ light list never resizes and nothing
+# recompiles. While alive a light is re-positioned each frame through
+# arena_to_world and pushed toward the camera, so it lights front-facing
+# facets instead of sitting inside the solid (inverse-square: at proxy scale
+# ~0.1 units the energies are tiny - tuned for close-range pops).
+const FLASH_POOL := 6
+var _flash_lights: Array = []   # OmniLight3D, parallel to _flash_state
+var _flash_state: Array = []    # {t, life, peak, at: Vector2, zoff: float}
+
+func _ensure_flash_pool() -> void:
+	if not _flash_lights.is_empty():
+		return
+	for i in FLASH_POOL:
+		var L := OmniLight3D.new()
+		L.shadow_enabled = false
+		L.visible = false
+		L.light_energy = 0.0
+		add_child(L)
+		_flash_lights.append(L)
+		_flash_state.append({"t": 0.0, "life": 1.0, "peak": 0.0, "at": Vector2.ZERO, "zoff": 0.3})
+
+# One-shot flash at arena px `at`: `energy` peak, `life` seconds of decay,
+# `rng` = omni range in world units (small = intimate pop, big = boss-scale).
+func flash_light(at: Vector2, col: Color, energy: float, life: float = 0.35, rng: float = 0.65) -> void:
+	_ensure_flash_pool()
+	var idx := -1
+	var worst := 1e9
+	for i in FLASH_POOL:
+		if float(_flash_state[i]["t"]) <= 0.0:
+			idx = i
+			break
+		if float(_flash_state[i]["t"]) < worst:
+			worst = float(_flash_state[i]["t"])
+			idx = i
+	var L: OmniLight3D = _flash_lights[idx]
+	L.light_color = col
+	L.omni_range = rng
+	# hold the light a little in front of the plane (toward the camera) so it
+	# never sits inside the solid it is lighting
+	_flash_state[idx] = {"t": life, "life": life, "peak": energy, "at": at,
+			"zoff": rng * 0.3 + 0.15}
+	L.visible = true
+	L.light_energy = energy
+
+func _sync_flash_lights(delta: float) -> void:
+	if _flash_lights.is_empty():
+		return
+	for i in FLASH_POOL:
+		var st: Dictionary = _flash_state[i]
+		if float(st["t"]) <= 0.0:
+			continue
+		st["t"] = float(st["t"]) - delta
+		var L: OmniLight3D = _flash_lights[i]
+		if float(st["t"]) <= 0.0:
+			L.light_energy = 0.0
+			L.visible = false
+			continue
+		var k := float(st["t"]) / float(st["life"])
+		# quick pop, then a smooth decay (pow keeps it bright for most of the life)
+		L.light_energy = float(st["peak"]) * pow(k, 0.75)
+		L.global_position = arena_to_world(st["at"]) + cam.basis * Vector3(0.0, 0.0, float(st["zoff"]))
 
 func _sync_entity_proj() -> void:
 	if cam == null:

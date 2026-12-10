@@ -306,6 +306,8 @@ func apply_display() -> void:
 		world3d.screen_s = s
 	if bt_vp:
 		bt_vp.size = ws
+	if dof_mat != null:
+		dof_mat.set_shader_parameter("aspect", float(ws.x) / maxf(float(ws.y), 1.0))
 	if bt_quad:
 		bt_quad.size = Vector2(ws)
 	# G2.1 backdrop layer lives OUTSIDE bt_vp (own SubViewport), so the resizes
@@ -432,6 +434,9 @@ func add_flash(col: Color, a: float) -> void:
 func boss_flash(amt: float = 1.0) -> void:
 	if atmo:
 		atmo.boss_flash(amt)
+	# G3.4: phase turns / death throes also flash a real 3-D light at the boss
+	if world3d != null and boss != null and is_instance_valid(boss):
+		world3d.flash_light(boss.position, Color(1.0, 0.62, 0.9), 0.18 * amt, 0.45, 1.1)
 
 func show_banner(text: String, sub: String, col: Color, dur: float = 2.2, slow: bool = false) -> void:
 	banner_text = text
@@ -538,6 +543,8 @@ func _lose_life() -> void:
 	add_shake(14.0)
 	add_hit_stop(4)
 	add_bloom_pulse(1.3)
+	if world3d != null:
+		world3d.flash_light(player.position, Color(0.45, 1.0, 1.0), 0.25, 0.5, 1.3)
 	spawn_ring(player.position, Color(0.4, 1.0, 1.0), 16.0)
 	spawn_ring(player.position, Color(1.0, 1.0, 1.0), 8.0)
 
@@ -583,6 +590,9 @@ func _game_over(play_crash: bool) -> void:
 		add_flash(Color(1.0, 0.3, 0.3), 0.55)
 		add_shake(16.0)
 		add_hit_stop(6)
+		# G3.4: the crash itself gets a 3-D light burst where the ship died
+		if world3d != null and player:
+			world3d.flash_light(player.position, Color(1.0, 0.42, 0.3), 0.4, 0.7, 1.6)
 	last_essence_earned = run_essence
 	Meta.save_autosave(self)  # safety net: keep the last state recoverable
 	if score > hud.high_score:
@@ -1012,6 +1022,13 @@ func sync_region(instant: bool) -> void:
 
 # --- region music: 4 movements crossfaded as regions cycle (region % 4) -----
 var world3d: Node3D            # G2.1: real-3-D backdrop layer (SubViewport)
+# G3.4: focus-blur (fake DoF) on the 3-D layer's display surface — this Godot
+# build's Environment has no dof_blur_* properties, so the defocus is a radial
+# blur shader on bg3d_rect. dof_t eases to 1 while paused; dof_pulse decays
+# after boss deaths; the shader parameter is the max of the two.
+var dof_mat: ShaderMaterial
+var dof_t := 0.0
+var dof_pulse := 0.0
 var bg3d_vp: SubViewport
 var bg3d_rect: TextureRect
 
@@ -1130,6 +1147,12 @@ func _setup_world3d() -> void:
 	bg3d_rect.size = Vector2(Game.WIDTH, Game.HEIGHT)
 	bg3d_rect.z_index = -100
 	add_child(bg3d_rect)
+	# G3.4: radial focus blur on the 3-D layer (see vars above). The 2-D world
+	# and the HUD draw outside this surface, so they stay crisp — Max Payne rule.
+	dof_mat = ShaderMaterial.new()
+	dof_mat.shader = load("res://focus_blur.gdshader")
+	dof_mat.set_shader_parameter("amount", 0.0)
+	bg3d_rect.material = dof_mat
 	if bg != null:
 		bg.visible = false
 		# Seed the region NOW. The nebula billboards start with a plain grey tint
@@ -1450,6 +1473,14 @@ func _process(delta: float) -> void:
 		world3d.set_mood(player.vel if player else Vector2.ZERO, boss != null,
 				maxf(chrono_blend, 1.0 if (player and player.is_boosting) else 0.0))
 	_update_bullet_time()
+	# G3.4: focus pull. Pausing softly defocuses the 3-D world (the camera leans
+	# away from the frozen action); a boss death gives a short pulse. The shader
+	# early-outs at amount ~ 0, so normal play pays nothing for it.
+	var dof_target := 1.0 if state == "paused" else 0.0
+	dof_t = lerpf(dof_t, dof_target, 1.0 - exp(-delta * 7.0))
+	dof_pulse = maxf(dof_pulse - delta * 0.9, 0.0)
+	if dof_mat != null:
+		dof_mat.set_shader_parameter("amount", clampf(maxf(dof_t, dof_pulse), 0.0, 1.0))
 	acc = minf(acc + delta * time_scale, 0.25)
 	if hit_stop_frames > 0:
 		# hit-stop: freeze the simulation for a few frames on big impacts
@@ -1630,6 +1661,9 @@ func step_game() -> void:
 					play_sound("boom")
 					add_shake(7.0)
 					add_hit_stop(2)
+					# G3.4: explosion light — pops the nearby real solids for a few frames
+					if world3d != null:
+						world3d.flash_light(e.position, Color(1.0, 0.72, 0.42), 0.06, 0.35, 0.65)
 					player.add_xp(16 + player.level * 2)
 					# essence drops (each enemy type pays its own value)
 					spawn_shards(e.position, e.shard_base, 2)
@@ -1730,6 +1764,10 @@ func step_game() -> void:
 			add_shake(20.0)
 			add_hit_stop(8)
 			add_bloom_pulse(2.0)
+			# G3.4: the death throes get a real 3-D light burst + brief defocus
+			dof_pulse = 0.85
+			if world3d != null:
+				world3d.flash_light(boss_pos, Color(1.0, 0.85, 0.5), 0.9, 1.0, 2.4)
 			var banner_text := "WAVE %d" % level
 			var banner_sub := "ENEMIES GROW STRONGER"
 			var banner_col := Color(0.4, 1.0, 1.0)

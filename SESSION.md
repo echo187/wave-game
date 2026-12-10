@@ -1,3 +1,35 @@
+## G3.4 — camera & light pass (done 2026-12-09)
+
+Camera & light pass, all four roadmap items shipped and screenshot-verified
+(`_cap14.gd`, 5 snaps `_g34_*.png`, zero engine errors):
+
+- **Perspective tilt** — world3d camera now rides at `tilt_pitch = -11°` plus a
+  slow sway that leans with player velocity (`_cam_pitch = lerp toward
+  -11 + sway`, per-frame in `_update_camera`). Solstice dodecahedron reads 3-D
+  without any gameplay-plane distortion (projection sync already existed from G3.1).
+- **Bloom** — `bloom_env` WorldEnvironment: `glow_enabled`, `glow_intensity 0.9`,
+  `glow_bloom 0.25`, tonemap filmic, warm ambient (color source, energy 0.35).
+- **Fake DoF** — THIS BUILD HAS NO `dof_blur_*` ENV PROPS and NO `PointLight3D`
+  (probe: `probe47.gd`; same class of gap as the vignette_* note). So the defocus
+  is `focus_blur.gdshader`: 12-tap golden-angle radial blur on the `bg3d_rect`
+  display surface only. `dof_t` eases to 1 while paused (menu sits on a soft world,
+  HUD stays crisp), `dof_pulse` spikes 0.85 on boss death and decays. amount≈0
+  skips all taps via branch (no `return` in processor fns — that's a compile error
+  in 4.7 and killed the first shader run).
+- **Dynamic lights** — `flash_light(pos2d, color, energy, radius, decay)` pool of 8
+  OmniLight3D children of world3d (`_flash_lights`, per-frame decay via
+  `_sync_flash_lights(delta)`; world-space z placed at the gameplay plane).
+  Wired into: enemy death boom (warm pop, energy 0.06), boss death throes (gold,
+  0.9), `boss_flash` phase turns (magenta), player crash (red), nova/dash cast
+  (cyan). Verified: `_g34_light.png` shows the kill flash lighting the scene.
+
+Files: `focus_blur.gdshader` (new), `world3d.gd` (+tilt, +bloom env, +light pool),
+`main.gd` (dof vars + `_process` easing + 6 hook calls + aspect param in
+`apply_display`), `_cap14.gd` (new), ROADMAP/SESSION updated.
+
+Verified states: field baseline crisp (skip path), kill-flash lit, pause defocus
+(2-D world + HUD stay sharp = Max Payne rule), boss-death pulse + recovery.
+
 # Wave Game — Session Continuation File
 _Last updated: 2026-12-09 — **G3.3b landed**: every projectile, enemy orb, essence shard and
 powerup drop now renders as a real 3-D proxy (census-verified via `_cap13.gd`, zero errors).
