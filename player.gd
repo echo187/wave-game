@@ -243,15 +243,16 @@ func _draw() -> void:
 		ac.a = 0.8
 		draw_arc(off, 48.0, -PI / 2.0, -PI / 2.0 + TAU * charge, 48, ac, 2.5)
 
-# G3.2b: 3-D visual handed to the proxy each frame. The Sierpinski apex is
-# local +Y, so in-plane aim is a rotation about the plane NORMAL (+/-Z) -
-# rotating about UP (the old bug) can never move +Y, which is why the ship
-# spun in place instead of pointing at the mouse. Canvas +Y is down, the 3-D
-# camera is +Y-up, hence the negative sign. Verified: facing 0 -> apex +X,
-# facing PI/2 (mouse below) -> apex -Y. Roll about the nose axis fixes
-# (0,1,0), so the nose direction is untouched by the idle spin + bank.
+# G3.2b/G3.6: 3-D visual handed to the proxy each frame. The Sierpinski apex
+# is local +Y, so in-plane aim is a rotation about the plane normal (+Z).
+# GOTCHA (G3.6): Vector3.FORWARD is (0,0,-1) in Godot, so the old
+# Basis(Vector3.FORWARD, ...) rotated about -Z and MIRRORED the aim (mouse
+# right -> nose left). Vector3.BACK (+Z) gives right-handed screen-space
+# rotations. Verified: facing 0 (mouse right) -> apex +X; facing PI/2 (mouse
+# down, canvas +y) -> apex -Y (world down). Roll about the nose axis (+Y)
+# fixes (0,1,0), so the nose direction is untouched by spin + bank.
 func entity_visual() -> Dictionary:
-	var aim := Basis(Vector3.FORWARD, -facing - PI / 2.0)
+	var aim := Basis(Vector3.BACK, -facing - PI / 2.0)
 	# lateral speed along the facing line -> bank (G3.2 ask: ship banks from speed)
 	var lat := Vector2.RIGHT.rotated(facing).dot(vel) / 420.0
 	var roll := spin_phase * 0.35 + clampf(lat, -1.0, 1.0) * 0.4

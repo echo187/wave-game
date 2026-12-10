@@ -32,9 +32,9 @@ Goal: gameplay lives in the same true-3-D scene as the backdrop, not behind it.
 | ~~G3.2~~ | ~~Player ship + bosses~~ as 3-D meshes — **done 2026-12-09** (`e699048` + G3.3a `5c82294`: faceted per-face-normal solids, mouse aim, boss scale fix, all six enemy types converted) | reuses `_ship` meshes already in the repo |
 | ~~G3.3~~ | Bullets, enemy fire, powerups, essence shards → 3-D proxies — **done 2026-12-09** (G3.3b: octa bullet heads, ebullet orbs, diamond shards, per-type drop solids + cages). Particles + WaveWall remain 2-D by design | keep the 2-D hitbox math untouched |
 | ~~G3.4~~ | ~~Camera & light pass~~ — **done 2026-12-09** (camera tilt −11°+sway, glow/bloom env, 8-light OmniLight3D pool w/ per-event flash, radial-blur fake DoF on pause + boss-death pulse. NOTE: this build's Environment has no `dof_blur_*` props or `PointLight3D` — verified, DoF is a shader on the bg3d_rect surface) | `focus_blur.gdshader` + `world3d._flash_light` |
-| G3.5 | HUD stays a 2-D overlay (scaled by `apply_display`); arena bounds visualized as a 3-D grid/rim instead of screen-edge letterbox | removes the last "2-D lines" tells |
+| ~~G3.5~~ | ~~Arena bounds visualized~~ — **done 2026-12-09** (grid/rim/brackets removed per the standing G2.0 "no lines" order; the edge is now a single additive gradient glow quad + the 2-D letterbox veils — LIGHT, not drawn lines). Also G3.6: `Vector3.FORWARD` is (0,0,−1), so the ship aim basis mirrored left↔right — switched to `Vector3.BACK`; snap harness pins the cursor for verification | `arena_glow.gdshader` + `player.entity_visual()` |
 
-Order of attack: ~~6b → 6c → (6d/6e)~~ ~~G3.1~~ ~~G3.2~~ ~~G3.3~~ ~~G3.4~~ **all done 2026-12-09** → **G3.5 (HUD overlay + 3-D arena rim)**
+Order of attack: ~~6b → 6c → (6d/6e)~~ ~~G3.1~~ ~~G3.2~~ ~~G3.3~~ ~~G3.4~~ ~~G3.5~~ **all done 2026-12-09**
 — motion + boss music were the highest impact-per-effort; next up is the 3-D conversion sweep.
 
 ---

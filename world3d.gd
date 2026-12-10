@@ -244,6 +244,12 @@ var _ents: Dictionary = {}      # Node2D -> MeshInstance3D (one proxy per entity
 var _ent_kind: Dictionary = {}  # node -> proxy mesh kind ('octa'/'ship'/'merkaba'/'dodeca')
 var _key_light: DirectionalLight3D   # G3.2b: plane-locked key light (facet contrast)
 var _fill_light: DirectionalLight3D  # G3.2b: dim cool fill from the opposite side
+# G3.5: the arena boundary as real 3-D geometry on the gameplay plane — a bright
+# rim line + corner brackets + outer glow strip, plus a faint breathing grid.
+# One Node3D whose transform re-derives from the camera every frame (same path
+# as entity proxies), geometry built once in arena-pixel coords.
+var _arena_rim: Node3D
+var _glow_mat: ShaderMaterial
 var screen_s := 1.0             # 2-D layer screen scale, pushed by main.apply_display
 var cam2d: Camera2D             # G3.1: live 2-D game camera (pushed by main): the
                                 # plane anchors on its view centre and scales by its
@@ -412,6 +418,51 @@ func _ensure_lights() -> void:
 	_key_light.look_at_from_position(_key_light.position, aim, Vector3.UP)
 	_fill_light.look_at_from_position(_fill_light.position, aim, Vector3.UP)
 
+# G3.5 (revised): build the arena edge once (lazy; per-frame sync).
+# Local space = arena pixels, origin at arena centre, +z toward the camera.
+# One additive gradient quad at z=-2 glows at the boundary and fades both
+# ways - LIGHT, not drawn lines (standing "no lines" order, G2.0): no grid,
+# no rim line, no brackets. The 2-D veils outside finish the read.
+func _ensure_arena_rim() -> void:
+	if _arena_rim != null and is_instance_valid(_arena_rim):
+		return
+	_arena_rim = Node3D.new()
+	_arena_rim.name = "ArenaRim"
+	add_child(_arena_rim)
+	var hw := float(Game.WIDTH) * 0.5
+	var hh := float(Game.HEIGHT) * 0.5
+	# G3.5 revised (standing "no lines" order, G2.0): the arena edge is LIGHT,
+	# not drawn lines. One additive gradient quad glows at the boundary and
+	# fades both ways - no grid, no rim line, no corner brackets. The 2-D veils
+	# outside finish the read as "space falls away from the field".
+	var go := 30.0
+	var gq := QuadMesh.new()
+	gq.size = Vector2(hw * 2.0 + go * 2.0, hh * 2.0 + go * 2.0)
+	var gmi := MeshInstance3D.new()
+	gmi.mesh = gq
+	gmi.position = Vector3(0.0, 0.0, -2.0)
+	_glow_mat = ShaderMaterial.new()
+	_glow_mat.shader = load("res://arena_glow.gdshader")
+	_glow_mat.set_shader_parameter("quad_size", gq.size)
+	_glow_mat.set_shader_parameter("arena_size", Vector2(hw * 2.0, hh * 2.0))
+	gmi.material_override = _glow_mat
+	_arena_rim.add_child(gmi)
+
+# G3.5: per-frame — ride the glow on the camera-locked plane (same anchor as
+# entity proxies) and breathe it. Cheap: one transform + one uniform.
+func _update_arena_rim() -> void:
+	_ensure_arena_rim()
+	if cam == null:
+		return
+	var c: Vector2 = Game.CENTER
+	if is_instance_valid(cam2d):
+		c = cam2d.position + cam2d.offset
+	var s := _px2u
+	_arena_rim.global_transform = Transform3D(
+			cam.basis.scaled(Vector3(s, s, s)), arena_to_world(c))
+	if _glow_mat != null:
+		_glow_mat.set_shader_parameter("pulse", 0.5 + 0.5 * sin(t * 1.7))
+
 # --- G3.4: dynamic explosion lights ------------------------------------------
 # A pooled OmniLight3D (this build has no PointLight3D) that briefly lights the
 # REAL solids around an explosion: enemy kills, boss phase turns / death, lost
@@ -483,6 +534,7 @@ func _sync_entity_proj() -> void:
 		return
 	_update_plane()
 	_ensure_lights()
+	_update_arena_rim()
 	for n in _ents.keys():
 		if not is_instance_valid(n):
 			_ents.erase(n)

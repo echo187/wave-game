@@ -1,3 +1,26 @@
+## G3.5/G3.6 — arena edge as light (not lines) + ship aim axis fix (done 2026-12-09)
+
+Two user-reported defects fixed and capture-verified (`_cap15.gd`, snaps
+`_g35_rim.png` / `_g35_boss.png` @ 1600×700 side-veil window, zero engine errors):
+
+- **"No lines" restored (G3.5 revised)** — the G3.5 arena grid/rim-line/corner
+  brackets were exactly the "lines someone drew on the screen" look the user
+  rejected back at G2.0 (`a75a5e8`). All three line systems deleted
+  (`arena_grid.gdshader` removed). The boundary is now ONE additive gradient
+  quad (`arena_glow.gdshader`): alpha peaks on the arena rectangle and fades
+  over 30px both ways, premultiplied `blend_add`, `depth_draw_never`. Reads as
+  light falling away from the field; the 2-D letterbox veils finish it. No
+  drawn lines anywhere.
+- **Ship aim was mirrored (G3.6)** — the G3.2b "fix" used
+  `Basis(Vector3.FORWARD, ...)`, but Godot's `Vector3.FORWARD` is **(0,0,−1)**,
+  so the rotation ran about −Z and flipped left↔right (mouse right → nose
+  left). The old "verification" was hand-math that assumed the wrong axis
+  convention. Now `Basis(Vector3.BACK, -facing - PI/2)` — verified:
+  facing 0 → apex +X, facing π/2 → apex −Y (world down). Lesson: verify basis
+  math against Godot's axis convention, not from memory.
+- **Harness improvement** — `_cap15.gd` parks the cursor down-right of the ship
+  at frame 30 (via inverse `_mouse_to_world`) so aim is checkable in the snap.
+
 ## G3.4 — camera & light pass (done 2026-12-09)
 
 Camera & light pass, all four roadmap items shipped and screenshot-verified

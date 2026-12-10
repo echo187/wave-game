@@ -1419,22 +1419,50 @@ func spawn_particle(x: Vector2, col: Color) -> void:
 	add_world(p)
 	particles.append(p)
 
+# G3.5: one letterbox side as an 8-band gradient. Alpha ramps 0 -> 0.92 over
+# `gz` px away from the arena edge (`edge`, on axis `vert`), so the space beyond
+# the 3-D rim fades to black instead of being a flat bar; content far outside
+# (spawn runways) stays hidden. `side` = +1 when distance grows along +axis.
+func _veil_bar(r: Rect2, vert: bool, edge: float, side: int, col: Color) -> void:
+	var gz := 160.0
+	var n := 8
+	var span := r.size.y if vert else r.size.x
+	var step := span / float(n)
+	for i in range(n):
+		var c0 := (r.position.y if vert else r.position.x) + step * float(i)
+		var mid := c0 + step * 0.5
+		var dist := (mid - edge) * float(side)
+		var a := 0.92 * clampf(dist / gz, 0.0, 1.0)
+		if a <= 0.004:
+			continue
+		col.a = a
+		var rr := r
+		if vert:
+			rr.position.y = c0
+			rr.size.y = step + 0.5
+		else:
+			rr.position.x = c0
+			rr.size.x = step + 0.5
+		draw_rect(rr, col)
+	col.a = 1.0
+
 func _draw() -> void:
 	var ws := Vector2(DisplayServer.window_get_size())
-	# letterbox bars for non-4:3 windows: drawn under the world quad, which is
-	# transparent outside the arena, so the bars show through and hide spawn
-	# runways + any world content beyond the play field
+	# G3.5: the arena edge is now a 3-D rim/grid (world3d._arena_rim); outside it
+	# the window veil ramps to near-black instead of flat letterbox bars. Drawn
+	# under the world quad (transparent outside the arena) so it still hides the
+	# spawn runways, but reads as "space falls away from the field".
 	var aw := float(Game.WIDTH) * screen_s
 	var ah := float(Game.HEIGHT) * screen_s
 	var ox := (ws.x - aw) * 0.5
 	var oy := (ws.y - ah) * 0.5
 	var bar := Color(0.0, 0.0, 0.012)
 	if ox > 0.5:
-		draw_rect(Rect2(0.0, 0.0, ox, ws.y), bar)
-		draw_rect(Rect2(ox + aw, 0.0, ws.x - ox - aw, ws.y), bar)
+		_veil_bar(Rect2(0.0, 0.0, ox, ws.y), false, ox, -1, bar)
+		_veil_bar(Rect2(ox + aw, 0.0, ws.x - ox - aw, ws.y), false, ox + aw, 1, bar)
 	if oy > 0.5:
-		draw_rect(Rect2(ox, 0.0, aw, oy), bar)
-		draw_rect(Rect2(ox, oy + ah, aw, ws.y - oy - ah), bar)
+		_veil_bar(Rect2(ox, 0.0, aw, oy), true, oy, -1, bar)
+		_veil_bar(Rect2(ox, oy + ah, aw, ws.y - oy - ah), true, oy + ah, 1, bar)
 	if flash_a > 0.0:
 		var c := flash_col
 		c.a = flash_a
