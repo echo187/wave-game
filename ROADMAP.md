@@ -29,12 +29,12 @@ Goal: gameplay lives in the same true-3-D scene as the backdrop, not behind it.
 | Slice | What moves | Strategy |
 |-------|-----------|----------|
 | ~~G3.1~~ | **Pipeline proof** — convert ONE enemy type (octa_dart) to a real `MeshInstance3D` inside `world3d`'s scene, with a projection helper mapping arena 2-D coords → 3-D space on the gameplay plane. Collisions stay 2-D | validates depth, lighting, bloom interop before mass conversion |
-| G3.2 | Player ship + bosses (icosahedron aegis, merkaba, dodeca golem) as 3-D meshes; ship bank/roll from velocity | reuses `_ship` meshes already in the repo |
-| G3.3 | Bullets, enemy fire, particles, powerups, essence shards → 3-D point/quad/mesh instances (MultiMesh where counts are high) | keep the 2-D hitbox math untouched |
+| ~~G3.2~~ | ~~Player ship + bosses~~ as 3-D meshes — **done 2026-12-09** (`e699048` + G3.3a `5c82294`: faceted per-face-normal solids, mouse aim, boss scale fix, all six enemy types converted) | reuses `_ship` meshes already in the repo |
+| ~~G3.3~~ | Bullets, enemy fire, powerups, essence shards → 3-D proxies — **done 2026-12-09** (G3.3b: octa bullet heads, ebullet orbs, diamond shards, per-type drop solids + cages). Particles + WaveWall remain 2-D by design | keep the 2-D hitbox math untouched |
 | G3.4 | Camera & light pass — slight perspective tilt, bloom, optional DoF on pause/boss-death, dynamic lights on explosions | `WorldEnvironment` tuning |
 | G3.5 | HUD stays a 2-D overlay (scaled by `apply_display`); arena bounds visualized as a 3-D grid/rim instead of screen-edge letterbox | removes the last "2-D lines" tells |
 
-Order of attack: ~~6b → 6c → (6d/6e)~~ ~~G3.1~~ **done 2026-12-09** → **G3.2 → …**
+Order of attack: ~~6b → 6c → (6d/6e)~~ ~~G3.1~~ ~~G3.2~~ ~~G3.3~~ **all done 2026-12-09** → **G3.4 (camera & light pass) → G3.5 (HUD overlay + 3-D arena rim)**
 — motion + boss music were the highest impact-per-effort; next up is the 3-D conversion sweep.
 
 ---

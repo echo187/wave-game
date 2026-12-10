@@ -1,7 +1,8 @@
 # Wave Game — Session Continuation File
-_Last updated: 2026-12-09 — **G3.1 pipeline proof landed**: octa_dart renders as a real
-MeshInstance3D inside world3d's scene, projected pixel-exact onto a camera-locked gameplay
-plane (0.00 px proj error, ≤1.2 px rendered-centroid error, `_cap12.gd`). Next: G3.2._
+_Last updated: 2026-12-09 — **G3.3b landed**: every projectile, enemy orb, essence shard and
+powerup drop now renders as a real 3-D proxy (census-verified via `_cap13.gd`, zero errors).
+The full 3-D handoff covers ship, all six enemies, boss, bullets/shards/drops; only WaveWall
+(cell barrier) and particles stay 2-D by design. Next: G3.4 camera & light pass._
 
 > **Read this first:** ROADMAP.md is the source of truth for what exists and what's open.
 > This file is the running log of decisions + gotchas. Both were refreshed 2026-12-08.
@@ -25,6 +26,24 @@ plane (0.00 px proj error, ≤1.2 px rendered-centroid error, `_cap12.gd`). Next
 - `game_constants.gd` — autoload (WIDTH/HEIGHT/CENTER, mod data)
 
 ## Done + approved by user
+- **G3.2b + G3.3a + G3.3b — 3-D conversion sweep done** (2026-12-09, commits `e699048`,
+  `5c82294`, + this one): ship aims at the mouse (true facing), enemies render as faceted
+  per-face-normalled solids (`_faceted_mesh`: unindexed tris + explicit normals kill the
+  "washed-out square" look), boss scale double-count fixed. Six enemy types converted to
+  proxies: chaser=tetra 68px, mine=merkaba 68px (dual-hue + gen-1 shard `scale`), spinner=ico
+  52px, nova=stellated star 48px (`_star_data`), golem=dodeca 84px; WaveWall stays 2-D (cell
+  barrier, not a solid). G3.3b: projectiles → octa heads (`bullet`, px 10-24 by type), enemy
+  orbs → octa (`ebullet` 12px), essence shards → diamond bipyramid (`shard` 16px, `_shard_mesh`),
+  powerup drops → per-type solids (`drop` 26px: `_drop_mesh` shield=ico/invincible=merkaba/
+  speed=star/health=tetra/energy=sierp/stamina=cube/xp+weapon=octa) with matching tinted cages.
+  `_sync_entity_proj` refactored to the shared `entity_visual()` contract (spin/col/scale/**off**
+  keys; `off` is arena-px bob converted by live `_px2u`) with `dart_visual` kept as OctaDart-only
+  fallback. Every small entity spawns with `.game = self` set BEFORE `add_child` so its `_ready`
+  registers (`current_scene` is null under `-s` harnesses — that's why the back-ref is mandatory).
+  2-D `_draw` gated by `has_entity()` (bullets keep only the trail line under the head).
+  **Gotchas:** `Object.get()` takes ONE arg in 4.7 (no default — null-guard instead);
+  harness census must run at f48 BEFORE the f50 boss trigger (boss entrance wipes the field);
+  `--check-only` on a lone script false-positives `Identifier not found: Game` (autoload).
 - **G3.1 pipeline proof — octa_dart in true 3-D** (2026-12-09): dart 2-D nodes self-register a
   `MeshInstance3D` proxy with `world3d` (`_ready`/`_exit_tree`); `world3d` re-projects every proxy
   each frame onto a **camera-locked gameplay plane** (PLANE_DIST 2.0 in front of the backdrop
