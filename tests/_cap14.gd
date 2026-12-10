@@ -1,7 +1,7 @@
 extends SceneTree
 # G3.4 verification: field (bloom/tilt baseline) -> enemy-kill light ->
 # pause defocus -> boss-death light + DoF pulse. Run:
-#   timeout 180 "C:/tools/Godot_v4.7.2-stable_win64.exe" --path . -s _cap14.gd > _cap14.log 2>&1
+#   timeout 180 "C:/tools/Godot_v4.7.2-stable_win64.exe" --path . -s tests/_cap14.gd > _cap14.log 2>&1
 var main
 var f := 0
 

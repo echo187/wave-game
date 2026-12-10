@@ -1,7 +1,7 @@
 extends SceneTree
 # G3.5 verification: arena rim + grid + gradient veil on a non-arena-ratio
 # window (1600x900 -> side veils visible), field + Solstice boss snaps. Run:
-#   timeout 240 "C:/tools/Godot_v4.7.2-stable_win64.exe" --path . -s _cap15.gd > _cap15.log 2>&1
+#   timeout 240 "C:/tools/Godot_v4.7.2-stable_win64.exe" --path . -s tests/_cap15.gd > _cap15.log 2>&1
 var main
 var f := 0
 

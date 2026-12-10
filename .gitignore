@@ -21,3 +21,10 @@ test_output.txt
 # --- OS / editor cruft ---
 .DS_Store
 Thumbs.db
+
+# --- Housekeeping (2026-12-09) ---
+# Legacy Python prototypes moved out of the repo
+archive/
+# Regenerable harness run outputs
+_*.txt
+_*.out

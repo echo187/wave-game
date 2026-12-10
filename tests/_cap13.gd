@@ -1,7 +1,7 @@
 extends SceneTree
 # G3.2 triage: one of every enemy type at known spots + shards + drops,
 # full entity/proxy census, snap. Run:
-#   timeout 120 "C:/tools/Godot_v4.7.2-stable_win64.exe" --path . -s _cap13.gd
+#   timeout 120 "C:/tools/Godot_v4.7.2-stable_win64.exe" --path . -s tests/_cap13.gd
 var main
 var f := 0
 

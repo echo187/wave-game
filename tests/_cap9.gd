@@ -1,6 +1,6 @@
 extends SceneTree
 # G2-batch verification: 16:9 menu, powerup solids (spike clamp), boss sigils
-# in 3-D. Windowed run: Godot --path . -s _cap9.gd
+# in 3-D. Windowed run: Godot --path . -s tests/_cap9.gd
 
 var main
 var f := 0

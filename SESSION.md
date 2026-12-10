@@ -1,3 +1,23 @@
+## Housekeeping — repo tidy (done 2026-12-09)
+
+No gameplay change. Repo hygiene pass, verified with a headless Godot scan
+(`--headless --quit`, exit 0, no script errors):
+
+- **`tests/`** — all capture/test harnesses moved out of the root: `_cap5..16.gd`,
+  `_test_*.gd`, `_probe*.gd`, `_dbg.gd`, `_caps.gd` + the five scratch scenes
+  (`_t3/_panel/_ship/shot2/test.tscn`). Their `res://` script refs updated;
+  run commands are now `Godot --path . -s tests/_capNN.gd`.
+- **Deleted** — ~34 MB of regenerable `_*.png` captures + orphan `.import` stubs,
+  `shots/`/`_shots/`, orphan `.uid` files (`_cap3d`, `_probe_audio`), and scratch
+  run outputs (`_diag.txt`, `_nb_out.txt`, `_out.txt`, `_pacing.out`, logs).
+  Tracked `_g34_*_s.jpg` verification shots kept.
+- **`archive/`** — legacy Python prototypes (`Wave Game/` folder) moved here and
+  gitignored.
+- **`.gitignore`** — added `archive/`, `_*.txt`, `_*.out`.
+- **Git ownership** — repo is owned by `CHONKY\Echo` but work now runs as
+  `echoe`; `safe.directory = C:/wave-game` added to BOTH `C:\Users\Echo`
+  and `C:\Users\echoe` `.gitconfig` so git works under either account.
+
 ## G3.5/G3.6 — arena edge as light (not lines) + ship aim axis fix (done 2026-12-09)
 
 Two user-reported defects fixed and capture-verified (`_cap15.gd`, snaps

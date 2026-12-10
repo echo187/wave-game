@@ -1,7 +1,7 @@
 extends SceneTree
 # 6b-6e verification capture: menu swirl pair, play drift pair, powerup solids
 # (6e), boss orbit rings (6d), boss music A/B phase crossfade (6c).
-# Run: timeout 60 "C:/tools/Godot_v4.7.2-stable_win64.exe" --path . -s _cap11.gd
+# Run: timeout 60 "C:/tools/Godot_v4.7.2-stable_win64.exe" --path . -s tests/_cap11.gd
 
 var main
 var f := 0
