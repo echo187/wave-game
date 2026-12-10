@@ -326,6 +326,12 @@ func _solid_mesh(kind: String, n: Node2D = null) -> ArrayMesh:
 			return _solid_mesh_of("tetra")
 		"spinner":
 			return _solid_mesh_of("ico")
+		"striker":
+			return _solid_mesh_of("tetra_down")
+		"bulwark":
+			return _solid_mesh_of("dodeca")
+		"skitter":
+			return _solid_mesh_of("hexa")
 		"nova":
 			# G3.3: stellated-star stand-in (octa core + 6 axis spikes)
 			var sd: Dictionary = _star_data()
@@ -366,6 +372,12 @@ func _ent_mat(n: Node2D) -> StandardMaterial3D:
 		base = Color.from_hsv(0.99, 0.9, 1.0)
 	elif kind == "spinner":
 		base = Color.from_hsv(0.75, 0.85, 1.0)
+	elif kind == "striker":
+		base = Color.from_hsv(0.55, 0.85, 1.0)
+	elif kind == "skitter":
+		base = Color.from_hsv(0.45, 0.85, 1.0)
+	elif kind == "bulwark":
+		base = Color(0.6, 0.78, 1.0)
 	elif kind == "nova":
 		base = Color.from_hsv(0.13, 0.9, 1.0)
 	elif kind == "dodeca":
@@ -599,7 +611,7 @@ func register_entity(n: Node2D) -> void:
 	# structures already read as solids). Parented to the proxy so it inherits
 	# position + basis; its own unshaded material keeps the wire bright.
 	var kind := str(_ent_kind.get(n, {}).get("kind", "dart"))
-	if kind in ["dart", "dodeca", "boss", "aegis", "merkaba", "mine", "chaser", "spinner", "nova", "drop"]:
+	if kind in ["dart", "dodeca", "boss", "aegis", "merkaba", "mine", "chaser", "spinner", "nova", "drop", "striker", "bulwark", "skitter"]:
 		var solid := "octa"
 		if kind in ["dodeca", "boss"]:
 			solid = "dodeca"
@@ -611,6 +623,12 @@ func register_entity(n: Node2D) -> void:
 			solid = "tetra"
 		elif kind == "spinner":
 			solid = "ico"
+		elif kind == "striker":
+			solid = "tetra_down"
+		elif kind == "bulwark":
+			solid = "dodeca"
+		elif kind == "skitter":
+			solid = "hexa"
 		# cage tint follows the enemy's 2-D identity hue
 		var cage_cols := Color(1.0, 0.85, 0.3)
 		if kind == "chaser":
@@ -619,6 +637,12 @@ func register_entity(n: Node2D) -> void:
 			cage_cols = Color(0.75, 0.5, 1.0)
 		elif kind == "mine":
 			cage_cols = Color(1.0, 0.35, 0.4)
+		elif kind == "striker":
+			cage_cols = Color(0.4, 0.9, 1.0)
+		elif kind == "skitter":
+			cage_cols = Color(0.5, 1.0, 0.6)
+		elif kind == "bulwark":
+			cage_cols = Color(0.65, 0.8, 1.0)
 		elif kind == "aegis":
 			cage_cols = Color(0.45, 0.85, 1.0)  # shield-blue cage for the dome
 		var cage := MeshInstance3D.new()

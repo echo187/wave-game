@@ -1410,7 +1410,8 @@ func add_bullet(x: Vector2, ang: float, t: String) -> void:
 	bullets.append(b)
 
 # Weighted spawn table; new enemy types unlock as waves deepen.
-#   dart (L1+) · spinner (L2+) · nova (L3+) · golem (L4+)
+#   dart (L1+) · spinner (L2+) · skitter (L2+) · nova (L3+) · striker (L3+)
+#   golem (L4+) · bulwark (L4+)
 func spawn_enemy() -> void:
 	var pool: Array = []
 	pool.append(["wall", 30.0])
@@ -1419,10 +1420,16 @@ func spawn_enemy() -> void:
 	pool.append(["dart", 16.0])
 	if level >= 2:
 		pool.append(["spinner", 12.0])
+		# G4.1: skitters weave through aimed fire — they pair with spinners
+		pool.append(["skitter", 10.0])
 	if level >= 3:
 		pool.append(["nova", 10.0])
+		# G4.1: strikers hold station and burst — pressure without contact
+		pool.append(["striker", 10.0])
 	if level >= 4:
 		pool.append(["golem", 8.0])
+		# G4.1: bulwarks are slow HP-sponge walls of a body
+		pool.append(["bulwark", 7.0])
 	var total := 0.0
 	for e in pool:
 		total += e[1]
@@ -1462,11 +1469,17 @@ func _setpiece_script(kind: String) -> Array:
 				s.append([320.0 + r1[0], "chaser", W + 40.0 + r1[0] * 6.0, cy + r1[1]])
 			for i in 3:
 				s.append([470.0 + i * 10.0, "dart", -1.0, H * (0.3 + 0.2 * i)])
+			# G4.1: skitter echelon trailing the dart lines — three evaders
+			# staggered down the field so aimed fire can't pin them together
+			for i in 3:
+				s.append([500.0 + i * 16.0, "skitter", -1.0, H * (0.35 + 0.15 * i)])
 		"nova_storm":
 			# vanguard of novas raining bullets, spinner sweeping the middle line
 			s.append([0.0, "nova", W + 80.0, H * 0.25])
 			s.append([45.0, "nova", W + 80.0, H * 0.75])
 			s.append([90.0, "nova", W + 80.0, H * 0.5])
+			# G4.1: a striker holds the middle lane so the barrage has an anchor
+			s.append([240.0, "striker", W + 80.0, H * 0.5])
 			s.append([330.0, "spinner", -1.0, -1.0])
 			s.append([520.0, "nova", W + 80.0, H * 0.18])
 			s.append([565.0, "nova", W + 80.0, H * 0.82])
@@ -1532,7 +1545,8 @@ func _step_director() -> void:
 # which must follow or their sine weave stays centred on the old edge slot.
 func place_at(e: Node2D, at: Vector2) -> void:
 	e.position = at
-	if e is OctaDart or e is StarNova or e is IcoSpinner:
+	if e is OctaDart or e is StarNova or e is IcoSpinner \
+			or e is PrismStriker or e is TetraBulwark or e is HexSkitter:
 		e.base_y = at.y
 	if e is WaveWall:
 		e.x = at.x
@@ -1553,6 +1567,15 @@ func _spawn_of(kind: String, at := Vector2(-1.0, -1.0)) -> void:
 			e.setup(player.level)
 		"spinner":
 			e = IcoSpinner.new()
+			e.setup(player.level)
+		"skitter":
+			e = HexSkitter.new()
+			e.setup(player.level)
+		"striker":
+			e = PrismStriker.new()
+			e.setup(player.level)
+		"bulwark":
+			e = TetraBulwark.new()
 			e.setup(player.level)
 		"nova":
 			e = StarNova.new()
@@ -1955,7 +1978,8 @@ func step_game() -> void:
 
 	# Enemies
 	for e in enemies.duplicate():
-		if e is TriangleChaser or e is MerkabaMine or e is StarNova:
+		if e is TriangleChaser or e is MerkabaMine or e is StarNova \
+				or e is PrismStriker or e is TetraBulwark or e is HexSkitter:
 			e.update(player.position)
 		else:
 			e.update()

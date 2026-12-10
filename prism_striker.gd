@@ -1,0 +1,109 @@
+class_name PrismStriker
+extends Node2D
+
+# G4.1 strafe-burst archetype: the cyan down-tetra flies in, holds station at
+# the right edge, strafes vertically and fires 3-round aimed bursts. Pressure
+# without contact — the player must chase it down or eat the volley.
+var game  # back-ref to main (world entities live in the bullet-time SubViewport)
+var active := true
+var hit_flash := 0.0
+var hp := 4
+var drop_type := "energy"
+var drop_chance := 0.22
+var shard_base := 4
+var phase := 0.0
+var base_y := 0.0
+var hold_x := 1110.0
+var state := "enter"      # enter -> hold -> exit
+var hold_timer := 0.0
+var burst := 0            # shots left in the current burst
+var burst_cd := 0.0
+var shots_fired := 0      # test seam: aimed shots fired so far
+
+func setup(lvl: int) -> void:
+	hp = 4 + (lvl - 1) / 3
+
+func _ready() -> void:
+	position = Vector2(Game.WIDTH + 70.0, randf_range(100.0, Game.HEIGHT - 100.0))
+	base_y = position.y
+	hold_x = Game.WIDTH - 170.0
+	if game != null and game.world3d != null:
+		game.world3d.register_entity_as(self, "striker", 44.0)
+
+func _exit_tree() -> void:
+	if game != null and game.world3d != null:
+		game.world3d.unregister_entity(self)
+
+func entity_visual() -> Dictionary:
+	var t := float(Time.get_ticks_msec()) / 1000.0
+	return {"basis": Basis(Vector3.UP, t * 0.5) * Basis(Vector3.RIGHT, -0.4),
+			"col": Color.from_hsv(0.55, 0.85, 1.0)}
+
+func _process(_delta: float) -> void:
+	hit_flash = maxf(hit_flash - 0.18, 0.0)
+	queue_redraw()
+
+func update(target: Vector2) -> void:
+	var sp := Game.total_mult("enemy_speed")
+	match state:
+		"enter":
+			position.x -= 3.4 * sp
+			phase += 0.03
+			position.y = base_y + sin(phase) * 30.0
+			if position.x <= hold_x:
+				state = "hold"
+				hold_timer = 330.0
+				burst = 0
+				burst_cd = 40.0
+		"hold":
+			phase += 0.05
+			position.x = hold_x
+			position.y = clampf(base_y + sin(phase) * 90.0, 40.0, Game.HEIGHT - 40.0)
+			hold_timer -= 1.0
+			if burst > 0:
+				burst_cd -= 1.0
+				if burst_cd <= 0.0:
+					_fire(target)
+					burst -= 1
+					burst_cd = 10.0
+			else:
+				burst_cd -= 1.0
+				if burst_cd <= 0.0:
+					burst = 3
+					burst_cd = 0.0
+			if hold_timer <= 0.0:
+				state = "exit"
+		"exit":
+			position.x -= 4.4 * sp
+			if position.x < -80.0:
+				active = false
+
+func _fire(target: Vector2) -> void:
+	var g = game
+	if g and g.has_method("spawn_enemy_bullet"):
+		var dir := (target - position).normalized()
+		g.spawn_enemy_bullet(position, dir * 5.6 * Game.total_mult("bullet_speed"))
+		g.play_sound("enemy_shot")
+		shots_fired += 1
+
+func _draw() -> void:
+	# 3-D proxy owns the visual; 2-D chroma only as fallback
+	if game != null and game.world3d != null and game.world3d.has_entity(self):
+		return
+	var t := float(Time.get_ticks_msec()) / 1000.0
+	var hue := fposmod(0.55 + t * 0.03, 1.0)
+	var sat := 0.85 * (1.0 - hit_flash)
+	var d := Fx3d.solid_data("tetra_down")
+	Fx3d.chroma(self, Vector2.ZERO, 22.0, -t * 0.5, 0.4, hue, sat, 1.0, 1.3, 0.15, 0.85, d["verts"], d["faces"], d["edges"])
+
+func check_hit(b: Vector2) -> bool:
+	if b.distance_to(position) < 26.0:
+		hit_flash = 1.0
+		hp -= 1
+		if hp <= 0:
+			active = false
+		return true
+	return false
+
+func check_col(p: Vector2) -> bool:
+	return p.distance_to(position) < 28.0

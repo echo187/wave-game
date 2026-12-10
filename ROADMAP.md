@@ -257,7 +257,7 @@ wireframe it replaces, revert that slice.
 ### P0 — Quick wins
 - [x] **Combo / kill-streak** — **DONE 2026-12-08.** Chain kills inside a 2.5s window build a multiplier (2x/3x/4x/5x at 5/10/20/35 kills); taking a hit breaks the chain. Score = base × mult; SFX pitch climbs with the chain; HUD shows a color-ramping multiplier chip + draining window bar. Verified: `_test_combo.gd`, 22/22 checks, plus a real-render HUD capture. (`main.gd` + `hud.gd` + `sfx.gd`)
 - [x] **Wave archetypes** (G3.9) — director injects WALL GAUNTLET (4 breach walls + dart runners), SWARM (V formations + dart lines), NOVA STORM (vanguard barrage + golem at lvl 4) every ~18–28s of ambient drip (level 2+), no back-to-back repeats, boss appearance aborts the piece. Verified `_test_archetypes.gd` 24/24.
-- [ ] **Enemy behavior depth** — 2–3 more archetypes (strafe-burst, slow tank, dodge) + formations. Impact: med–high, Effort: M
+- [x] **Enemy behavior depth** — DONE 2026-12-09 (G4.1): prism striker (hold-and-burst), tetra bulwark (slow tank), hex skitter (dodge) + skitter echelon in swarm, striker anchor in nova storm. `tests/_test_behaviors.gd` 17/17
 
 ### P1 — Depth
 - [ ] **Mods 5 → 10+** with loadout tradeoffs. Impact: med, Effort: M

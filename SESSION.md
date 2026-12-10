@@ -1,3 +1,47 @@
+## Enemy behavior depth — G4.1 (done 2026-12-09)
+
+Three new enemy archetypes, each with a real 3-D proxy:
+
+- **`prism_striker.gd`** (cyan down-tetra, L3+): flies in, holds station at
+  `WIDTH - 170`, strafes on a sine, fires 3-round aimed bursts every ~60f,
+  then exits left. HP 4+, drops `energy`.
+- **`tetra_bulwark.gd`** (large indigo dodeca, L4+): slow tank — crawls at
+  0.55x speed while `base_y` tracks the player's lane. HP 12+, big hitbox,
+  drops `health`. No shots; threat is mass.
+- **`hex_skitter.gd`** (emerald cube, L2+): dodge archetype — scans
+  `game.bullets` each frame; when a bullet is inbound within 110px on a
+  closing trajectory it slips along the bullet's perpendicular (decaying
+  impulse, 40f cooldown). HP 2+, drops `xp`.
+
+New solid: **`hexa`** (cube) added to `Fx3d.solid_data` + `world3d` proxy
+kinds `striker`/`bulwark`/`skitter` (meshes: tetra_down / dodeca / hexa).
+
+Director wiring: spawn pool (skitter L2+, striker L3+, bulwark L4+),
+`_spawn_of`, `place_at`, update dispatch, and set-piece scripts —
+swarm now carries a 3-skitter echelon, nova storm a striker anchor.
+
+**Verified:** `tests/_test_behaviors.gd` **17/17 ALL PASS** (hang-guarded:
+whole suite in one `_on_frame`, abort → force-quit). `_test_archetypes.gd`
+**23/23** regression green. Boot scan: 0 script errors. Capture
+`_cap22_behaviors.png` (all three on screen).
+
+**Gotchas learned this session:**
+1. **New `class_name`s must be registered before `--script` tests run** —
+   a one-off `Godot --headless --path . --editor --quit` rescans
+   `global_script_class_cache.cfg`. Without it main.gd fails to parse with
+   "Could not find type" for the new classes.
+2. **A SceneTree test hangs forever if a step throws** — `quit()` inside
+   `_on_frame` is never reached. Always add the abort guard
+   (`if done and not finished: quit(1)`).
+3. `--check-only` cannot resolve autoloads (`Game`) — even on shipped,
+   working scripts. It is NOT a validation gate; run the real test.
+4. `-s` tests: no `class_name` refs (autoloads don't exist at compile
+   time); match on script `resource_path`. `var x := <untyped>` is a parse
+   error — annotate explicitly.
+5. Test boot ritual that works: `start_game()` inside `_on_frame`, then
+   `state="game"`, `director_cd=1000000`, `next_boss_score=100000000`,
+   `set_process(false)`, manual `step_game()`.
+
 ## Wave director — set-piece archetypes (G3.9, done 2026-12-09)
 
 `main.gd`: every ~18–28 s of ambient drip (level 2+, never during a boss) the

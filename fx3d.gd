@@ -570,6 +570,8 @@ static func solid_data(name: String) -> Dictionary:
 			v = _verts_ico()
 		"dodeca":
 			v = _verts_dodeca()
+		"hexa":
+			v = _verts_hexa()
 		_:
 			return {"verts": [], "faces": [], "edges": []}
 	var d := {"verts": v, "faces": _face_data(v), "edges": _edges_of(v)}
@@ -767,6 +769,12 @@ static func star_chroma(c: CanvasItem, center: Vector2, size: float, spin: float
 static func _verts_octa() -> Array:
 	return [Vector3(1, 0, 0), Vector3(-1, 0, 0), Vector3(0, 1, 0),
 		Vector3(0, -1, 0), Vector3(0, 0, 1), Vector3(0, 0, -1)]
+
+# G4.1: the hexahedron (cube) — the skitter's solid identity; the first
+# six-faced solid in the library.
+static func _verts_hexa() -> Array:
+	return [Vector3(1, 1, 1), Vector3(1, 1, -1), Vector3(1, -1, 1), Vector3(1, -1, -1),
+		Vector3(-1, 1, 1), Vector3(-1, 1, -1), Vector3(-1, -1, 1), Vector3(-1, -1, -1)]
 
 static func _verts_ico() -> Array:
 	var phi := 1.618034
