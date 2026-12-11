@@ -1,4 +1,7 @@
-# Sacred Geometry — Development Roadmap (v15 — slim, 2026-12-10)
+# Sacred Geometry — Development Roadmap (v16 — slim, 2026-12-10)
+
+> **START HERE (next session):** §FORWARD ROADMAP at the bottom of this file +
+> SESSION.md. P1 floor + P2 combat are SHIPPED; the game plays. P3 next.
 
 How to read: **C** = effort (S/M/L) · **W/I** = impact (HIGH/MED/LOW) · 🟢 solid / 🟡 thin / 🔴 gap.
 **This file is the live roadmap.** Full history, completed-item specs, and the superseded
@@ -560,5 +563,47 @@ and 22/104 (~21%) of drips pick "chaser" → count 6 instead of 5. Dump-verified
 at every section boundary in tests/_test_archetypes.gd. Not a game bug — the
 drip behavior is intended; tests just must isolate sections.
 
-**Next phases:** P2 combat in 3-D (sphere-overlap hits), P3 enemies in 3-D,
-P4 bosses onto boss_base, P5 pickups/particles/HUD polish.
+---
+
+## P2 — COMBAT IN 3-D (SHIPPED 2026-12-10, commits 14653f3 + docs)
+
+Bullets are now real 3-D heads with collision that survives tunneling.
+
+- **Swept collision**: player bolts use an enemy-center-to-segment sphere test
+  (main.gd) instead of point-overlap — a 140px/frame bolt can no longer tunnel
+  through a hitbox. `hit_radius()` per enemy kind + shards.
+- **Particles**: kill rings render flat on the arena plane; sparks fly on
+  ballistic arcs (no more vertical-plane billboards lying on the floor).
+- **Bullet altitude**: bolts ride +0.05 and orbs +0.025 above the floor layer
+  so they read as airborne, not painted on.
+- **Homing trails**: homing_lance / null_void `queue_redraw()` only while
+  steering, so the 2-D trail tracks the turn (straight shots pay nothing).
+- **Tests**: `tests/_test_p2_combat.gd` 6/6 (swept hits across all 9 enemy
+  kinds + shards); full suite sweep 6/6, 0 errors.
+
+### THE RULE THAT COST THE DAY: sub-pixel proxies
+An "invisible bullet" hunt ended at the camera: the proxies were always there,
+correctly placed — they were ~10 world-px = 1–2 SCREEN px at the P1 floor
+camera. **Any new entity proxy needs ≥24px at PLANE_DIST 2.0 / fov 62**
+(heavy/specials ≥40). Current: default/hyper 44, charge 52, lattice 48,
+lance/void 40, ebullet 36; chasers read at 68. Harness: `tests/_cap_p2_combat.gd`
+(saves `_cap_p2_*.png`, 1280×720).
+
+---
+
+## FORWARD ROADMAP (v16 — the P-phase list, ordered)
+
+| # | Item | C | W/I | Notes |
+|---|------|---|-----|-------|
+| P3 | Enemies get real 3-D reads | M | HIGH | Proxies exist for all kinds already; P3 is *distinct mesh treatments* (striker dive arcs, mine proximity pulse, bulwark shield ring) + enemies respecting the floor layer (no z-fighting, shadows off stays intentional) |
+| P4 | Bosses onto the P1 floor | M | HIGH | boss_base already reparents under world3d when mode_3d (P1 note); needs boss-scale proxy sizing (≥80px per the sub-pixel rule) + sigil rigs verified at floor cam |
+| P5 | Pickups/drops in 3-D | S | MED | drops register as entities; remember the ≥24px rule — shards are the risk case |
+| P6 | Floor-camera juice pass | S | MED | camera lean on dash, hit-stop pulse (fov kick already wired), rim glow reacts to kills |
+| P7 | Legacy 2-D path retirement decision | S | LOW | `p1_3d` toggle has been on all session; decide flip-and-delete or keep as escape hatch |
+| P8 | Performance pass on 3-D | M | MED | MultiMesh pooling audit, star count vs glow cost at 1440p, frame-time budget |
+
+Then back to the content track from the v15 list (R8 boss data rows are
+unblocked; the economy loop is complete).
+
+**Tomorrow's starting point**: SESSION.md §P2 + this table. P3 first —
+striker + mine are the two most visible wins.

@@ -1,13 +1,18 @@
 # Wave Game — Session State
-Last updated: 2026-12-10 (post-P1 + flake fix). Read this first after any context reset.
+Last updated: 2026-12-10 EOD (post-P2 — game plays). Read this first after a context reset.
 
 ## Where we are
 Godot 4.7 game at c:\wave-game — fixed-step (1/60) arcade wave shooter.
-**P1 (true-3-D phase 1) is SHIPPED**: arena renders as a real floor grid under a
-fixed angled 3-D camera (world3d.mode_3d), bullets/canvas retired behind a
-full-screen quad that samples bg3d_vp (chrono grade still works), aim via
-camera-ray→floor projection (world3d.screen_to_arena). Toggle: `main.p1_3d := true`
-(false = legacy 2.5-D path, still intact). Full details in roadmap.md "P1" section.
+**P1 (3-D floor) + P2 (3-D combat) are SHIPPED — the game plays.**
+- P1: floor grid under a fixed angled cam (world3d.mode_3d), grade samples
+  bg3d_vp, aim via camera-ray→floor (world3d.screen_to_arena). Toggle:
+  `main.p1_3d := true` (false = legacy 2.5-D path, intact).
+- P2: swept bolt collision (segment-sphere, hit_radius per kind), plane-locked
+  particles, bullet altitude lift, homing trails redraw. Details: roadmap.md
+  §P2 + §FORWARD ROADMAP (v16).
+- **Next: P3** — enemy mesh treatments (striker dive arcs, mine proximity
+  pulse, bulwark shield ring). Hard rule carried forward: entity proxies
+  ≥24px at floor cam or they're invisible (SESSION §sub-pixel).
 
 Sim stays 2-D internally (arena px, Node2D positions) so the deterministic test
 harness works; rendering is all Node3D under world3d. world3d.sim_t is written by
