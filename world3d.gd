@@ -192,22 +192,33 @@ func pulse_stars(amt: float = 1.0) -> void:
 
 func _process(delta: float) -> void:
 	t += delta
+	# P1: while mode_3d is on, the sim clock is main's fixed-step accumulator
+	# (written into sim_t each step_game); wall-clock t is display-only.
+	if mode_3d:
+		t = sim_t
 	# reactive easing toward main-driven targets
 	sway = sway.lerp(-vel * 0.012, delta * 2.5)
 	focus = lerpf(focus, _focus_t, delta * 1.6)
 	warp = lerpf(warp, _warp_t, delta * 5.0)
 	pulse = maxf(pulse - delta * 1.8, 0.0)
-	# camera: drift + reactive lean + warp FOV kick + boss pull-in + transition pulse
-	cam.position = Vector3(sin(t * 0.05) * 7.0 + sway.x, cos(t * 0.041) * 5.0 + sway.y,
-			10.0 - warp * 2.2 - focus * 1.4 + pulse * 1.6)
-	cam.fov = 70.0 + warp * 9.0 - focus * 5.0 + pulse * 5.0
+	if mode_3d:
+		# P1: fixed angled camera over the arena floor - breathing + a touch of
+		# velocity lean, no plane-lock drift (the floor is the reference now).
+		cam.position = CAM_P1 + Vector3(sway.x * 0.3, sin(t * 0.3) * 0.05, 0.0)
+		cam.fov = 62.0 - warp * 6.0 + focus * 3.0 + pulse * 4.0
+		cam.look_at(CAM_P1_AT + Vector3(vel.x * 0.0012, 0.0, 0.0), Vector3.UP)
+	else:
+		# camera: drift + reactive lean + warp FOV kick + boss pull-in + pulse
+		cam.position = Vector3(sin(t * 0.05) * 7.0 + sway.x, cos(t * 0.041) * 5.0 + sway.y,
+				10.0 - warp * 2.2 - focus * 1.4 + pulse * 1.6)
+		cam.fov = 70.0 + warp * 9.0 - focus * 5.0 + pulse * 5.0
 	# G3.4: slight perspective tilt - a constant pitch looking down into the star
 	# field plus a banking roll into horizontal ship velocity. The gameplay plane
 	# is camera-locked (re-derived from cam.basis every frame), so every proxy
 	# stays pixel-pinned; only the deep backdrop actually shifts - a free
 	# "tilted cockpit" read with zero projection changes.
-	cam.rotation_degrees = Vector3(-2.1 + sin(t * 0.031) * 1.4, cos(t * 0.026) * 1.4,
-			-vel.x * 0.0045 + sin(t * 0.019) * 0.7 - sway.x * 0.04)
+		cam.rotation_degrees = Vector3(-2.1 + sin(t * 0.031) * 1.4, cos(t * 0.026) * 1.4,
+				-vel.x * 0.0045 + sin(t * 0.019) * 0.7 - sway.x * 0.04)
 	nebs[0].rotate_z(delta * 0.020)    # swirl you can actually see
 	nebs[1].rotate_z(-delta * 0.030)
 	# G3.1: entities live in this scene on the gameplay plane, so keep the
@@ -253,6 +264,26 @@ var _fill_light: DirectionalLight3D  # G3.2b: dim cool fill from the opposite si
 var _arena_rim: Node3D
 var _glow_mat: ShaderMaterial
 var screen_s := 1.0             # 2-D layer screen scale, pushed by main.apply_display
+
+# P1: 3-D placement mode. Entities flagged mode_3d are real children of this
+# Node3D whose .position IS their arena coords (x right, y down). Sync reads
+# them straight instead of projecting through cam2d. Defaults false so the
+# legacy 2-D path stays untouched. main.gd also writes sim_t each fixed step.
+var mode_3d := false
+var sim_t := 0.0                # P1: fixed-step sim clock, written by main.gd
+
+# P1 arena floor: a dark slab + subtle grid lying on the y=0 floor plane, in
+# arena-px local coords under a rig scaled by FLOOR_S (same pattern as the rim).
+var _p1_rig: Node3D
+
+# P1 floor-plane constants (mode_3d on). The arena becomes a real FLOOR: 1
+# arena px = FLOOR_S world units, y=0 plane, arena-down -> world -Z (toward
+# the camera). Perspective gives depth for free; proxies hover at FLOOR_LIFT.
+const FLOOR_S := 0.01
+const FLOOR_LIFT := 0.10
+const CAM_P1 := Vector3(0.0, 7.6, -6.4)     # fixed angled camera over the floor
+const CAM_P1_AT := Vector3(0.0, 0.0, 0.4)   # its look-at target (slight lean-in)
+
 var cam2d: Camera2D             # G3.1: live 2-D game camera (pushed by main): the
                                 # plane anchors on its view centre and scales by its
                                 # zoom, so darts stay glued to the 2-D world through
@@ -267,6 +298,11 @@ const ENTITY_PX := 40.0         # on-screen width parity with the old 2-D chroma
 # camera basis maps camera-space x/y into the world; y is flipped (CanvasItem is
 # +y-down, the camera is +y-up); -z is "in front of" the camera.
 func arena_to_world(p: Vector2) -> Vector3:
+	if mode_3d:
+		# P1: real arena FLOOR. x right, arena-down -> world -Z (near the
+		# camera); depth comes from perspective, not a camera-locked plane.
+		return Vector3((p.x - float(Game.WIDTH) * 0.5) * FLOOR_S, 0.0,
+				(float(Game.HEIGHT) * 0.5 - p.y) * FLOOR_S)
 	# anchor on the 2-D camera's live view centre (position + shake offset, the
 	# same convention main.gd uses) so darts track the 2-D world through pans
 	var c: Vector2 = Game.CENTER
@@ -276,6 +312,22 @@ func arena_to_world(p: Vector2) -> Vector3:
 			(p.x - c.x) * _px2u,
 			(c.y - p.y) * _px2u,
 			-PLANE_DIST)
+
+# P1: window-space point -> arena px, by intersecting the camera ray with the
+# floor plane. bg3d_vp renders at window size, so no viewport rescale needed.
+func screen_to_arena(screen: Vector2) -> Vector2:
+	if cam == null:
+		return Game.CENTER
+	var ro: Vector3 = cam.project_ray_origin(screen)
+	var rd: Vector3 = cam.project_ray_normal(screen)
+	if absf(rd.y) < 0.0001:
+		return Game.CENTER
+	var tt: float = -ro.y / rd.y
+	if tt < 0.0:
+		return Game.CENTER
+	var wp: Vector3 = ro + rd * tt
+	return Vector2(wp.x / FLOOR_S + float(Game.WIDTH) * 0.5,
+			float(Game.HEIGHT) * 0.5 - wp.z / FLOOR_S)
 
 # re-derive the plane's px->unit scale each frame from the LIVE cameras so the
 # projection stays pixel-exact through drift, fov pulses, dolly/punch and shake:
@@ -480,6 +532,63 @@ func _ensure_arena_rim() -> void:
 
 # G3.5: per-frame — ride the glow on the camera-locked plane (same anchor as
 # entity proxies) and breathe it. Cheap: one transform + one uniform.
+# P1: arena floor slab + grid, laid on y=0 under a rig scaled by FLOOR_S.
+func _update_p1_floor() -> void:
+	if _p1_rig == null or not is_instance_valid(_p1_rig):
+		_p1_rig = Node3D.new()
+		_p1_rig.name = "P1Floor"
+		add_child(_p1_rig)
+		_build_p1_floor()
+	_p1_rig.global_transform = Transform3D(
+			Basis(Vector3.RIGHT, -Vector3.FORWARD, Vector3.UP).scaled(Vector3.ONE * FLOOR_S),
+			Vector3.ZERO)
+
+func _build_p1_floor() -> void:
+	var w := float(Game.WIDTH)
+	var h := float(Game.HEIGHT)
+	var hw := w * 0.5
+	var hh := h * 0.5
+	# dark slab: catches the key/fill lights so the arena reads as a surface
+	var qmi := MeshInstance3D.new()
+	var qm := QuadMesh.new()
+	qm.size = Vector2(w, h)
+	qmi.mesh = qm
+	var fm := StandardMaterial3D.new()
+	fm.albedo_color = Color(0.012, 0.022, 0.05)
+	fm.roughness = 0.85
+	fm.metallic = 0.1
+	fm.emission_enabled = true
+	fm.emission = Color(0.02, 0.05, 0.09)
+	fm.cull_mode = BaseMaterial3D.CULL_DISABLED
+	qmi.material_override = fm
+	qmi.position = Vector3(0.0, 0.0, -0.01)
+	_p1_rig.add_child(qmi)
+	# subtle grid lines every 64 arena px (vertex-coloured, additive)
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_LINES)
+	st.set_color(Color(0.2, 0.7, 0.9, 0.16))
+	var x := -hw
+	while x <= hw + 0.5:
+		st.add_vertex(Vector3(x, -hh, 0.0))
+		st.add_vertex(Vector3(x, hh, 0.0))
+		x += 64.0
+	var y := -hh
+	while y <= hh + 0.5:
+		st.add_vertex(Vector3(-hw, y, 0.0))
+		st.add_vertex(Vector3(hw, y, 0.0))
+		y += 64.0
+	var am := ArrayMesh.new()
+	st.commit(am)
+	var gmi := MeshInstance3D.new()
+	gmi.mesh = am
+	var gm := StandardMaterial3D.new()
+	gm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	gm.vertex_color_use_as_albedo = true
+	gm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	gm.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	gmi.material_override = gm
+	_p1_rig.add_child(gmi)
+
 func _update_arena_rim() -> void:
 	_ensure_arena_rim()
 	if cam == null:
@@ -488,6 +597,15 @@ func _update_arena_rim() -> void:
 	if is_instance_valid(cam2d):
 		c = cam2d.position + cam2d.offset
 	var s := _px2u
+	if mode_3d:
+		# P1: the rim lies FLAT on the arena floor as a boundary glow - local
+		# XY -> floor XZ, normal -> up.
+		_arena_rim.global_transform = Transform3D(
+				Basis(Vector3.RIGHT, -Vector3.FORWARD, Vector3.UP).scaled(Vector3.ONE * FLOOR_S),
+				Vector3(0.0, 0.02, 0.0))
+		if _glow_mat != null:
+			_glow_mat.set_shader_parameter("pulse", 0.5 + 0.5 * sin(t * 1.7))
+		return
 	_arena_rim.global_transform = Transform3D(
 			cam.basis.scaled(Vector3(s, s, s)), arena_to_world(c))
 	if _glow_mat != null:
@@ -565,6 +683,8 @@ func _sync_entity_proj() -> void:
 	_update_plane()
 	_ensure_lights()
 	_update_arena_rim()
+	if mode_3d:
+		_update_p1_floor()
 	for n in _ents.keys():
 		if not is_instance_valid(n):
 			_ents.erase(n)
@@ -577,7 +697,7 @@ func _sync_entity_proj() -> void:
 		var w := arena_to_world(n.position)
 		var kind := str(_ent_kind.get(n, {}).get("kind", "dart"))
 		var px := ENTITY_PX if kind == "dart" else float(_ent_kind.get(n, {}).get("px", ENTITY_PX))
-		var k := px * _px2u / _octa_span
+		var k := px * (FLOOR_S if mode_3d else _px2u) / _octa_span
 		var rot := Basis()
 		var off := Vector3.ZERO
 		# G3.3b: every 3-D entity hands its spin/colour/offset over through the
@@ -586,8 +706,8 @@ func _sync_entity_proj() -> void:
 			var v: Dictionary = n.entity_visual()
 			rot = v.get("basis", Basis())
 			k *= float(v.get("scale", 1.0))
-			# "off" is in arena px (bob/float flourishes); convert with live _px2u
-			off = v.get("off", Vector3.ZERO) * _px2u
+			# "off" is in arena px (bob/float flourishes); convert with the live scale
+			off = v.get("off", Vector3.ZERO) * (FLOOR_S if mode_3d else _px2u)
 			var mat2 := mi.material_override as StandardMaterial3D
 			# hit-flash desat: enemies own `hit_flash`; the player owns `invuln`
 			# instead, so read it defensively or the ship's per-frame sync aborts.
@@ -603,7 +723,8 @@ func _sync_entity_proj() -> void:
 			var hitf: float = n.hit_flash
 			mat.albedo_color = Color.from_hsv(fposmod(0.25 + float(Time.get_ticks_msec()) / 1000.0 * 0.05, 1.0), 0.9 * (1.0 - hitf), 1.0)
 			mat.emission = mat.albedo_color
-		mi.global_position = w + cam.basis * off
+		mi.global_position = (w + cam.basis * off) if not mode_3d \
+				else (w + Vector3.UP * FLOOR_LIFT)
 		mi.basis = rot.scaled(Vector3.ONE * k)
 		# G3.7: the sigil rig rides the proxy transform automatically (children);
 		# only spin/colour/state need driving from the boss itself.

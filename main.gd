@@ -94,6 +94,10 @@ var mouse_idle := 99.0             # seconds since last mouse activity
 var mouse_mode_cur := Input.MOUSE_MODE_VISIBLE  # cached Input.mouse_mode (R6)
 var fullscreen_on := false         # persisted in user://settings.json
 var screen_s := 1.0                # world->window fit scale (cam zoom + HUD scale)
+# P1: true-3-D arena mode. World renders on a real floor plane under a fixed
+# angled camera (world3d.mode_3d); the 2-D world canvas (bt_quad) is hidden.
+# Flip to false to fall back to the legacy 2.5-D projection + canvas.
+var p1_3d := true
 var last_win_size := Vector2i.ZERO # window-size watcher (resize / fullscreen toggle)
 const SETTINGS_PATH := "user://settings.json"
 # --- graphics settings (persisted in settings.json, edited in the SETTINGS overlay) ---
@@ -339,6 +343,15 @@ func add_world(n: Node) -> void:
 	else:
 		add_child(n)
 
+# P1: 3-D mode. Everything the game renders lives inside the world3d SubViewport
+# (bg3d_vp) — the old bullet-time SubViewport is retired because the 3-D scene is
+# the world now; the grade shader moves onto that render in G4e.
+func add_world3d(n: Node) -> void:
+	if world3d != null:
+		world3d.add_child(n)
+	else:
+		add_child(n)
+
 # --- display: fullscreen + resolution-independent scaling -------------------
 # The world is a fixed 1000x800 logical arena. In fullscreen the window becomes
 # the monitor size and everything is re-fitted: the world SubViewport renders at
@@ -434,6 +447,9 @@ func _apply_gfx() -> void:
 func _update_bullet_time() -> void:
 	if bt_mat == null:
 		return
+	if bt_quad != null:
+		# P1: quad follows the active world render (2-D canvas retired in floor mode)
+		bt_quad.texture = bg3d_vp.get_texture() if p1_3d else bt_vp.get_texture()
 	if chrono_blend <= 0.0:
 		# nothing to do; skip the uniform writes so the normal frame is untouched
 		if bt_mat.get_shader_parameter("intensity") != 0.0:
@@ -699,6 +715,10 @@ func _game_over(play_crash: bool) -> void:
 # bullet-time SubViewport, so this only needs to undo the camera (shake offset,
 # roll and zoom).
 func _mouse_to_world(p: Vector2) -> Vector2:
+	# P1: aim by camera-ray/floor intersection - the screen-locked cam2d math
+	# below no longer matches where entities actually are.
+	if world3d != null and world3d.mode_3d:
+		return world3d.screen_to_arena(p)
 	if cam == null:
 		return p
 	var c := cam.position + cam.offset
@@ -1742,6 +1762,10 @@ func _setup_world3d() -> void:
 	bg3d_vp.add_child(world3d)
 	if cam != null:
 		world3d.cam2d = cam   # G3.1: live 2-D camera = gameplay-plane anchor/zoom
+	world3d.mode_3d = p1_3d   # P1: arena becomes a real floor under a fixed cam
+	# P1: the bullet-time grade moves onto the 3-D render - in floor mode the
+	# full-screen quad samples bg3d_vp instead of the retired 2-D canvas.
+	bt_quad.texture = bg3d_vp.get_texture() if p1_3d else bt_vp.get_texture()
 	add_child(bg3d_vp)
 	bg3d_rect = TextureRect.new()
 	bg3d_rect.texture = bg3d_vp.get_texture()
@@ -2590,6 +2614,10 @@ func _process(delta: float) -> void:
 func step_game() -> void:
 	if state != "game":
 		return
+	# P1: world3d's sim clock follows the fixed step (drive spin/drift off sim
+	# time, not wall time) while the 3-D floor mode is on.
+	if world3d != null and world3d.mode_3d:
+		world3d.sim_t += STEP
 
 	# mouse aim: recompute the world point under the cursor every step so it stays
 	# true through camera shake/roll; keyboard facing takes over when the mouse idles

@@ -84,6 +84,16 @@ func _on_frame() -> void:
 	golem_and_gates()
 	_finish()
 
+# Section hygiene: the moment a setpiece clears, the ambient drip spawns one
+# enemy immediately (spawn_timer advances during setpieces and is NOT gated by
+# director_cd - that only arms the NEXT setpiece). At level 2 the drip pool is
+# ~21% chaser, so a stray leaking between sections breaks downstream counts
+# (once manifested as "V formation count got 6"). Every section starts clean.
+func clear_field() -> void:
+	for e in main.enemies.duplicate():
+		e.queue_free()
+	main.enemies.clear()
+
 func gauntlet() -> void:
 	if not force_setpiece("wall_gauntlet"):
 		return
@@ -103,6 +113,7 @@ func gauntlet() -> void:
 	check("cooldown re-armed", main.director_cd >= 1080 and main.director_cd <= 1680, true)
 
 func swarm() -> void:
+	clear_field()
 	if not force_setpiece("swarm"):
 		return
 	step(20)
@@ -120,6 +131,7 @@ func swarm() -> void:
 	check("swarm darts", main.setpiece_spawned.get("dart", 0), 8)
 
 func placement() -> void:
+	clear_field()
 	# direct place_at proof for each scripted family (deterministic, no combat)
 	main._spawn_of("nova", Vector2(1000.0, 200.0))
 	var nn = last_enemy()
@@ -137,6 +149,7 @@ func placement() -> void:
 	main.enemies.erase(dd); dd.free()
 
 func storm() -> void:
+	clear_field()
 	if not force_setpiece("nova_storm"):
 		return
 	step(580)
@@ -146,6 +159,7 @@ func storm() -> void:
 	check("storm barrage live", main.enemy_bullets.size() > 0, true)
 
 func golem_and_gates() -> void:
+	clear_field()
 	# golem gate: the level-4 storm script carries one
 	main.level = 4
 	check("level-4 script has golem", main._setpiece_script("nova_storm").any(func(r): return r[1] == "golem"), true)

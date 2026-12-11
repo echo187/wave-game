@@ -521,3 +521,44 @@ Headless capture per `SESSION.md` (`_cap.gd` + `--script`), PNG ≈190KB+ = real
 7. **Boss-weapon economy loop is now COMPLETE** (tap → charge → regen → drops → packs →
    FORGE ranks → continue sink), which clears every dependency for **R8** — next up is the
    boss base-class extraction + 5 new bosses as data rows on the R5b fuel table.
+
+---
+
+## P1 — TRUE 3-D conversion, phase 1: arena floor + camera + aim (SHIPPED 2026-12-10)
+
+The "isn't this just 2.5D?" pushback resolution. The game now renders on a real
+floor plane under a fixed angled 3-D camera. Sim stays 2-D (1280x720 arena px,
+fixed 1/60 step) so the deterministic harness keeps working; everything visual
+is Node3D under `world3d`.
+
+**Shipped:**
+- `world3d.mode_3d` + `sim_t` (main writes `sim_t += STEP` per fixed step; while
+  mode_3d, world3d._process locks its clock to sim time — no wall-clock drift).
+- P1 arena floor: emissive grid slab + corner rim glow under a fixed angled
+  camera; `_build_p1_floor()`/`_update_p1_floor()` in world3d.gd.
+- Full-screen grade retarget: `bt_quad.texture = bg3d_vp.get_texture()` when
+  `main.p1_3d` — the bullet-time/chrono grade now samples the 3-D render, so
+  chrono effects still work (the old 2-D canvas quad is retired in floor mode).
+- Aim: `world3d.screen_to_arena(p)` — mouse-ray → floor-plane intersection
+  replaces the screen-locked cam2d math (verified: center screen → arena center).
+- `_sync_entity_proj` mode_3d branch: entities pinned via `arena_to_world` +
+  FLOOR_LIFT instead of cam2d projection.
+- Toggle: `main.p1_3d := true`. Flip to `false` → legacy 2.5-D path runs
+  untouched (both paths verified).
+- boss_base.gd `_ready()` reparents under world3d when mode_3d (sim unchanged).
+
+**Verification:** T1–T6 archetype suite green (15/15 runs), behaviors ALL PASS,
+mods FAILS: 0, pacing PACING PASS, chrono OK, R8 boss suite OK, capture script
+tests/_cap23_p1.gd produces correct viewport shots.
+
+**Fixed same-day — test-hygiene flake ("V formation count got 6"):** the ambient
+drip spawn fires the moment a setpiece clears (`spawn_timer` advances during
+setpieces; `director_cd` only gates the NEXT setpiece, not ambient spawns). A
+stray enemy leaked from the gauntlet section's drip-resume phase into swarm(),
+and 22/104 (~21%) of drips pick "chaser" → count 6 instead of 5. Dump-verified
+(stray at random y from TriangleChaser._ready's randf_range). Fix: `clear_field()`
+at every section boundary in tests/_test_archetypes.gd. Not a game bug — the
+drip behavior is intended; tests just must isolate sections.
+
+**Next phases:** P2 combat in 3-D (sphere-overlap hits), P3 enemies in 3-D,
+P4 bosses onto boss_base, P5 pickups/particles/HUD polish.
