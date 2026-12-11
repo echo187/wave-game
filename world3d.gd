@@ -723,8 +723,14 @@ func _sync_entity_proj() -> void:
 			var hitf: float = n.hit_flash
 			mat.albedo_color = Color.from_hsv(fposmod(0.25 + float(Time.get_ticks_msec()) / 1000.0 * 0.05, 1.0), 0.9 * (1.0 - hitf), 1.0)
 			mat.emission = mat.albedo_color
+		var lift := FLOOR_LIFT
+		# P2: shots fly ABOVE the ground layer - player bolts higher than hostile
+		# orbs, both above enemy hulls - so combat reads in depth instead of as
+		# a flat exchange of stickers on the floor.
+		if mode_3d and (kind == "bullet" or kind == "ebullet"):
+			lift += 0.05 if kind == "bullet" else 0.025
 		mi.global_position = (w + cam.basis * off) if not mode_3d \
-				else (w + Vector3.UP * FLOOR_LIFT)
+				else (w + Vector3.UP * lift)
 		mi.basis = rot.scaled(Vector3.ONE * k)
 		# G3.7: the sigil rig rides the proxy transform automatically (children);
 		# only spin/colour/state need driving from the boss itself.
@@ -1252,7 +1258,12 @@ func _sync_particles() -> void:
 		if particle_src.is_empty():
 			return
 		_ensure_particle_pool()
-	var u := _px2u
+	var u := FLOOR_S if mode_3d else _px2u
+	# P2: on the floor, particle quads lie FLAT on the arena plane - shockwaves
+	# are floor rings, bullet trails are floor glow - instead of billboards
+	# facing a camera-locked plane. Scales use FLOOR_S so particles match the
+	# entities' world size (the old _px2u plane scale shrank them ~3x).
+	var flat := Basis(Vector3.RIGHT, Vector3.BACK, Vector3.UP) if mode_3d else Basis()
 	var nd := 0
 	var nr := 0
 	for p in particle_src:
@@ -1266,8 +1277,8 @@ func _sync_particles() -> void:
 				continue
 			# expanding shockwave: same radius law as the old 2-D arc draw
 			var r: float = p.size * (1.0 + (1.0 - f) * 5.0)
-			var xr := Transform3D(Basis(), arena_to_world(p.position)
-					+ cam.basis.z * 0.003)
+			var xr := Transform3D(flat, arena_to_world(p.position)
+					+ (Vector3.UP if mode_3d else cam.basis.z) * 0.004)
 			# annulus band sits at 0.7 of the half-extent -> quad ~ r * 2.857 wide
 			xr.basis = xr.basis.scaled(Vector3(r * 2.857 * u, r * 2.857 * u, 1.0))
 			_pm_ring.multimesh.set_instance_transform(nr, xr)
@@ -1281,23 +1292,40 @@ func _sync_particles() -> void:
 			# hit-spark streak: elongated quad along the velocity, head at the
 			# particle, tail trailing behind (old 2-D drew a line + bright head)
 			var vl: float = p.vel.length()
+			# P2: floor-mode sparks ride a ballistic arc - lift peaks mid-life -
+			# so kill bursts read as physical debris bouncing off the plane.
+			var lift := Vector3.ZERO
+			if mode_3d:
+				var tf := 1.0 - f
+				lift = Vector3.UP * (4.0 * tf * (1.0 - tf) * 22.0 * FLOOR_S)
 			if vl > 0.01:
 				var dir: Vector2 = p.vel / vl
 				var len_px: float = vl * 0.55 + 1.6
-				var xw := (cam.basis * Vector3(-dir.x, dir.y, 0.0)).normalized()
-				var pw := (cam.basis * Vector3(dir.y, dir.x, 0.0)).normalized()
-				var ctr: Vector2 = p.position + Vector2(-dir.x, -dir.y) * (len_px * 0.5)
-				xd.basis = Basis(xw * (len_px * u), pw * (2.4 * u), cam.basis.z)
-				xd.origin = arena_to_world(ctr) + cam.basis.z * 0.003
+				if mode_3d:
+					# streak lies flat on the floor, pointed along the flight dir
+					var d3 := Vector3(dir.x, 0.0, -dir.y).normalized()
+					var side := Vector3.UP.cross(d3).normalized()
+					xd.basis = Basis(d3 * (len_px * u), side * (2.4 * u),
+							Vector3.UP * u)
+					var ctr3 := arena_to_world(p.position) + lift
+					ctr3 -= d3 * (len_px * 0.5 * u)
+					xd.origin = ctr3 + Vector3.UP * 0.004
+				else:
+					var xw := (cam.basis * Vector3(-dir.x, dir.y, 0.0)).normalized()
+					var pw := (cam.basis * Vector3(dir.y, dir.x, 0.0)).normalized()
+					var ctr: Vector2 = p.position + Vector2(-dir.x, -dir.y) * (len_px * 0.5)
+					xd.basis = Basis(xw * (len_px * u), pw * (2.4 * u), cam.basis.z)
+					xd.origin = arena_to_world(ctr) + cam.basis.z * 0.003
 			else:
-				xd = Transform3D(Basis(),
-					arena_to_world(p.position) + cam.basis.z * 0.003)
+				xd = Transform3D(flat,
+					arena_to_world(p.position) + lift
+					+ (Vector3.UP if mode_3d else cam.basis.z) * 0.004)
 				xd.basis = xd.basis.scaled(Vector3(2.0 * u, 2.0 * u, 1.0))
 		else:
 			# dot/trail: soft halo + bright core collapse into one disc sprite
 			var r2: float = p.size * (0.4 + f)
-			xd = Transform3D(Basis(), arena_to_world(p.position)
-				+ cam.basis.z * 0.003)
+			xd = Transform3D(flat, arena_to_world(p.position)
+				+ (Vector3.UP if mode_3d else cam.basis.z) * 0.004)
 			xd.basis = xd.basis.scaled(Vector3(r2 * 3.0 * u, r2 * 3.0 * u, 1.0))
 		_pm_disc.multimesh.set_instance_transform(nd, xd)
 		_pm_disc.multimesh.set_instance_color(nd, c)

@@ -96,8 +96,14 @@ func _draw() -> void:
 	var d := Fx3d.solid_data("tetra_down")
 	Fx3d.chroma(self, Vector2.ZERO, 22.0, -t * 0.5, 0.4, hue, sat, 1.0, 1.3, 0.15, 0.85, d["verts"], d["faces"], d["edges"])
 
+# P2: swept collision - main sphere-tests the bullet's swept flight path
+# against this radius so fast shots cannot tunnel through small hitboxes.
+# check_hit() stays the point authority for damage.
+func hit_radius() -> float:
+	return 26.0
+
 func check_hit(b: Vector2) -> bool:
-	if b.distance_to(position) < 26.0:
+	if b.distance_to(position) < hit_radius():
 		hit_flash = 1.0
 		hp -= 1
 		if hp <= 0:

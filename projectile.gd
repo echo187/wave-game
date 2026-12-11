@@ -15,10 +15,12 @@ func update() -> void:
 	if type == "homing_lance" and homing_target != Vector2.ZERO:
 		var desired := (homing_target - position).normalized() * vel.length()
 		vel = vel.lerp(desired, 0.09)
+		queue_redraw()   # steered rounds redraw their 2-D trail; straight shots skip it
 	elif type == "null_void" and homing_target != Vector2.ZERO:
 		# R8: void orbs seek slower and weaker than lances — dodgeable with room
 		var nd := (homing_target - position).normalized() * vel.length()
 		vel = vel.lerp(nd, 0.055)
+		queue_redraw()
 	position += vel
 	life -= 1
 	hist.push_front(position)
@@ -62,19 +64,23 @@ func _exit_tree() -> void:
 		game.world3d.unregister_entity(self)
 
 func proxy_px() -> float:
+	# P2: 3-D floor camera sits ~10 units away; the old 10-12px values were
+	# near-invisible at that distance (chaser reads at 68px ~40 screen px).
+	# Verified visually via capture: 24px still read as a dim speck, 44px+
+	# reads as a solid energy head. Charge bolts stay the heaviest.
 	match type:
 		"charge":
-			return 24.0
+			return 52.0
 		"hyper":
-			return 12.0
+			return 44.0
 		"homing_lance":
-			return 11.0
+			return 40.0
 		"lattice_beam":
-			return 14.0
+			return 48.0
 		"null_void":
-			return 11.0
+			return 40.0
 		_:
-			return 10.0
+			return 44.0
 
 func entity_visual() -> Dictionary:
 	# fast spin reads as energy; head colour is the weapon-type colour

@@ -66,8 +66,14 @@ func _draw() -> void:
 	var sat := 0.9 * (1.0 - hit_flash)
 	Fx3d.star_chroma(self, Vector2.ZERO, 24.0, t * 0.4, -0.5, hue, sat, 1.0, 1.4, 0.18, 0.85)
 
+# P2: swept collision - main sphere-tests the bullet's swept flight path
+# against this radius so fast shots cannot tunnel through small hitboxes.
+# check_hit() stays the point authority for damage.
+func hit_radius() -> float:
+	return 30.0
+
 func check_hit(b: Vector2) -> bool:
-	if b.distance_to(position) < 30.0:
+	if b.distance_to(position) < hit_radius():
 		hit_flash = 1.0
 		hp -= 1
 		if hp <= 0:

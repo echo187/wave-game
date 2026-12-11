@@ -2720,7 +2720,12 @@ func step_game() -> void:
 	for b in bullets.duplicate():
 		if b.type == "homing_lance" or b.type == "null_void":
 			b.homing_target = _nearest_target(b.position)
+		var prev: Vector2 = b.position
 		b.update()
+		# P2: swept collision - the bullet's per-frame path is a segment, so hits
+		# sphere-test the enemy centre against that segment instead of only the
+		# endpoint. Fast shots can no longer tunnel through small hitboxes.
+		# (get_closest_point_to_segment(target, a, b) = nearest point on a->b.)
 		# real bullet trail: drop a fading glow dot behind each shot
 		if b.life > 0:
 			spawn_trail(b.position, b.color(), 1.4, 22)
@@ -2739,13 +2744,23 @@ func step_game() -> void:
 			spawn_sparks(b.position, Color(1.0, 0.9, 0.5), 3)
 		# essence shards: shooting one collects it (charge pierces)
 		for s in shards:
-			if s.active and b.position.distance_to(s.position) < 20.0:
+			var scp := Geometry2D.get_closest_point_to_segment(s.position, prev, b.position)
+			if s.active and scp.distance_to(s.position) < 20.0:
 				_collect_shard(s)
 				if b.type != "charge":
 					hit = true
 				break
 		for e in enemies:
-			if e.check_hit(b.position):
+			# P2: enemies with hit_radius() are swept-tested along the flight
+			# segment; enemies without it (walls: banded cell-grid hitbox) keep
+			# the point test.
+			var hp_at: Vector2 = b.position
+			if e.has_method("hit_radius"):
+				var cp := Geometry2D.get_closest_point_to_segment(e.position, prev, b.position)
+				if cp.distance_to(e.position) >= e.hit_radius():
+					continue
+				hp_at = cp
+			if e.check_hit(hp_at):
 				play_sound("break")
 				register_kill(10, e.position, Color(1.0, 0.6, 0.3))
 				if e is WaveWall:

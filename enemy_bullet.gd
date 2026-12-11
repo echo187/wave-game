@@ -18,7 +18,9 @@ func update(target: Vector2 = Vector2.ZERO) -> void:
 # short trail line under it.
 func _ready() -> void:
 	if game != null and game.world3d != null:
-		game.world3d.register_entity_as(self, "ebullet", 12.0)
+		# P2: 12px was near-invisible at the floor camera distance; sized with
+		# the player bolts (see Projectile.proxy_px) so volleys read as heads
+		game.world3d.register_entity_as(self, "ebullet", 36.0)
 
 func _exit_tree() -> void:
 	if game != null and game.world3d != null:
