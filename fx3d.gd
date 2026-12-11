@@ -1,3 +1,4 @@
+@tool
 class_name Fx3d
 extends RefCounted
 # Shared 3D-projected sacred-geometry helpers (drawn onto any CanvasItem).
