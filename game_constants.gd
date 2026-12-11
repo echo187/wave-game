@@ -230,5 +230,6 @@ const REGEN_EVERY := 2.5   # seconds per recharged cell
 const REGEN_CAP := 12      # the trickle stops here; drops/packs stack above it
 const CHARGE_COST := 5     # cells per charge volley (rank does not lower it)
 const CONTINUE_COST := 500 # R4 essence sink: base price of a bought continue (doubles per buy)
+const CONTINUE_LIVES := 3  # extra lives a continue grants on top of the normal refill
 const POWER_MAX := 3       # forge ranks per weapon
 const CHARGE_MAX := 3

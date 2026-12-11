@@ -17,8 +17,9 @@ tap volley → hold-to-charge → cells trickle back → enemies drop cells → 
   scaling +10%/lvl → +5%, attunement +15% → +10%/rank (`meta.gd:shard_value`); costs are
   squared `base × (rank+1)²` with extended ranks (HULL max 5 @ wave 6, DAMAGE max 6 @ wave 9,
   wave-gated in the shop). **New: essence-bought continues** — once the free continues are
-  gone, the next death buys one for `Game.CONTINUE_COST` (500, doubling per buy) instead of
-  ending the run; `Meta.continues_bought` rides the save so reloads can't re-buy it free
+  gone, the next death offers one for `Game.CONTINUE_COST` (500 ×(bought+1)) charged on
+  CONFIRM only (GIVE UP is free); each continue grants +3 extra lives (`Game.CONTINUE_LIVES`);
+  `Meta.continues_bought` rides the save so reloads can't re-buy it free
   (`main.gd:_end_game`, `meta.gd`). `_test_economy` 31 checks green.
 - **R5b boss-weapon fuel** (table-driven, shipped earlier this session): `Game.FUEL_ROWS`
   + `Meta.fuel/fuel_ranks`; boss kills burst cells of their weapon; regular enemies have a
@@ -212,7 +213,7 @@ No known bugs outstanding. R1/R2 numbers still want a live playtest sign-off (D2
 | 5 | Chrono / bullet-time | `main.gd`, `bullet_time.gdshader` | 🟢 | **R2 DONE 2026-12-10**: F toggle (was hold-only F+RMB mirror), pool 180 / drain 20 / recharge 16 |
 | 6 | XP / leveling (per run) | `player.gd` | 🟢 | shield no longer scales w/ level (R1) |
 | 7 | Mods / equipment (12) | `game_constants.gd` | 🟢 | 5→12 tradeoff mods **DONE 2026-12-09**, tests 39/39 |
-| 8 | Lives + continues + revives | `main.gd` | 🟢 | **R4: essence-bought continues SHIPPED** — 500 base, doubles per buy, count rides the save |
+| 8 | Lives + continues + revives | `main.gd` | 🟢 | **R4 continues reworked 2026-12-10**: 3 free (normal), then essence buy charged on CONFIRM only (+3 lives per continue), count rides the save |
 | 9 | Score + high score | `main.gd`, `hud.gd` | 🟢 | ~~corrupted save bug (F3)~~ **FIXED (R3, 2026-12-10)** — high score derived from slots + autosave |
 | 10 | Difficulty E/N/H + Hyper + Overclock | `game_constants.gd` | 🟢 | overclock tokens = still-open sink idea (post-R4 backlog) |
 

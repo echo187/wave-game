@@ -590,23 +590,18 @@ func _end_game(play_crash: bool) -> void:
 	if player and lives > 1:
 		_lose_life()
 		return
-	# Out of lives: arcade continue (if any remain) or end the run.
+	# Out of lives: arcade continue (free ones first) or end the run.
 	if continues > 0:
 		last_continue_cost = 0  # free continue: nothing was spent
 		_enter_continue(play_crash)
 		return
+	# R4 essence sink: after the free continues run out, the NEXT confirmed
+	# continue costs CONTINUE_COST x (lifetime-bought + 1); the count rides the
+	# save (force-persisted), so reloads can't re-buy at the base price. NOTHING
+	# is deducted here: GIVE UP stays free (fixes the silent-deduction report of
+	# 2026-12-10). The spend lands in _do_continue on confirm.
 	var next_cost := Game.CONTINUE_COST * (Meta.continues_bought + 1)
 	if Meta.essence >= next_cost:
-		# R4 essence sink: buy another continue with essence instead of ending
-		# the run; the count rides the save so reloads can't re-buy it free.
-		# The spend is announced (toast + continue screen) so it never reads
-		# as a silent "essence reset", and force-persists: the buy is a real
-		# state change and the score-guarded autosave must never swallow it.
-		Meta.essence -= next_cost
-		Meta.continues_bought += 1
-		last_continue_cost = next_cost
-		Meta.save_autosave(self, 0, true)
-		show_toast("CONTINUE BOUGHT   \u2212%d ESSENCE" % next_cost, Color(1.0, 0.8, 0.4), 2.2)
 		_enter_continue(play_crash)
 		return
 	_game_over(play_crash)
@@ -640,10 +635,21 @@ func _enter_continue(play_crash: bool) -> void:
 	Meta.save_autosave(self)
 
 func _do_continue() -> void:
-	continues -= 1
-	# The essence buy already happened in _end_game (before _enter_continue);
-	# this only resets the run state. Never touch Meta.essence here.
-	lives = int(Game.total_mult("lives")) + Meta.rank_of("secondwind")
+	# Free continues are spent first; once they run out, the confirmed
+	# continue costs essence (the sink). GIVE UP never reaches here.
+	if continues > 0:
+		continues -= 1
+		last_continue_cost = 0
+	else:
+		# price matches the offer _end_game showed on the continue screen
+		last_continue_cost = Game.CONTINUE_COST * (Meta.continues_bought + 1)
+		Meta.essence -= last_continue_cost
+		Meta.continues_bought += 1
+		Meta.save_autosave(self, 0, true)  # real state change: beat the score guard
+		show_toast("CONTINUE BOUGHT   \u2212%d ESSENCE" % last_continue_cost, Color(1.0, 0.8, 0.4), 2.2)
+	# 2026-12-10: every continue grants 3 EXTRA lives on top of the normal
+	# refill, so a continue is a fresh lease rather than a patch
+	lives = int(Game.total_mult("lives")) + Meta.rank_of("secondwind") + Game.CONTINUE_LIVES
 	# clear the field so the respawn is fair
 	for e in enemies:
 		e.queue_free()
@@ -1803,6 +1809,7 @@ func start_game() -> void:
 	boss_count = 0
 	pu_drought = 0
 	run_essence = 0
+	last_continue_cost = 0
 	lives = int(Game.total_mult("lives")) + Meta.rank_of("secondwind")
 	continues = int(Game.total_mult("continues")) + Meta.rank_of("continuum")
 	var sb := int(Game.total_mult("shield_bonus"))

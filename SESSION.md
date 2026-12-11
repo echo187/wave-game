@@ -11,6 +11,22 @@ UI never said so (continue screen showed only CONTINUES LEFT). Confirmed via sav
   (bought-continue counter + essence spend) in a fresh run whose lane held a higher score.
 Verified: driver run ALL DONE (main.tscn + hud parse), `_test_economy` 31 OK / 0 FAIL.
 
+## 🔧 Follow-up: continue rework (2026-12-10, same report)
+The silent buy wasn't the only problem — it also charged at DEATH, before the player
+chose. Rework (player-approved): free continues (3 on normal) are spent first; once
+they're gone the continue is an essence BUY charged on CONFIRM only — GIVE UP is
+always free, and the offer screen now states the price and the perk up front.
+- Every continue grants **+3 extra lives** (`Game.CONTINUE_LIVES = 3`) on the normal
+  refill, so a continue is a fresh lease.
+- Price stays `CONTINUE_COST × (Meta.continues_bought + 1)` (lifetime, rides the save,
+  force-persisted). A per-run counter was tried and REMOVED: it double-counted the
+  same purchase and inflated the 2nd buy to 1500.
+- New test: `tests/_test_continue.gd` (SceneTree, rule-6 backup/restore) — 19 checks,
+  0 FAIL: defaults, free-first, offer-charges-nothing, confirm-charges, give-up-free,
+  broke→gameover, +3 lives.
+- NOTE: `tests/_test2.gd` L4 expects lives=3 after a continue — stale scratch harness,
+  it's now 6 (3 refill + 3 bonus). Left as-is (pre-R7, documented §-history).
+
 ## 🔧 Fix: player right-edge block (2026-12-10)
 `player.gd` BOUNDS was `Rect2(40, 40, 920, 720)` since the initial commit — on the
 1280-wide game space that blocked a 320px strip at the right edge and let the ship
