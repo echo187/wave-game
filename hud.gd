@@ -1109,7 +1109,12 @@ func _draw_continue() -> void:
 	draw_rect(Rect2(cx - 260.0, 280.0, 520.0, 240.0), ec, false, 2.0)
 	_center(f, cx, 330.0, "CONTINUE?", 46, Color(1.0, 0.85, 0.3))
 	_center(f, cx, 372.0, "OUT OF LIVES  -  %s  \u00b7  %s" % [Game.diff_name(), Game.mode_name()], 18, Color(0.8, 0.5, 0.5))
-	_center(f, cx, 412.0, "CONTINUES LEFT   %d" % game.continues, 20, Color(0.6, 0.9, 1.0))
+	_center(f, cx, 412.0, "CONTINUES LEFT   %d" % maxi(0, game.continues), 20, Color(0.6, 0.9, 1.0))
+	# R4: after a bought continue, show what it cost and what the next one
+	# will — a silent essence deduction reads as a bug, so it never stays silent
+	if game.continues <= 0:
+		var spent_txt := "ESSENCE SPENT   \u2212%d" % game.last_continue_cost if game.last_continue_cost > 0 else "FREE CONTINUE"
+		_center(f, cx, 431.0, "%s   ·   NEXT: %d" % [spent_txt, Game.CONTINUE_COST * (Meta.continues_bought + 1)], 14, Color(0.95, 0.7, 0.35))
 	# R6: both prompt lines are click targets (hover brightens them)
 	var mp := to_local(game.mouse_screen)
 	var rc := Rect2(cx - 170.0, 436.0, 340.0, 28.0)

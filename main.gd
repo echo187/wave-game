@@ -26,6 +26,7 @@ var particles: Array = []
 var shards: Array = []
 var enemy_bullets: Array = []
 var run_essence := 0  # essence collected this run (for the game-over screen)
+var last_continue_cost := 0  # essence paid for the most recent bought continue (0 = free)
 var score := 0
 var level := 1
 var spawn_timer := 0
@@ -591,15 +592,21 @@ func _end_game(play_crash: bool) -> void:
 		return
 	# Out of lives: arcade continue (if any remain) or end the run.
 	if continues > 0:
+		last_continue_cost = 0  # free continue: nothing was spent
 		_enter_continue(play_crash)
 		return
 	var next_cost := Game.CONTINUE_COST * (Meta.continues_bought + 1)
 	if Meta.essence >= next_cost:
 		# R4 essence sink: buy another continue with essence instead of ending
-		# the run; the count rides the save so reloads can't re-buy it free
+		# the run; the count rides the save so reloads can't re-buy it free.
+		# The spend is announced (toast + continue screen) so it never reads
+		# as a silent "essence reset", and force-persists: the buy is a real
+		# state change and the score-guarded autosave must never swallow it.
 		Meta.essence -= next_cost
 		Meta.continues_bought += 1
-		Meta.save_autosave(self)
+		last_continue_cost = next_cost
+		Meta.save_autosave(self, 0, true)
+		show_toast("CONTINUE BOUGHT   \u2212%d ESSENCE" % next_cost, Color(1.0, 0.8, 0.4), 2.2)
 		_enter_continue(play_crash)
 		return
 	_game_over(play_crash)
@@ -634,8 +641,8 @@ func _enter_continue(play_crash: bool) -> void:
 
 func _do_continue() -> void:
 	continues -= 1
-	# R4 essence sink: after the free continues run out, each further continue
-	# costs essence (doubling per purchase) and the spend persists via autosave
+	# The essence buy already happened in _end_game (before _enter_continue);
+	# this only resets the run state. Never touch Meta.essence here.
 	lives = int(Game.total_mult("lives")) + Meta.rank_of("secondwind")
 	# clear the field so the respawn is fair
 	for e in enemies:

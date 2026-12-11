@@ -1,3 +1,16 @@
+## 🔧 Fix: bought continues were a silent essence drain (2026-12-10)
+Player report: "essence reset mid session" after using a continue. Not a reset — the R4
+sink (`_end_game`) auto-bought a continue for `CONTINUE_COST × (bought+1)` = 500 and the
+UI never said so (continue screen showed only CONTINUES LEFT). Confirmed via save data:
+`continues_bought: 1` in the affected lane, essence intact elsewhere. Fixes:
+- `main.gd`: `last_continue_cost` var; toast on buy; free-continue branch resets it to 0.
+- `hud.gd _draw_continue`: cost line under CONTINUES LEFT (spent + next price) when
+  continues <= 0; `maxi(0, ...)` so a bought continue never shows "LEFT -1".
+- `meta.gd save_autosave(game, slot, force)`: force flag — the buy branch now
+  force-persists, since the score-guarded write could silently drop a real state change
+  (bought-continue counter + essence spend) in a fresh run whose lane held a higher score.
+Verified: driver run ALL DONE (main.tscn + hud parse), `_test_economy` 31 OK / 0 FAIL.
+
 ## 🔧 Fix: player right-edge block (2026-12-10)
 `player.gd` BOUNDS was `Rect2(40, 40, 920, 720)` since the initial commit — on the
 1280-wide game space that blocked a 320px strip at the right edge and let the ship

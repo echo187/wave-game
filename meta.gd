@@ -323,11 +323,13 @@ func save_slot(slot: int, game) -> void:
 # Returns true when the checkpoint was written. The lane this session uses is
 # only overwritten when the new score is at least as high as what is there; a
 # lane holding a higher score is never touched (and lanes are never deleted).
-func save_autosave(game, slot: int = 0) -> bool:
+func save_autosave(game, slot: int = 0, force := false) -> bool:
 	var cap := _capture(game)
 	var s := int(cap.get("score", 0))
 	var lane: int = current_autosave_lane() if slot == 0 else _lane(slot)
-	if not can_overwrite_autosave(lane, s):
+	# force: callers that changed REAL persistent state (e.g. the essence
+	# continue buy) must not let the score-guard silently drop the write
+	if not force and not can_overwrite_autosave(lane, s):
 		return false
 	var f := FileAccess.open(autosave_path(lane), FileAccess.WRITE)
 	if not f:
