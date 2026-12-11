@@ -68,8 +68,10 @@ var is_boosting := false     # SHIFT sprint active + moving (drives atmosphere w
 var loadout: Array = ["", "", ""]
 var unlocked: Array = []
 
-# Free movement across the whole screen (40px safety margin on every edge).
-const BOUNDS := Rect2(40.0, 40.0, 920.0, 720.0)
+# Free movement across the whole screen: 40px margin on every edge of the
+# 1280x720 game space. (Was 920x720 — blocked a 320px strip at the right
+# edge and let the ship 40px below the bottom; fixed 2026-12-10.)
+const BOUNDS := Rect2(40.0, 40.0, 1200.0, 640.0)
 
 func ship_color() -> Color:
 	var col := Color(0.0, 1.0, 1.0)

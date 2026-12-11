@@ -1,3 +1,10 @@
+## 🔧 Fix: player right-edge block (2026-12-10)
+`player.gd` BOUNDS was `Rect2(40, 40, 920, 720)` since the initial commit — on the
+1280-wide game space that blocked a 320px strip at the right edge and let the ship
+40px below the bottom. The Nov-27 note claiming "x up to 960 = full screen" assumed
+a 1000px-wide window; it never was. Now `Rect2(40, 40, 1200, 640)` (40px margin on
+all sides). Only BOUNDS was wrong — enemies/bullets/shards clamp against Game.WIDTH/HEIGHT.
+
 ## ⛔ HARD RULE: test entry point
 Never invoke `--script`/`-s tests/_test_driver.gd`. It `extends Node`, not
 SceneTree, so Godot pops a "Can't load the script" alert and — headless, with
