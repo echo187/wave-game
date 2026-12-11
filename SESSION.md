@@ -27,8 +27,25 @@ director_cd gates only the next setpiece). Gauntlet's drip-resume phase leaked a
 stray chaser into swarm(). Fixed with clear_field() at each section boundary in
 tests/_test_archetypes.gd. Lesson: section boundaries must clear_field().
 
+## P2 — DONE (commit 14653f3): 3-D combat
+- Swept collision: player bolts use an enemy-center-to-segment sphere test in
+  main.gd (fast bolts at 140px/frame used to tunnel through hitboxes).
+  hit_radius() added per enemy kind + shards. tests/_test_p2_combat.gd: 6/6.
+- Particles: rings render flat on the arena plane, sparks on ballistic arcs.
+- Bullet altitude: player bolts +0.05, orbs +0.025 above the floor layer.
+- Homing lance / null void now queue_redraw() while steering so the 2-D trail
+  tracks the turn (straight shots skip it — no per-frame redraw cost).
+
+### THE BIG FINDING: sub-pixel proxies
+A bullet "invisible" for hours was never a render-path bug — proxies existed,
+were in-tree, correctly transformed, and projected to the right screen point.
+The mesh was just ~10px world = 1-2 SCREEN px at the P1 floor camera distance.
+RULE: any new entity proxy needs >=24px (charge/heavy >=40) at PLANE_DIST 2.0,
+fov 62. Chasers read fine because they're 68px. Current sizes: default/hyper 44,
+charge 52, lattice 48, lance/void 40, ebullet 36. Debug harness kept at
+tests/_cap_p2_combat.gd (saves _cap_p2_*.png; window resized to 1280x720).
+
 ## Next up (from roadmap P-phases)
-P2 — combat in 3-D (bullets as real 3-D, sphere-overlap hit tests)
 P3 — enemies in 3-D · P4 — bosses onto boss_base · P5 — pickups/particles/HUD
 
 ## Gotchas
