@@ -214,6 +214,7 @@ func _process(delta: float) -> void:
 	# projection fresh while the camera drifts/sways/pulses (cheap: one matrix).
 	_sync_entity_proj()
 	_sync_flash_lights(delta)
+	_sync_particles()
 	# region crossfade: dip alpha out, swap the photo, dip back in
 	if pending >= 0:
 		xfade = maxf(xfade - delta / 0.7, 0.0)
@@ -1109,4 +1110,154 @@ func _update_sigils(n: Node2D, s: Dictionary) -> void:
 	mf.albedo_color = Color(colf.r, colf.g, colf.b, 0.5 * a)
 	mf.emission = colf
 	mf.emission_energy_multiplier = (0.35 + glow * 1.0) * a
+
+
+# --- G4a: pooled 3-D particles -------------------------------------------------
+# The 2-D Particle sim stays authoritative (position/vel/life in arena px, all
+# spawn sites unchanged); this is purely the draw layer. Dots/trails/sparks pack
+# into one additive disc-billboard MultiMesh, shockwave rings into an annulus
+# MultiMesh. main hands us its live array once (particle_src); _process packs it
+# every frame onto the gameplay plane via arena_to_world, same convention as
+# entity proxies. Fades are premultiplied into the instance RGB so the falloff
+# is correct under either additive-blend semantics.
+var particle_src: Array = []           # main's live particle array (set once)
+var _pm_disc: MultiMeshInstance3D
+var _pm_ring: MultiMeshInstance3D
+const PM_DISC_MAX := 2048
+const PM_RING_MAX := 160
+
+func _sync_particles() -> void:
+	if _pm_disc == null:
+		if particle_src.is_empty():
+			return
+		_ensure_particle_pool()
+	var u := _px2u
+	var nd := 0
+	var nr := 0
+	for p in particle_src:
+		if p.life <= 0 or not is_instance_valid(p):
+			continue
+		var f := clampf(float(p.life) / float(p.max_life), 0.0, 1.0)
+		# premultiply the fade into RGB (additive-safe) and keep alpha in sync
+		var c := Color(p.col.r * f, p.col.g * f, p.col.b * f, f)
+		if p.as_ring:
+			if nr >= PM_RING_MAX:
+				continue
+			# expanding shockwave: same radius law as the old 2-D arc draw
+			var r: float = p.size * (1.0 + (1.0 - f) * 5.0)
+			var xr := Transform3D(Basis(), arena_to_world(p.position)
+					+ cam.basis.z * 0.003)
+			# annulus band sits at 0.7 of the half-extent -> quad ~ r * 2.857 wide
+			xr.basis = xr.basis.scaled(Vector3(r * 2.857 * u, r * 2.857 * u, 1.0))
+			_pm_ring.multimesh.set_instance_transform(nr, xr)
+			_pm_ring.multimesh.set_instance_color(nr, c)
+			nr += 1
+			continue
+		if nd >= PM_DISC_MAX:
+			continue
+		var xd := Transform3D()
+		if p.as_spark:
+			# hit-spark streak: elongated quad along the velocity, head at the
+			# particle, tail trailing behind (old 2-D drew a line + bright head)
+			var vl: float = p.vel.length()
+			if vl > 0.01:
+				var dir: Vector2 = p.vel / vl
+				var len_px: float = vl * 0.55 + 1.6
+				var xw := (cam.basis * Vector3(-dir.x, dir.y, 0.0)).normalized()
+				var pw := (cam.basis * Vector3(dir.y, dir.x, 0.0)).normalized()
+				var ctr: Vector2 = p.position + Vector2(-dir.x, -dir.y) * (len_px * 0.5)
+				xd.basis = Basis(xw * (len_px * u), pw * (2.4 * u), cam.basis.z)
+				xd.origin = arena_to_world(ctr) + cam.basis.z * 0.003
+			else:
+				xd = Transform3D(Basis(),
+					arena_to_world(p.position) + cam.basis.z * 0.003)
+				xd.basis = xd.basis.scaled(Vector3(2.0 * u, 2.0 * u, 1.0))
+		else:
+			# dot/trail: soft halo + bright core collapse into one disc sprite
+			var r2: float = p.size * (0.4 + f)
+			xd = Transform3D(Basis(), arena_to_world(p.position)
+				+ cam.basis.z * 0.003)
+			xd.basis = xd.basis.scaled(Vector3(r2 * 3.0 * u, r2 * 3.0 * u, 1.0))
+		_pm_disc.multimesh.set_instance_transform(nd, xd)
+		_pm_disc.multimesh.set_instance_color(nd, c)
+		nd += 1
+	_pm_disc.multimesh.visible_instance_count = nd
+	_pm_ring.multimesh.visible_instance_count = nr
+
+func _ensure_particle_pool() -> void:
+	if _pm_disc != null and is_instance_valid(_pm_disc):
+		return
+	var quad := _billboard_quad()
+	_pm_disc = _particle_pool(quad, _disc_fade_tex(), PM_DISC_MAX, "PMDisc")
+	_pm_ring = _particle_pool(quad, _annulus_tex(), PM_RING_MAX, "PMRing")
+
+func _particle_pool(quad: ArrayMesh, tex: ImageTexture,
+		n: int, nm: String) -> MultiMeshInstance3D:
+	var mmi := MultiMeshInstance3D.new()
+	mmi.name = nm
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	mat.vertex_color_use_as_albedo = true
+	mat.albedo_texture = tex
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	mm.mesh = quad
+	mm.instance_count = n
+	mmi.multimesh = mm
+	mmi.material_override = mat
+	add_child(mmi)
+	return mmi
+
+# Unit quad in the XY plane (faces the camera-locked gameplay plane when its
+# basis is cam.basis; particles never rotate out of plane).
+func _billboard_quad() -> ArrayMesh:
+	var mesh := ArrayMesh.new()
+	var verts := PackedVector3Array([
+		Vector3(-0.5, -0.5, 0.0), Vector3(0.5, -0.5, 0.0),
+		Vector3(0.5, 0.5, 0.0), Vector3(-0.5, 0.5, 0.0)])
+	var norms := PackedVector3Array([
+		Vector3(0, 0, 1), Vector3(0, 0, 1), Vector3(0, 0, 1), Vector3(0, 0, 1)])
+	var uvs := PackedVector2Array([
+		Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 1)])
+	var arr := []
+	arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX] = verts
+	arr[Mesh.ARRAY_NORMAL] = norms
+	arr[Mesh.ARRAY_TEX_UV] = uvs
+	arr[Mesh.ARRAY_INDEX] = PackedInt32Array([0, 1, 2, 0, 2, 3])
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	return mesh
+
+# Soft radial glow with the falloff baked into RGB (alpha left at 1) so the
+# additive fade survives either blend semantics.
+func _disc_fade_tex() -> ImageTexture:
+	var W := 64
+	var img := Image.create(W, W, false, Image.FORMAT_RGBA8)
+	for y in W:
+		var dy := float(y) / float(W - 1) - 0.5
+		for x in W:
+			var dx := float(x) / float(W - 1) - 0.5
+			var d := sqrt(dx * dx + dy * dy) * 2.0
+			var a := clampf(1.0 - d, 0.0, 1.0)
+			a = a * a   # tighter core, softer halo (bloom picks the bright centre)
+			img.set_pixel(x, y, Color(a, a, a, 1.0))
+	return ImageTexture.create_from_image(img)
+
+# Bright thin annulus at 0.7 of the half-extent, soft on both sides.
+func _annulus_tex() -> ImageTexture:
+	var W := 128
+	var img := Image.create(W, W, false, Image.FORMAT_RGBA8)
+	for y in W:
+		var dy := float(y) / float(W - 1) - 0.5
+		for x in W:
+			var dx := float(x) / float(W - 1) - 0.5
+			var d := sqrt(dx * dx + dy * dy) * 2.0
+			var a := clampf(1.0 - abs(d - 0.7) * 5.0, 0.0, 1.0)
+			a = a * a
+			img.set_pixel(x, y, Color(a, a, a, 1.0))
+	return ImageTexture.create_from_image(img)
 

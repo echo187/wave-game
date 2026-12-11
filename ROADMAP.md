@@ -347,6 +347,37 @@ its own fuel (R5b data row), essence-buyable in hangar. Placeholder lineup: Frac
 Lattice Titan, Vortex Prism, Shard Choir, Monolith Null. Extend `tests/` boss determinism +
 `_cap*` capture per boss.
 
+### G4 — Everything exists in 3-D (flat-layer conversion) · C L · W HIGH · open
+
+User order 2026-12-10: "converting this game and all its assets, background, everything so
+that it exists in this 3-D plane." Audit result: the world3d.gd stage (camera, key/fill
+lights, stars, nebulae, arena rim) + every gameplay entity proxy are already real 3-D, and
+the 2-D gradient backdrop is retired. What still floats as flat 2-D *above* the 3-D scene:
+
+- **G4a — particles → 3-D** · ✅ SHIPPED 2026-12-10: `world3d` pools all particles
+  into two additive MultiMeshes (disc billboards for dots/trails/spark-streaks,
+  annulus for shockwave rings), packed onto the gameplay plane every frame via
+  `arena_to_world`; fades premultiplied into instance RGB; 2048+160 capacity.
+  2-D `_draw` kept as the no-world3d fallback. Verified: `tests/_cap22.gd`
+  capture + T1–T6 suite green.
+  `particle.gd` (dots/trails/sparks/rings, `_draw` circles &
+  arcs) → pooled billboards in `world3d` (disc-texture MultiMesh for dots/trails/sparks,
+  annulus for rings, additive + bloom-friendly, per-instance color+scale). 2-D sim (pos/vel/
+  life) unchanged so tests stay green; `_draw` kept only as the no-world3d fallback.
+- **G4b — atmosphere → 3-D**: `atmosphere.gd` foreground veils + boost warp streaks →
+  real 3-D geometry streaming past the gameplay plane.
+- **G4c — WaveWall**: the last 2-D entity ("cell barrier by design"). Decide: real 3-D
+  wall grid on the plane, or keep 2-D with a written rationale.
+- **G4d — main.gd flat effects**: trails/rings/flash layers drawn on the 2-D world canvas
+  → 3-D (screen shake & hit-stop are camera/sim effects and stay as-is).
+- **G4e — retire the 2-D world canvas**: once nothing world-space draws in 2-D, the world
+  layer's z-stacking goes away; 3-D becomes the primary render surface. Bullet-time grade
+  (`bullet_time.gdshader` SubViewport) retargets to the 3-D output. HUD/menus stay a 2-D
+  overlay by design (Max Payne rule).
+
+Invariant: simulation stays 2-D internally (determinism tests, capture scripts, and game
+feel untouched). Order: G4a → G4b → G4c → G4d → G4e.
+
 ### Decisions log
 
 - **D1 ✅** shield Option A: hits while projected consume 1 pip + i-frames; no can't-fire tradeoff.

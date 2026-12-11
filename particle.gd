@@ -11,6 +11,8 @@ var as_trail := false
 var as_ring := false
 var as_spark := false
 var life_override := 0
+var game: Node = null   # set by main at spawn; gates the 2-D fallback draw
+                        # (G4a: world3d packs particles into its 3-D pools)
 
 func _ready() -> void:
 	var a := randf() * TAU
@@ -42,6 +44,10 @@ func update() -> void:
 
 func _draw() -> void:
 	if life <= 0:
+		return
+	# G4a: when the world3d particle pools own the draw, the flat 2-D pass steps
+	# aside (same fallback convention as the entity proxies).
+	if game != null and game.world3d != null:
 		return
 	var f := clampf(float(life) / float(max_life), 0.0, 1.0)
 	if as_ring:

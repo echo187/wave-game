@@ -523,6 +523,7 @@ func spawn_trail(x: Vector2, col: Color, sz: float = 1.6, lf: int = 35) -> void:
 	p.size = sz
 	p.life_override = lf
 	p.position = x
+	p.game = self
 	add_world(p)
 	particles.append(p)
 
@@ -534,6 +535,7 @@ func spawn_ring(x: Vector2, col: Color, r: float = 8.0) -> void:
 	p.col = col
 	p.size = r
 	p.position = x
+	p.game = self
 	add_world(p)
 	particles.append(p)
 
@@ -545,6 +547,7 @@ func spawn_sparks(x: Vector2, col: Color, n: int = 4) -> void:
 		p.as_spark = true
 		p.col = col
 		p.position = x
+		p.game = self
 		add_world(p)
 		particles.append(p)
 
@@ -1735,6 +1738,7 @@ func _setup_world3d() -> void:
 	bg3d_vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	world3d = Node3D.new()
 	world3d.set_script(load("res://world3d.gd"))
+	world3d.particle_src = particles   # G4a: 3-D particle pools draw from this
 	bg3d_vp.add_child(world3d)
 	if cam != null:
 		world3d.cam2d = cam   # G3.1: live 2-D camera = gameplay-plane anchor/zoom
@@ -2394,6 +2398,7 @@ func spawn_particle(x: Vector2, col: Color) -> void:
 	var p := Particle.new()
 	p.position = x
 	p.col = col
+	p.game = self
 	add_world(p)
 	particles.append(p)
 
