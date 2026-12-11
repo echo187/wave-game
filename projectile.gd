@@ -15,6 +15,10 @@ func update() -> void:
 	if type == "homing_lance" and homing_target != Vector2.ZERO:
 		var desired := (homing_target - position).normalized() * vel.length()
 		vel = vel.lerp(desired, 0.09)
+	elif type == "null_void" and homing_target != Vector2.ZERO:
+		# R8: void orbs seek slower and weaker than lances — dodgeable with room
+		var nd := (homing_target - position).normalized() * vel.length()
+		vel = vel.lerp(nd, 0.055)
 	position += vel
 	life -= 1
 	hist.push_front(position)
@@ -28,6 +32,17 @@ func color() -> Color:
 		return Color(0.7, 0.3, 1.0)
 	if type == "homing_lance":
 		return Color(0.2, 0.95, 0.6)
+	# R8 boss-weapon volley colours
+	if type == "hydra_volley":
+		return Color(0.7, 0.95, 0.25)
+	if type == "lattice_beam":
+		return Color(0.6, 0.78, 1.0)
+	if type == "prism_spiral":
+		return Color(1.0, 0.35, 0.85)
+	if type == "shard_chorus":
+		return Color(0.8, 0.7, 1.0)
+	if type == "null_void":
+		return Color(0.55, 0.3, 0.9)
 	if type == "spread":
 		return Color(1.0, 0.392, 1.0)
 	elif type == "hyper":
@@ -53,6 +68,10 @@ func proxy_px() -> float:
 		"hyper":
 			return 12.0
 		"homing_lance":
+			return 11.0
+		"lattice_beam":
+			return 14.0
+		"null_void":
 			return 11.0
 		_:
 			return 10.0

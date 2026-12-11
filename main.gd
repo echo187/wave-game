@@ -12,6 +12,12 @@ var next_boss_score := 1400  # synced with Game.BOSS_FIRST
 const BOSS_SOLSTICE := preload("res://boss.gd")
 const BOSS_MERKABA := preload("res://boss_merkaba.gd")
 const BOSS_AEGIS := preload("res://boss_aegis.gd")
+# R8 roster (bosses 4-8)
+const BOSS_HYDRA := preload("res://boss_hydra.gd")
+const BOSS_TITAN := preload("res://boss_titan.gd")
+const BOSS_PRISM := preload("res://boss_prism.gd")
+const BOSS_CHOIR := preload("res://boss_choir.gd")
+const BOSS_MONOLITH := preload("res://boss_monolith.gd")
 var bullets: Array = []
 var enemies: Array = []
 var powerups: Array = []
@@ -839,7 +845,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				music_active.volume_db = MUSIC_VOL
 				if boss != null and boss_music_idx < 0:
 					# music was off when the boss spawned: start its leitmotif now
-					start_boss_music(((boss_count - 1) % 3) + 1)
+					start_boss_music(((boss_count - 1) % 8) + 1)
 				elif boss_music_idx >= 0:
 					# un-mute whichever boss slot is current
 					var slot: AudioStreamPlayer = music_boss_b if music_boss_active == 1 else music_boss_a
@@ -1836,6 +1842,16 @@ func fire_secondary() -> void:
 			_shoot_nova_burst(a)
 		"homing_lance":
 			_shoot_homing_lance(a)
+		"hydra_volley":
+			_shoot_hydra_volley(a)
+		"lattice_beam":
+			_shoot_lattice_beam(a)
+		"prism_spiral":
+			_shoot_prism_spiral(a)
+		"shard_chorus":
+			_shoot_shard_chorus(a)
+		"null_void":
+			_shoot_null_void(a)
 		_:
 			_shoot_default(a)   # table-driven safety net for future weapons
 
@@ -1876,6 +1892,26 @@ func fire_secondary_charge() -> void:
 			# three seekers in a wide V
 			for off in [-0.32, 0.0, 0.32]:
 				_add_boss_bullet(player.position, a + off, "homing_lance", dm)
+		"hydra_volley":
+			# nine fangs — the tap's five, grown
+			for i in 9:
+				_add_boss_bullet(player.position, a + (float(i) - 4.0) * 0.16, "hydra_volley", dm)
+		"lattice_beam":
+			# three parallel heavy beams
+			for perp in [-12.0, 0.0, 12.0]:
+				_add_boss_bullet(player.position + Vector2.from_angle(a + PI / 2.0) * perp, a, "lattice_beam", dm)
+		"prism_spiral":
+			# twelve-way golden-angle refraction ring
+			for i in 12:
+				_add_boss_bullet(player.position, a + 0.618 * TAU * float(i), "prism_spiral", dm)
+		"shard_chorus":
+			# ring of bells
+			for i in 10:
+				_add_boss_bullet(player.position, a + TAU * float(i) / 10.0, "shard_chorus", dm)
+		"null_void":
+			# three void cores in a wide V
+			for off in [-0.4, 0.0, 0.4]:
+				_add_boss_bullet(player.position, a + off, "null_void", dm)
 		_:
 			_add_boss_bullet(player.position, a, "", dm)  # table-driven safety net
 
@@ -1885,7 +1921,15 @@ func _add_boss_bullet(x: Vector2, ang: float, t: String, dm: float) -> void:
 	b.type = t
 	b.weapon_id = player.equipped_weapon
 	b.game = self  # G3.3b: 3-D proxy registration back-ref
-	b.vel = Vector2.from_angle(ang) * (15.0 if t == "homing_lance" else 19.0)
+	# R8 speeds: lances 15, void cores crawl, beams lumber, the rest run
+	var spd := 19.0
+	if t == "homing_lance":
+		spd = 15.0
+	elif t == "null_void":
+		spd = 12.0
+	elif t == "lattice_beam":
+		spd = 13.0
+	b.vel = Vector2.from_angle(ang) * spd
 	b.dmg = maxi(1, int(ceil(4.0 * dm)))
 	b.life = 150
 	b.pierce = true
@@ -1909,6 +1953,52 @@ func _shoot_homing_lance(a: float) -> void:
 	# two self-seeking lances, launched in a slight V
 	add_bullet(player.position, a - 0.22, "homing_lance")
 	add_bullet(player.position, a + 0.22, "homing_lance")
+
+# --- R8 boss-weapon volley arms ----------------------------------------------
+
+func _shoot_hydra_volley(a: float) -> void:
+	# five-fang spread
+	for i in 5:
+		add_bullet(player.position, a + (float(i) - 2.0) * 0.16, "hydra_volley")
+
+func _shoot_lattice_beam(a: float) -> void:
+	# one slow, heavy beam straight down the barrel
+	add_bullet(player.position, a, "lattice_beam")
+
+func _shoot_prism_spiral(a: float) -> void:
+	# five-bolt refracting arc
+	for i in 5:
+		add_bullet(player.position, a - 0.24 + 0.12 * float(i), "prism_spiral")
+
+func _shoot_shard_chorus(a: float) -> void:
+	# four-way cross that rotates with the aim
+	for i in 4:
+		add_bullet(player.position, a + TAU * float(i) / 4.0, "shard_chorus")
+
+func _shoot_null_void(a: float) -> void:
+	# two slow seeking void orbs
+	add_bullet(player.position, a - 0.15, "null_void")
+	add_bullet(player.position, a + 0.15, "null_void")
+
+# R8: one place that knows the boss cycle order (spawn + music share it).
+func _make_boss(idx: int) -> Node2D:
+	match idx:
+		0:
+			return BOSS_SOLSTICE.new()
+		1:
+			return BOSS_MERKABA.new()
+		2:
+			return BOSS_AEGIS.new()
+		3:
+			return BOSS_HYDRA.new()
+		4:
+			return BOSS_TITAN.new()
+		5:
+			return BOSS_PRISM.new()
+		6:
+			return BOSS_CHOIR.new()
+		_:
+			return BOSS_MONOLITH.new()
 
 func _shoot_default(a: float) -> void:
 	var lvl: int = player.weapon_level
@@ -1960,7 +2050,8 @@ func add_bullet(x: Vector2, ang: float, t: String) -> void:
 	b.type = t
 	b.weapon_id = player.equipped_weapon
 	b.game = self  # G3.3b: 3-D proxy registration back-ref
-	var sp := 18.0 if t == "normal" else 22.0
+	# R8: lattice beams crawl, void orbs drift, everything else runs
+	var sp := 18.0 if t == "normal" else (12.0 if t == "lattice_beam" else (14.0 if t == "null_void" else 22.0))
 	b.vel = Vector2.from_angle(ang) * sp
 	var dmg := 2 if t == "normal" else (1 if t == "spread" else 4)
 	if player.has_mod("sharpshot"):
@@ -2151,14 +2242,24 @@ func _spawn_of(kind: String, at := Vector2(-1.0, -1.0)) -> void:
 			e.setup(player.level)
 		"boss_elite":
 			# full boss archetypes in normal waves - elite-scaled: modest HP,
-			# small hitbox, no phase banners or music swaps
-			match randi() % 3:
+			# small hitbox, no phase banners or music swaps. R8: all eight.
+			match randi() % 8:
 				0:
 					e = BOSS_SOLSTICE.new()
 				1:
 					e = BOSS_MERKABA.new()
-				_:
+				2:
 					e = BOSS_AEGIS.new()
+				3:
+					e = BOSS_HYDRA.new()
+				4:
+					e = BOSS_TITAN.new()
+				5:
+					e = BOSS_PRISM.new()
+				6:
+					e = BOSS_CHOIR.new()
+				_:
+					e = BOSS_MONOLITH.new()
 			e.elite = true
 			e.setup(player.level)
 			e.hp = 26 + level * 2
@@ -2533,22 +2634,13 @@ func step_game() -> void:
 		var duo := level >= Game.BOSS_DUO_LEVEL
 		if duo:
 			duo_count += 1
-		var second := (boss_count + 1) % 3
-		match boss_count % 3:
-			1:
-				boss = BOSS_SOLSTICE.new()
-			2:
-				boss = BOSS_MERKABA.new()
-			_:
-				boss = BOSS_AEGIS.new()
+		# R8: the roster cycles through all eight bosses; the duo partner is
+		# always a DIFFERENT boss three steps down the cycle.
+		var lead_idx := (boss_count - 1) % 8
+		var second := (lead_idx + 3) % 8
+		boss = _make_boss(lead_idx)
 		if duo:
-			match second:
-				0:
-					boss2 = BOSS_SOLSTICE.new()
-				1:
-					boss2 = BOSS_MERKABA.new()
-				_:
-					boss2 = BOSS_AEGIS.new()
+			boss2 = _make_boss(second)
 		setpiece = ""          # boss appearance aborts any running set-piece
 		setpiece_script = []
 		boss.game = self
@@ -2566,7 +2658,7 @@ func step_game() -> void:
 			e.queue_free()
 		enemies.clear()
 		play_sound("level_up")
-		start_boss_music(((boss_count - 1) % 3) + 1)
+		start_boss_music(lead_idx + 1)
 		# boss entrance: warning + screen darkens + shake
 		var boss_title: String = boss.boss_name + " APPROACHING"
 		if boss2 != null:
@@ -2579,7 +2671,7 @@ func step_game() -> void:
 
 	# Bullets
 	for b in bullets.duplicate():
-		if b.type == "homing_lance":
+		if b.type == "homing_lance" or b.type == "null_void":
 			b.homing_target = _nearest_target(b.position)
 		b.update()
 		# real bullet trail: drop a fading glow dot behind each shot

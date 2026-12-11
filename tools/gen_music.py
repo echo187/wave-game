@@ -289,6 +289,159 @@ def _boss_aegis(buf, loop_s, full):
 def boss_aegis_a(buf, loop_s): _boss_aegis(buf, loop_s, False)
 def boss_aegis_b(buf, loop_s): _boss_aegis(buf, loop_s, True)
 
+# --- R8 leitmotifs (bosses 4-8), same a/b same-length contract --------------
+
+# Hydra — A minor, 146 BPM: interlocking polyrhythm bass (gallop vs off-beat
+# accent) so the drive itself feels multi-headed.
+A_MIN = [57, 60, 64, 69]    # A3 C4 E4 A4
+G_MIN = [55, 58, 62, 67]    # G3 Bb3 D4 G4
+F_MAJ = [53, 57, 60, 65]    # F3 A3 C4 F4
+
+def _boss_hydra(buf, loop_s, full):
+    bpm = 146.0; beat = 60 / bpm; bar = 4 * beat
+    roots = [45, 45, 43, 41]                 # A2 A2 G2 F2
+    chords = [A_MIN, A_MIN, G_MIN, F_MAJ]
+    for b in range(8):
+        t0 = b * bar
+        r = roots[b % 4]
+        for e in range(8):                   # straight gallop
+            bass(buf, f_midi(r if e % 2 == 0 else r + 12), t0 + e * beat / 2, beat * 0.4, 0.2)
+        for e in range(4):                   # off-beat accent answers it
+            bass(buf, f_midi(r + 7), t0 + e * beat + beat / 2, beat * 0.3, 0.16)
+        kick(buf, t0, 0.5); kick(buf, t0 + 2 * beat, 0.5)
+        for e in range(8):
+            hat(buf, t0 + e * beat / 2 + beat / 4, 0.04 if e % 2 == 0 else 0.055)
+        pad_scaled(buf, [f_midi(m) for m in chords[b % 4]], t0, bar * 0.95, 0.09 if full else 0.055)
+        if full:
+            snare(buf, t0 + beat, 0.27); snare(buf, t0 + 3 * beat, 0.27)
+            for k, m in enumerate([69, 72, 75, 72, 69, 67, 65, 67]):  # A4 C5 E5 ... climbing
+                pluck(buf, f_midi(m), t0 + k * beat / 2, amp=0.095,
+                      pan=0.45 if k % 2 else -0.45, decay=8.0, dur=0.4)
+            if b % 4 == 3:
+                siren(buf, f_midi(69), f_midi(62), t0 + 2 * beat, bar / 2, amp=0.055)
+
+def boss_hydra_a(buf, loop_s): _boss_hydra(buf, loop_s, False)
+def boss_hydra_b(buf, loop_s): _boss_hydra(buf, loop_s, True)
+
+# Titan — C minor, 112 BPM: colossal quarter-note pulses, half the tempo of
+# everything else; the slab's walk.
+C_MIN7 = [48, 51, 55, 60]    # C3 Eb3 G3 C4
+AB_MAJ = [44, 48, 51, 56]    # Ab2 C3 Eb3 Ab3
+BB_MAJ = [46, 50, 53, 58]    # Bb2 D3 F3 Bb3
+
+def _boss_titan(buf, loop_s, full):
+    bpm = 112.0; beat = 60 / bpm; bar = 4 * beat
+    roots = [36, 36, 44, 34]                 # C2 C2 Ab2 Bb1
+    chords = [C_MIN7, C_MIN7, AB_MAJ, BB_MAJ]
+    for b in range(8):
+        t0 = b * bar
+        r = roots[b % 4]
+        for e in range(4):                   # ponderous quarters, octave lift
+            bass(buf, f_midi(r if e % 2 == 0 else r + 12), t0 + e * beat, beat * 0.92, 0.3)
+        kick(buf, t0, 0.62); kick(buf, t0 + 2 * beat, 0.62)
+        if full:
+            snare(buf, t0 + beat, 0.3); snare(buf, t0 + 3 * beat, 0.3)
+        for e in range(4):
+            hat(buf, t0 + e * beat + beat / 2, 0.035)
+        pad_scaled(buf, [f_midi(m) for m in chords[b % 4]], t0, bar * 0.95, 0.09 if full else 0.055)
+        if full:
+            for k in range(4):               # anvil strikes on the chord tones
+                bell(buf, f_midi(chords[b % 4][k] + 12), t0 + k * beat,
+                     amp=0.08, pan=-0.6 if k % 2 else 0.6)
+            if b % 4 == 3:
+                siren(buf, f_midi(48), f_midi(41), t0 + 2 * beat, bar / 2, amp=0.05)
+
+def boss_titan_a(buf, loop_s): _boss_titan(buf, loop_s, False)
+def boss_titan_b(buf, loop_s): _boss_titan(buf, loop_s, True)
+
+# Prism — F Lydian, 158 BPM: bright climbing arps with the #4 (B natural)
+# as the signature tone; relentless and refracting.
+F_LYD = [65, 67, 69, 71, 72, 74, 76]         # F3 G3 A3 B3 C4 D4 E4
+
+def _boss_prism(buf, loop_s, full):
+    bpm = 158.0; beat = 60 / bpm; bar = 4 * beat
+    roots = [41, 41, 46, 48]                 # F2 F2 Bb2 C3
+    for b in range(8):
+        t0 = b * bar
+        r = roots[b % 4]
+        for e in range(8):
+            bass(buf, f_midi(r if e % 2 == 0 else r + 12), t0 + e * beat / 2, beat * 0.4, 0.22)
+        for s16 in range(16):                # climbing 16th arps, direction flips
+            seq = [69, 71, 72, 76] if b % 2 == 0 else [76, 72, 71, 69]
+            pluck(buf, f_midi(seq[s16 % 4] + (12 if (s16 // 4) % 2 else 0)),
+                  t0 + s16 * beat / 4, amp=0.048,
+                  pan=(-0.7 if s16 % 2 else 0.7), decay=14.0, dur=0.22)
+        kick(buf, t0, 0.45); kick(buf, t0 + 2 * beat, 0.45)
+        for e in range(8):
+            hat(buf, t0 + e * beat / 2 + beat / 4, 0.045)
+        pad_scaled(buf, [f_midi(m) for m in F_LYD[:4]], t0, bar * 0.95, 0.07 if full else 0.045)
+        if full:
+            snare(buf, t0 + beat, 0.28); snare(buf, t0 + 3 * beat, 0.28)
+            bell(buf, f_midi(83), t0, amp=0.07)                 # B5 — the #4 shines
+            if b % 2 == 1:
+                bell(buf, f_midi(79), t0 + 2 * beat, amp=0.06, pan=0.5)
+
+def boss_prism_a(buf, loop_s): _boss_prism(buf, loop_s, False)
+def boss_prism_b(buf, loop_s): _boss_prism(buf, loop_s, True)
+
+# Choir — D Ionian, 128 BPM: cathedral organ; whole-note bell chords, no
+# hats, snare only in the full mix. The choir sings in parallel sixths.
+D_MAJ = [50, 54, 57, 62]     # D3 F#3 A3 D4
+B_MIN = [47, 50, 54, 59]     # B2 D3 F#3 B3
+G_MAJ7 = [43, 47, 50, 55]    # G2 B2 D3 G3
+A_MAJ7 = [45, 49, 52, 57]    # A2 C#3 E3 A3
+
+def _boss_choir(buf, loop_s, full):
+    bpm = 128.0; beat = 60 / bpm; bar = 4 * beat
+    roots = [38, 38, 43, 33]                 # D2 D2 G2 A1
+    chords = [D_MAJ, B_MIN, G_MAJ7, A_MAJ7]
+    for b in range(8):
+        t0 = b * bar
+        r = roots[b % 4]
+        bass(buf, f_midi(r), t0, bar * 0.9, 0.24)      # one drone per bar
+        kick(buf, t0, 0.4)
+        pad_scaled(buf, [f_midi(m) for m in chords[b % 4]], t0, bar * 0.95,
+                   0.11 if full else 0.07)
+        # parallel sixths: the chord's top tone + its third above
+        top = chords[b % 4][3]
+        bell(buf, f_midi(top + 12), t0, amp=0.09, pan=-0.5)
+        bell(buf, f_midi(top + 16), t0 + 2 * beat, amp=0.08, pan=0.5)
+        if full:
+            snare(buf, t0 + 2 * beat, 0.2)
+            for k in range(4):               # slow processional plucks
+                pluck(buf, f_midi(chords[b % 4][k] + 24), t0 + k * beat,
+                      amp=0.06, pan=-0.4 if k % 2 else 0.4, decay=4.0, dur=0.9)
+            if b % 4 == 3:
+                siren(buf, f_midi(62), f_midi(69), t0 + 2 * beat, bar / 2, amp=0.05)
+
+def boss_choir_a(buf, loop_s): _boss_choir(buf, loop_s, False)
+def boss_choir_b(buf, loop_s): _boss_choir(buf, loop_s, True)
+
+# Monolith Null — E Phrygian, 96 BPM: a dirge. One low drone, bell tolls on
+# the b2 (F), and a slow siren under everything. The erasure approaches.
+E_DRONE = [40, 47, 52]       # E2 B2 E3
+F_MAJ3 = [53, 56, 60]        # F3 A3 C4 — the Phrygian b2 stab
+
+def _boss_monolith(buf, loop_s, full):
+    bpm = 96.0; beat = 60 / bpm; bar = 4 * beat
+    for b in range(8):
+        t0 = b * bar
+        bass(buf, f_midi(28), t0, bar * 0.98, 0.3)     # E1 floor drone
+        bass(buf, f_midi(40), t0, bar * 0.9, 0.18)
+        pad_scaled(buf, [f_midi(m) for m in E_DRONE], t0, bar * 0.95,
+                   0.06 if full else 0.04)
+        kick(buf, t0, 0.55)
+        if b % 2 == 1:
+            bell(buf, f_midi(53), t0 + 2 * beat, amp=0.1)   # the F tolls
+        if full:
+            snare(buf, t0 + 2 * beat, 0.24)
+            pad_scaled(buf, [f_midi(m) for m in F_MAJ3], t0 + 2 * beat, beat * 1.8, 0.07)
+            if b % 4 == 3:
+                siren(buf, f_midi(40), f_midi(39), t0, bar, amp=0.06)  # semitone collapse
+
+def boss_monolith_a(buf, loop_s): _boss_monolith(buf, loop_s, False)
+def boss_monolith_b(buf, loop_s): _boss_monolith(buf, loop_s, True)
+
 if __name__ == "__main__":
     # Movements are already on disk — only re-render when intentionally changed:
     # render(m0_drift,  14 * 4 * 60 / 82.0,  r"C:\wave-game\assets\music\movement_0.wav")
@@ -304,3 +457,18 @@ if __name__ == "__main__":
     render(boss_merkaba_b, M_LOOP, r"C:\wave-game\assets\music\boss_2_b.wav")
     render(boss_aegis_a, A_LOOP, r"C:\wave-game\assets\music\boss_3_a.wav")
     render(boss_aegis_b, A_LOOP, r"C:\wave-game\assets\music\boss_3_b.wav")
+    H_LOOP = 8 * 4 * 60 / 146.0   # Hydra:    8 bars @ 146
+    T_LOOP = 8 * 4 * 60 / 112.0   # Titan:    8 bars @ 112
+    P_LOOP = 8 * 4 * 60 / 158.0   # Prism:    8 bars @ 158
+    C_LOOP = 8 * 4 * 60 / 128.0   # Choir:    8 bars @ 128
+    N_LOOP = 8 * 4 * 60 / 96.0    # Monolith: 8 bars @ 96
+    render(boss_hydra_a, H_LOOP, r"C:\wave-game\assets\music\boss_4_a.wav")
+    render(boss_hydra_b, H_LOOP, r"C:\wave-game\assets\music\boss_4_b.wav")
+    render(boss_titan_a, T_LOOP, r"C:\wave-game\assets\music\boss_5_a.wav")
+    render(boss_titan_b, T_LOOP, r"C:\wave-game\assets\music\boss_5_b.wav")
+    render(boss_prism_a, P_LOOP, r"C:\wave-game\assets\music\boss_6_a.wav")
+    render(boss_prism_b, P_LOOP, r"C:\wave-game\assets\music\boss_6_b.wav")
+    render(boss_choir_a, C_LOOP, r"C:\wave-game\assets\music\boss_7_a.wav")
+    render(boss_choir_b, C_LOOP, r"C:\wave-game\assets\music\boss_7_b.wav")
+    render(boss_monolith_a, N_LOOP, r"C:\wave-game\assets\music\boss_8_a.wav")
+    render(boss_monolith_b, N_LOOP, r"C:\wave-game\assets\music\boss_8_b.wav")

@@ -332,6 +332,18 @@ func _solid_mesh(kind: String, n: Node2D = null) -> ArrayMesh:
 			return _solid_mesh_of("dodeca")
 		"skitter":
 			return _solid_mesh_of("hexa")
+		# R8 bosses: each new boss keeps its 2-D solid identity on the 3-D handoff
+		"hydra":
+			return _solid_mesh_of("hexa")
+		"titan":
+			return _solid_mesh_of("tetra_down")
+		"prism":
+			return _solid_mesh_of("octa")
+		"choir":
+			var sd: Dictionary = _star_data()
+			return _faceted_mesh(sd["verts"], sd["faces"], [])
+		"monolith":
+			return _solid_mesh_of("tetra")
 		"nova":
 			# G3.3: stellated-star stand-in (octa core + 6 axis spikes)
 			var sd: Dictionary = _star_data()
@@ -382,7 +394,7 @@ func _ent_mat(n: Node2D) -> StandardMaterial3D:
 		base = Color.from_hsv(0.13, 0.9, 1.0)
 	elif kind == "dodeca":
 		base = Color.from_hsv(fposmod(0.95 + float(Time.get_ticks_msec()) / 1000.0 * 0.04, 1.0), 0.9, 1.0)
-	elif kind in ["boss", "aegis", "merkaba"]:
+	elif kind in ["boss", "aegis", "merkaba", "hydra", "titan", "prism", "choir", "monolith"]:
 		if n.has_method("boss_col"):
 			base = n.boss_col()
 	elif kind == "bullet":
@@ -611,7 +623,7 @@ func register_entity(n: Node2D) -> void:
 	# structures already read as solids). Parented to the proxy so it inherits
 	# position + basis; its own unshaded material keeps the wire bright.
 	var kind := str(_ent_kind.get(n, {}).get("kind", "dart"))
-	if kind in ["dart", "dodeca", "boss", "aegis", "merkaba", "mine", "chaser", "spinner", "nova", "drop", "striker", "bulwark", "skitter"]:
+	if kind in ["dart", "dodeca", "boss", "aegis", "merkaba", "mine", "chaser", "spinner", "nova", "drop", "striker", "bulwark", "skitter", "hydra", "titan", "prism", "choir", "monolith"]:
 		var solid := "octa"
 		if kind in ["dodeca", "boss"]:
 			solid = "dodeca"
@@ -627,8 +639,14 @@ func register_entity(n: Node2D) -> void:
 			solid = "tetra_down"
 		elif kind == "bulwark":
 			solid = "dodeca"
-		elif kind == "skitter":
+		elif kind == "skitter" or kind == "hydra":
 			solid = "hexa"
+		elif kind == "titan":
+			solid = "tetra_down"
+		elif kind == "prism":
+			solid = "octa"
+		elif kind == "monolith":
+			solid = "tetra"
 		# cage tint follows the enemy's 2-D identity hue
 		var cage_cols := Color(1.0, 0.85, 0.3)
 		if kind == "chaser":
@@ -645,6 +663,17 @@ func register_entity(n: Node2D) -> void:
 			cage_cols = Color(0.65, 0.8, 1.0)
 		elif kind == "aegis":
 			cage_cols = Color(0.45, 0.85, 1.0)  # shield-blue cage for the dome
+		# R8 bosses: cage tint follows each boss's identity hue
+		elif kind == "hydra":
+			cage_cols = Color(0.7, 0.95, 0.25)
+		elif kind == "titan":
+			cage_cols = Color(0.6, 0.78, 1.0)
+		elif kind == "prism":
+			cage_cols = Color(1.0, 0.35, 0.85)
+		elif kind == "choir":
+			cage_cols = Color(0.8, 0.7, 1.0)
+		elif kind == "monolith":
+			cage_cols = Color(0.55, 0.3, 0.9)
 		var cage := MeshInstance3D.new()
 		if kind in ["merkaba", "mine"]:
 			var verts: Array = []
@@ -657,9 +686,9 @@ func register_entity(n: Node2D) -> void:
 				for e in d["edges"]:
 					edges.append([base + int(e[0]), base + int(e[1])])
 			cage.mesh = _edge_cage(verts, edges, cage_cols if kind == "mine" else Color(0.8, 0.55, 1.0))
-		elif kind == "nova":
+		elif kind in ["nova", "choir"]:
 			var sd: Dictionary = _star_data()
-			cage.mesh = _edge_cage(sd["verts"], sd["edges"], Color(1.0, 0.8, 0.25))
+			cage.mesh = _edge_cage(sd["verts"], sd["edges"], Color(1.0, 0.8, 0.25) if kind == "nova" else Color(0.8, 0.7, 1.0))
 		elif kind == "drop":
 			# G3.3b: the cage matches the drop's own solid family, tinted with
 			# the type colour so it reads like the old 2-D glyph's wire outline
@@ -686,7 +715,7 @@ func register_entity(n: Node2D) -> void:
 	# G3.7: all three bosses share ONE sigil rig — two solid torus rings hugging
 	# the core + a flower-of-life rosette floating in front. Real 3-D geometry,
 	# driven per-frame from the boss's boss_visual() (accumulated spin, no lines).
-	if kind in ["boss", "aegis", "merkaba"]:
+	if kind in ["boss", "aegis", "merkaba", "hydra", "titan", "prism", "choir", "monolith"]:
 		_sigils[n] = _build_sigils(mi)
 	_ents[n] = mi
 	# _octa_span: meshes are now normalized to max-dim 2.0 at build time, so the

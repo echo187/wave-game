@@ -1,3 +1,14 @@
+## ⛔ HARD RULE: test entry point
+Never invoke `--script`/`-s tests/_test_driver.gd`. It `extends Node`, not
+SceneTree, so Godot pops a "Can't load the script" alert and — headless, with
+no one to click OK — **hangs until timeout**. This has wasted a hang twice.
+The ONLY test entry point is:
+```
+timeout 60 C:/tools/Godot_v4.7.2-stable_win64.exe --headless --path C:/wave-game res://tests/_driver_run.tscn
+```
+If any test run exceeds 60s it is hanged — kill it and check the invocation,
+don't wait it out.
+
 ## R7 — Controls foundation: key/mouse remapping (done 2026-12-10)
 
 Roadmap item 2 (§0-v8). Everything input-related now routes through one autoload

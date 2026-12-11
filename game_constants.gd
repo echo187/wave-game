@@ -174,6 +174,32 @@ const BOSS_WEAPONS := {
 		"desc": "self-seeking lances · 2× vs. Aegis Prime",
 		"color": Color(0.2, 0.95, 0.6),
 	},
+	# --- R8 roster (bosses 4-8) -------------------------------------------------
+	"hydra_volley": {
+		"name": "HYDRA VOLLEY",
+		"desc": "five-fang spread · 2× vs. the Fractal Hydra",
+		"color": Color(0.7, 0.95, 0.25),
+	},
+	"lattice_beam": {
+		"name": "LATTICE BEAM",
+		"desc": "slow heavy beam · 2× vs. the Lattice Titan",
+		"color": Color(0.6, 0.78, 1.0),
+	},
+	"prism_spiral": {
+		"name": "PRISM SPIRAL",
+		"desc": "refracting arc volley · 2× vs. the Vortex Prism",
+		"color": Color(1.0, 0.35, 0.85),
+	},
+	"shard_chorus": {
+		"name": "SHARD CHORUS",
+		"desc": "cross of ringing shards · 2× vs. the Shard Choir",
+		"color": Color(0.8, 0.7, 1.0),
+	},
+	"null_void": {
+		"name": "NULL VOID",
+		"desc": "seeking void orbs · 2× vs. Monolith Null",
+		"color": Color(0.55, 0.3, 0.9),
+	},
 }
 
 # R5b: boss-weapon fuel is table-driven, one row per cell — the same shape as
@@ -186,6 +212,12 @@ const FUEL_ROWS := [
 	{"id": "twin_fang", "label": "TWIN FANG CELLS", "base": 24, "step": 8, "price": 30},
 	{"id": "nova_burst", "label": "NOVA BURST CELLS", "base": 16, "step": 6, "price": 40},
 	{"id": "homing_lance", "label": "LANCE CELLS", "base": 16, "step": 6, "price": 40},
+	# R8: heavy hitters carry fewer, pricier cells; spreads carry more.
+	{"id": "hydra_volley", "label": "HYDRA FANGS", "base": 20, "step": 8, "price": 35},
+	{"id": "lattice_beam", "label": "BEAM CELLS", "base": 12, "step": 4, "price": 50},
+	{"id": "prism_spiral", "label": "PRISM CELLS", "base": 18, "step": 6, "price": 40},
+	{"id": "shard_chorus", "label": "CHORUS CELLS", "base": 16, "step": 6, "price": 45},
+	{"id": "null_void", "label": "VOID CELLS", "base": 12, "step": 4, "price": 55},
 ]
 
 # --- R5c: boss-weapon recharge + charge shot + FORGE -------------------------
