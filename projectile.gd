@@ -7,6 +7,7 @@ var type := "normal"
 var dmg := 2
 var weapon_id := ""
 var homing_target := Vector2.ZERO  # set by main each frame for homing_lance
+var pierce := false  # R5c: boss-weapon charge bolts fly through everything
 var hist: Array = []        # world-space flight history (newest first) for the depth ribbon
 var game  # G3.3b: back-ref to main, set at spawn; used to register the 3-D proxy
 
@@ -73,6 +74,10 @@ func _draw() -> void:
 	var is_lance := type == "homing_lance"
 	var trail_len := 22.0 if is_hyper else (46.0 if is_charge else (30.0 if is_lance else 13.0))
 	var width := 4.5 if is_hyper else (7.0 if is_charge else (3.4 if is_lance else 2.8))
+	if pierce:
+		# R5c: charged boss bolts read heavier than their volley twins
+		trail_len += 8.0
+		width += 2.0
 	var back := -vel.normalized() * trail_len
 	# wide soft glow (bloom amplifies this)
 	var glow := col

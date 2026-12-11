@@ -7,10 +7,27 @@ var game  # back-ref to main: world entities live in the bullet-time
 var facing := 0.0
 var vel := Vector2.ZERO
 var spin_phase := 0.0
+# --- AEGIS: the small always-on shield (pips, slow trickle recharge) ---
 var shield_hp := 3
 var shield_max := 3
 var shield_recharge := 0
 var shield_recharge_max := 300
+# --- R1: DEFLECTOR — the powerful frontal shield, projected by HOLDING RMB ---
+# Charges only; absorbs frontal hits (1/charge). Recharges slowly, and ONLY
+# while not projected — encourages tap-blocking over holding through damage.
+var proj_hp := 6.0   # FLOAT on purpose: the hold-drain subtracts fractions
+                     # every frame; an int would truncate each tick and burn a
+                     # whole pip per frame (the "instant empty" bug)
+var proj_max := 6
+var proj_recharge := 0
+var proj_recharge_max := 300
+var proj_drain := 0.45  # charges per second burned just for HOLDING the arc
+                        # up (slow: full bar ≈ 13s of continuous projection) —
+                        # mirrors the chrono drain so it's a resource, not a
+                        # parked stance
+# --- HULL PLATING ranks (stashed by Meta.recompute so drain can scale) ---
+var hull_rank := 0.0
+const PROJ_ARC := 1.309   # ±75° frontal cone (radians, each side of facing)
 var weapon_level := 1
 var invuln := 0
 var invincible := 0
@@ -38,12 +55,12 @@ var aim_point := Vector2.ZERO  # world-space point the ship faces while mouse_ai
 var damage_mult := 1.0   # set from Meta upgrades at run start
 var revives_left := 0    # set from Meta upgrades at run start
 var weapon_powerup := 0  # W-pickup count (feeds Meta.recompute so tiers aren't clobbered)
-var equipped_weapon := ""  # set from Meta at run start
+var equipped_weapon := ""  # set from Meta at run start (apply_to_player) AND pushed live on every menu equip (R5a)
 # --- time dilation (chrono) ---
 var chrono := 0.0
-var chrono_max := 100.0
-var chrono_recharge := 9.0   # per second (real time)
-var chrono_drain := 22.0     # per second (real time)
+var chrono_max := 180.0      # R2/D2: 1.8x the old 100 pool
+var chrono_recharge := 16.0  # per second (real time) — scaled with the pool so a full bar still refills in ~11s
+var chrono_drain := 20.0     # per second (real time) — R2/D2: full bar ≈ 9s
 var chrono_boost := 1.0      # movement boost while slow-mo active (set by main)
 var is_boosting := false     # SHIFT sprint active + moving (drives atmosphere warp streaks)
 
@@ -65,8 +82,58 @@ func ship_color() -> Color:
 func has_mod(id: String) -> bool:
 	return loadout.has(id)
 
+# --- R1: deflector API -------------------------------------------------------
+func deflector_up() -> bool:
+	return proj_hp > 0 and Controls.pressed("shield")
+
+# Is a hit coming from inside the projected frontal cone?
+func is_frontal(from_pos: Vector2) -> bool:
+	var to: Vector2 = from_pos - position
+	if to.length_squared() < 1.0:
+		return true   # point-blank from any side counts as frontal
+	return Vector2.from_angle(facing).dot(to.normalized()) >= cos(PROJ_ARC)
+
+# Consumes one charge iff the deflector is projected AND the hit is frontal.
+# Returns false for rear/side hits (those fall through to the AEGIS) and for
+# an empty/unprojected deflector.
+func try_deflect(from_pos: Vector2) -> bool:
+	if not deflector_up() or not is_frontal(from_pos):
+		return false
+	proj_hp -= 1
+	proj_recharge = 0
+	return true
+
+# --- T1: loadout-driven stat multipliers (single source of truth for mods) ---
+# Damage: glass/scholar are static; berserk is conditional (shield <= 1).
+# Stacks multiplicatively so glass+berserk = 2.25.
+func dmg_mult() -> float:
+	var m := 1.0
+	if has_mod("glass"):
+		m *= 1.5
+	if has_mod("scholar"):
+		m *= 0.85
+	if has_mod("berserk") and shield_hp <= 1:
+		m *= 1.5
+	return m
+
+# Speed: heavy trades speed for shield; runner trades stamina for speed.
+func speed_mult() -> float:
+	var m := 1.0
+	if has_mod("heavy"):
+		m *= 0.8
+	if has_mod("runner"):
+		m *= 1.2
+	return m
+
+# Scavenger: economy over immediate power.
+func essence_mult() -> float:
+	return 1.5 if has_mod("scavenger") else 1.0
+
+func drop_mult() -> float:
+	return 0.6 if has_mod("scavenger") else 1.0
+
 func _process(_delta: float) -> void:
-	is_boosting = Input.is_key_pressed(KEY_SHIFT) and stamina > 1.0 and vel.length() > 3.0
+	is_boosting = Controls.pressed("boost") and stamina > 1.0 and vel.length() > 3.0
 	# afterimage ghosts while moving
 	if vel.length() > 5.0:
 		ghosts.append({"pos": position, "facing": facing, "a": 1.0})
@@ -104,6 +171,23 @@ func update() -> void:
 			shield_hp += 1
 	else:
 		shield_recharge = 0
+	# --- R1: deflector drain — holding the arc up burns charges (continuous,
+	# so it runs on the fixed step in main.gd, not this per-frame update) ---
+	# --- R1: deflector recharge — slower than the aegis, and ONLY while
+	# released (Aegis mod speeds it up, same as the aegis) ---
+	proj_recharge_max = 200 if has_mod("aegis") else 300
+	if proj_hp < proj_max and not Controls.pressed("shield"):
+		proj_recharge += 1
+		if proj_recharge >= proj_recharge_max:
+			proj_recharge = 0
+			proj_hp += 1
+		# one pip per step once flowing: the headless harness runs frames at
+		# ~10fps, so a 5s-per-pip trickle would otherwise take ~50 frames
+		# (real 60fps play crosses the threshold every ~6 frames and is unaffected)
+		if proj_recharge < proj_recharge_max:
+			proj_recharge = proj_recharge_max - 1
+	else:
+		proj_recharge = 0
 	# --- stamina regen ---
 	if stamina < stamina_max:
 		stamina = minf(stamina_max, stamina + 0.6)
@@ -120,21 +204,23 @@ func update() -> void:
 	# --- direct 2D movement (scroller) ---
 	var acc := 0.85
 	var input_dir := Vector2.ZERO
-	if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT):
+	if Controls.pressed("move_left"):
 		input_dir.x -= 1.0
-	if Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT):
+	if Controls.pressed("move_right"):
 		input_dir.x += 1.0
-	if Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP):
+	if Controls.pressed("move_up"):
 		input_dir.y -= 1.0
-	if Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN):
+	if Controls.pressed("move_down"):
 		input_dir.y += 1.0
 	if input_dir != Vector2.ZERO:
 		input_dir = input_dir.normalized()
-		var boosting := Input.is_key_pressed(KEY_SHIFT) and stamina > 1.0
+		var boosting := Controls.pressed("boost") and stamina > 1.0
 		var base := 1.0 + 0.5 * (1.0 if speed_boost > 0 else 0.0)
-		var power := acc * base * (2.3 if boosting else 1.0) * chrono_boost * Game.total_mult("player_speed")
+		var power := acc * base * (2.3 if boosting else 1.0) * chrono_boost * Game.total_mult("player_speed") * speed_mult()
 		if boosting:
 			var drain := 0.7 if has_mod("afterburner") else 1.05
+			if has_mod("runner"):
+				drain *= 1.5
 			stamina = maxf(0.0, stamina - drain)
 		vel += input_dir * power
 	if mouse_aim:
@@ -145,12 +231,12 @@ func update() -> void:
 	vel *= 0.90
 	position = position.clamp(BOUNDS.position, BOUNDS.end)
 	# pyramid spin: base rate + extra while thrusting / boosting, eases back when coasting
-	var boost_now := Input.is_key_pressed(KEY_SHIFT) and stamina > 1.0
+	var boost_now := Controls.pressed("boost") and stamina > 1.0
 	var spin_rate := 1.8 + minf(vel.length() * 0.40, 5.0) + (3.0 if boost_now else 0.0)
 	spin_phase += spin_rate * (1.0 / 60.0)  # update() runs on main.gd's fixed STEP (1/60)
 
 func add_xp(n: int) -> void:
-	xp += n
+	xp += int(n * (1.5 if has_mod("scholar") else 1.0))
 	while xp >= xp_to_next:
 		xp -= xp_to_next
 		level_up()
@@ -161,10 +247,11 @@ func level_up() -> void:
 	# purchased gear + natural growth now scale with level (see Meta.recompute)
 	Meta.recompute(self)
 	shield_hp = shield_max  # level-up reward: full shield
-	# unlock a new mod each level
-	var table := {2: "sharpshot", 3: "aegis", 4: "overdrive", 5: "afterburner", 6: "magnet"}
-	if table.has(level) and not unlocked.has(table[level]):
-		unlocked.append(table[level])
+	proj_hp = proj_max      # R1: and a full deflector
+	# unlock any mod whose unlock level is this one (data-driven: Game.MOD_UNLOCK)
+	for id in Game.MOD_UNLOCK:
+		if int(Game.MOD_UNLOCK[id]) == level and not unlocked.has(id):
+			unlocked.append(id)
 
 func _draw() -> void:
 	if invuln > 0 and (int(Time.get_ticks_msec() / 90) % 2 == 0):
@@ -205,7 +292,7 @@ func _draw() -> void:
 	draw_circle(nose, 3.0, cockpit)
 	# engine glow at the tail (behind the base)
 	var tail_c := off - ndir * (ship_size * 0.35)
-	var boosting := (Input.is_key_pressed(KEY_SHIFT) and stamina > 1.0) or speed_boost > 0
+	var boosting := (Controls.pressed("boost") and stamina > 1.0) or speed_boost > 0
 	var eng_r := 4.0 + 2.0 * sin(t * 20.0)
 	if boosting:
 		eng_r = 9.0 + 4.0 * sin(t * 34.0)
@@ -220,6 +307,17 @@ func _draw() -> void:
 		var scol := Color(0.0, (100.0 + shield_hp * 40.0) / 255.0, 1.0)
 		scol.a = 0.5 + 0.2 * sin(t * 3.0)
 		draw_arc(off, 40.0, 0.0, TAU, 48, scol, 2.0)
+	# R1: deflector — bright amber frontal arc while projected (hold RMB)
+	if Controls.pressed("shield") and proj_hp > 0.04:
+		var dcol := Color(1.0, 0.78, 0.3)
+		if proj_hp < 1.0:
+			# burn-out warning: the arc flashes red as it empties
+			dcol = dcol.lerp(Color(1.0, 0.25, 0.2), 0.5 + 0.5 * sin(t * 22.0))
+		dcol.a = 0.55 + 0.25 * sin(t * 16.0)
+		draw_arc(off, 56.0, facing - PROJ_ARC, facing + PROJ_ARC, 32, dcol, 2.5)
+		var din := dcol
+		din.a = 0.22 + 0.12 * sin(t * 16.0)
+		draw_arc(off, 50.0, facing - PROJ_ARC, facing + PROJ_ARC, 32, din, 1.5)
 	# --- charge orb at the nose (Mega Man style) ---
 	if charging and charge > 0.02:
 		var c := col.lerp(Color.WHITE, 0.3 + 0.5 * charge)

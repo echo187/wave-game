@@ -12,7 +12,7 @@ var power := 1.0
 # signature drop: tanky enemy -> shield
 var drop_type := "shield"
 var drop_chance := 0.40
-var shard_base := 4
+var shard_base := 3  # R4 trim (-25%): essence economy rebalance
 
 func _ready() -> void:
 	position = Vector2(Game.WIDTH + 60.0, randf_range(90.0, Game.HEIGHT - 90.0))

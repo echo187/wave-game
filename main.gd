@@ -5,14 +5,17 @@ const STEP := 1.0 / 60.0
 var state := "menu"
 var player
 var boss
+var boss2  # second boss of a duo fight (level >= BOSS_DUO_LEVEL); null otherwise
 var boss_count := 0
-var next_boss_score := 600
+var duo_count := 0  # duos fought so far - the FIRST duo is escort-free
+var next_boss_score := 1400  # synced with Game.BOSS_FIRST
 const BOSS_SOLSTICE := preload("res://boss.gd")
 const BOSS_MERKABA := preload("res://boss_merkaba.gd")
 const BOSS_AEGIS := preload("res://boss_aegis.gd")
 var bullets: Array = []
 var enemies: Array = []
 var powerups: Array = []
+var fuel_pickups: Array = []  # R5b: floating boss-weapon fuel cells
 var particles: Array = []
 var shards: Array = []
 var enemy_bullets: Array = []
@@ -69,12 +72,19 @@ var bloom_env: Environment   # world-viewport Environment; glow pulsed on hit/bo
 var bloom_pulse := 0.0       # extra glow intensity on top of the 1.0 baseline, decays
 var flash_col := Color.WHITE
 var hit_stop_frames := 0
-# --- mouse controls (twin-stick): cursor aims, LMB fires/charges, RMB = chrono ---
+# Autosave policy: the run is checkpointed at in-run events (wave clear, death,
+# continue) and every AUTOSAVE_INTERVAL seconds of ACTIVE play. Menu navigation
+# (pause, hangar, resume) is never a save trigger, so opening menus or starting
+# a new game can't clobber the last checkpoint.
+const AUTOSAVE_INTERVAL := 30.0
+var autosave_t := 0.0
+# --- mouse controls (twin-stick): cursor aims, LMB fires/charges; RMB is reserved
+# for R1's shield projection (R2 removed the old chrono mirror) ---
 var mouse_screen := Vector2.ZERO   # cursor in window coordinates (for the HUD crosshair)
 var mouse_aim := false             # engaged once the mouse moves during a run
 var mouse_seen := false            # any mouse motion at all (enables cursor hiding)
 var mouse_idle := 99.0             # seconds since last mouse activity
-var mouse_hidden := false          # cached Input.mouse_mode state
+var mouse_mode_cur := Input.MOUSE_MODE_VISIBLE  # cached Input.mouse_mode (R6)
 var fullscreen_on := false         # persisted in user://settings.json
 var screen_s := 1.0                # world->window fit scale (cam zoom + HUD scale)
 var last_win_size := Vector2i.ZERO # window-size watcher (resize / fullscreen toggle)
@@ -86,11 +96,21 @@ var set_particles := true      # sparks / trails / shockwave rings
 var set_nebulae := true        # NASA nebula photo backdrop layers
 var set_fps_cap := 0           # 0 = unlimited; otherwise an Engine.max_fps cap
 const FPS_CAPS := [0, 60, 120, 144]
-const SETTINGS_OPTS := ["bloom", "shake", "particles", "nebulae", "fps", "fullscreen"]
+const SETTINGS_OPTS := ["bloom", "shake", "particles", "nebulae", "fps", "fullscreen", "controls"]
 var settings_index := 0        # cursor in the SETTINGS overlay
 var settings_back := "menu"    # state to return to when the overlay closes
+# tree cursor on the save/load screen: each save slot is a branch whose
+# sub-nodes are the autosaves taken during runs saved into that slot, plus the
+# general autosave lane (0) used by runs that were never saved to a slot
+var tree_index := 0
 var lmb_held := false
 var rmb_held := false
+# R7: CONTROLS remap sub-page state (lives inside the settings overlay)
+var ctrl_page := false          # showing the CONTROLS page instead of graphics
+var ctrl_index := 0             # selected row on the controls page
+var ctrl_capture := false       # waiting for a key / mouse button press
+var ctrl_msg := ""              # transient feedback line (e.g. bind rejected)
+var ctrl_slot := 0              # R6: capture target slot (binds_count = ADD NEW)
 const MOUSE_AIM_IDLE := 2.5        # keyboard facing takes over after this much mouse silence
 var equip_index := 0
 var hangar_from_title := false  # hangar opened from the title (no live run behind it)
@@ -106,10 +126,17 @@ var banner_sub := ""
 var banner_col := Color.WHITE
 var banner_t := 0.0
 var banner_dur := 2.0
+# small top-of-screen toast for autosave notices — deliberately NOT the giant
+# centre banner (that stays reserved for waves / bosses / warnings)
+var toast_text := ""
+var toast_col := Color.WHITE
+var toast_t := 0.0
+var toast_dur := 2.0
 var time_scale := 1.0
 var lives := 3
 var continues := 3
 var chrono_active := false
+var chrono_on := false       # R2: the TOGGLE state — set by pressing F, cleared at 0 / leaving the game
 var chrono_blend := 0.0   # 0..1 smoothed fade for the bullet-time look
 
 # --- Combo / kill-streak -------------------------------------------------------
@@ -138,8 +165,10 @@ func combo_mult() -> int:
 # Score that must be earned after a boss dies before the next one may spawn.
 # Anchored to live score at kill time, so the boss reward (1000 x combo,
 # up to 5x) can never satisfy the next threshold - no more instant chains.
+# Tuned 2026-12-09: bosses appeared too early - base/step/cap now live in
+# Game (BOSS_GAP_*) and are roughly double the old values.
 func boss_gap() -> int:
-	return mini(3000, 600 + 60 * level)
+	return mini(Game.BOSS_GAP_CAP, Game.BOSS_GAP_BASE + Game.BOSS_GAP_STEP * level)
 
 func register_kill(base_points: int, at: Vector2, col: Color) -> void:
 	combo += 1
@@ -147,6 +176,8 @@ func register_kill(base_points: int, at: Vector2, col: Color) -> void:
 	combo_pop = 1.0
 	combo_max = maxi(combo_max, combo)
 	score += base_points * combo_mult()
+	# R3: sanity-clamp so score can never overflow or run away
+	score = mini(score, Game.SCORE_CAP)
 	# pitch climbs with the chain so escalation is audible, not just numeric
 	play_sound("combo", lerpf(0.85, 1.6, clampf(float(combo) / 35.0, 0.0, 1.0)))
 	spawn_ring(at, col, 6.0 + float(combo_mult()) * 2.0)
@@ -240,15 +271,19 @@ func _ready() -> void:
 	apply_display()
 
 func _notification(what: int) -> void:
-	# window closed: keep the last state recoverable
+	# window closed: keep the last state recoverable — but ONLY when a run is
+	# live. Closing from the title/hangar menu must never clobber the autosave
+	# (e.g. a fresh NEW GAME's zero state must not erase the last run).
 	if what == NOTIFICATION_WM_CLOSE_REQUEST:
-		Meta.save_autosave(self)
+		if (state == "game" or state == "paused") and player:
+			Meta.save_autosave(self)
 	elif what == NOTIFICATION_APPLICATION_FOCUS_OUT:
 		# alt-tab / win-key away (or minimized): checkpoint + pause so the run
 		# is safe while the window is unlocked
 		if state == "game" and player:
 			player.charging = false
 			player.charge = 0.0
+			_cancel_sec_charge()  # R5c: a wound secondary never fires post-alt-tab
 			Meta.save_autosave(self)
 			state = "paused"
 
@@ -461,6 +496,14 @@ func show_banner(text: String, sub: String, col: Color, dur: float = 2.2, slow: 
 	if slow:
 		time_scale = 0.35
 
+# Small unobtrusive notice (top of screen), drawn by the HUD. Used for
+# autosave checkpoints so they never fight with the wave/boss banners.
+func show_toast(text: String, col: Color, dur: float = 2.0) -> void:
+	toast_text = text
+	toast_col = col
+	toast_dur = dur
+	toast_t = dur
+
 func add_hit_stop(n: int) -> void:
 	hit_stop_frames = maxi(hit_stop_frames, n)
 
@@ -544,11 +587,21 @@ func _end_game(play_crash: bool) -> void:
 	if continues > 0:
 		_enter_continue(play_crash)
 		return
+	var next_cost := Game.CONTINUE_COST * (Meta.continues_bought + 1)
+	if Meta.essence >= next_cost:
+		# R4 essence sink: buy another continue with essence instead of ending
+		# the run; the count rides the save so reloads can't re-buy it free
+		Meta.essence -= next_cost
+		Meta.continues_bought += 1
+		Meta.save_autosave(self)
+		_enter_continue(play_crash)
+		return
 	_game_over(play_crash)
 
 func _lose_life() -> void:
 	lives -= 1
 	player.shield_hp = player.shield_max
+	player.proj_hp = player.proj_max   # R1: deflector comes back full too
 	player.invuln = 120
 	player.invincible = 120
 	player.visible = true
@@ -575,6 +628,8 @@ func _enter_continue(play_crash: bool) -> void:
 
 func _do_continue() -> void:
 	continues -= 1
+	# R4 essence sink: after the free continues run out, each further continue
+	# costs essence (doubling per purchase) and the spend persists via autosave
 	lives = int(Game.total_mult("lives")) + Meta.rank_of("secondwind")
 	# clear the field so the respawn is fair
 	for e in enemies:
@@ -585,6 +640,7 @@ func _do_continue() -> void:
 	enemy_bullets.clear()
 	if player:
 		player.shield_hp = player.shield_max
+		player.proj_hp = player.proj_max   # R1: deflector comes back full too
 		player.invuln = 150
 		player.invincible = 150
 		player.visible = true
@@ -609,10 +665,13 @@ func _game_over(play_crash: bool) -> void:
 			world3d.flash_light(player.position, Color(1.0, 0.42, 0.3), 0.4, 0.7, 1.6)
 	last_essence_earned = run_essence
 	Meta.save_autosave(self)  # safety net: keep the last state recoverable
-	if score > hud.high_score:
-		hud.high_score = score
+	# R3: the run autosaves just above, so refresh the derived high score from
+	# the save slots + autosave; beating the previous saved best flags the record.
+	var prev_best := hud.high_score
+	hud.load_high_score()
+	if score > prev_best:
+		hud.high_score = maxi(hud.high_score, score)
 		hud.new_record = true
-		hud.save_high_score()
 
 # Map a window-space point into world space. The world renders 1:1 through the
 # bullet-time SubViewport, so this only needs to undo the camera (shake offset,
@@ -628,9 +687,20 @@ func _mouse_to_world(p: Vector2) -> Vector2:
 	var s := Vector2(ws) * 0.5
 	return c + (p - s).rotated(-cam.rotation) / cam.zoom
 
-# LMB mirrors SPACE (press = charge, release = fire); RMB mirrors F (chrono).
+# R5c: secondary charge/hold state (mirrors player.charging for the primary)
+var sec_charging := false
+var sec_charge := 0.0
+var fuel_regen_t := 0.0
+
+func _cancel_sec_charge() -> void:
+	sec_charging = false
+	sec_charge = 0.0
+
+# LMB mirrors SPACE (press = charge, release = fire). R2: RMB no longer mirrors F
+# — chrono is a keyboard toggle — so RMB is free for R1's shield.
 func _mouse_button(mb: InputEventMouseButton) -> void:
-	if mb.button_index == MOUSE_BUTTON_LEFT:
+	# R7: mouse buttons resolve through the action table too (fire=LMB)
+	if Controls.matches("fire", Controls.K_MOUSE, mb.button_index):
 		if mb.pressed:
 			if state == "game" and player:
 				mouse_aim = true
@@ -645,11 +715,21 @@ func _mouse_button(mb: InputEventMouseButton) -> void:
 				if player.charge >= 1.0:
 					fire_charge()
 				else:
-					shoot()
+					shoot()   # LMB is the PRIMARY trigger: always the default blaster
 			elif player:
 				player.charging = false   # released outside the game - just cancel
-	elif mb.button_index == MOUSE_BUTTON_RIGHT:
-		rmb_held = mb.pressed and state == "game"
+
+# Desired OS cursor mode for the current state (R6): CONFINED + hidden in
+# gameplay ALWAYS (HUD crosshair - even if the run was started keyboard-only,
+# so the OS cursor never leaks into combat), HIDDEN + HUD-drawn themed cursor
+# in menus once the mouse has been seen, and VISIBLE before any mouse motion
+# (keyboard-only menu sessions).
+func _want_mouse_mode() -> int:
+	if state == "game":
+		return Input.MOUSE_MODE_CONFINED
+	if not mouse_seen:
+		return Input.MOUSE_MODE_VISIBLE
+	return Input.MOUSE_MODE_HIDDEN
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion:
@@ -660,6 +740,23 @@ func _unhandled_input(event: InputEvent) -> void:
 			mouse_idle = 0.0
 		return
 	if event is InputEventMouseButton:
+		if state == "settings" and ctrl_capture:
+			# R6: during capture only PRESSES bind - the release of the click
+			# that opened capture used to be eaten as an LMB bind. Wheel cycles
+			# the target slot instead of binding.
+			var mb := event as InputEventMouseButton
+			if mb.button_index == MOUSE_BUTTON_WHEEL_UP or mb.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+				_ctrl_cycle(-1 if mb.button_index == MOUSE_BUTTON_WHEEL_UP else 1)
+				return
+			if not mb.pressed:
+				return
+			_capture_button(mb.button_index)
+			return
+		# R6: menu states route click / wheel / RMB through the HUD hit-region
+		# registry into the SAME handlers the keys use; consumed events never
+		# reach the gameplay fire path below.
+		if _menu_mouse(event as InputEventMouseButton):
+			return
 		_mouse_button(event as InputEventMouseButton)
 		return
 	if not (event is InputEventKey):
@@ -667,9 +764,20 @@ func _unhandled_input(event: InputEvent) -> void:
 	var kc: int = (event as InputEventKey).keycode
 	var pressed: bool = event.pressed and not event.echo
 	var released: bool = not event.pressed and not event.echo
-	if kc == KEY_F11 and pressed:
+	if pressed and Controls.actions_for_key(kc).has("fullscreen"):
 		toggle_fullscreen()
 		return
+	# R7: while the CONTROLS page is capturing, raw key presses are binds
+	# (presses only - a release must not re-run the capture)
+	if state == "settings" and ctrl_capture:
+		if pressed:
+			# R6: TAB cycles the capture target slot (W/S stay bindable keys)
+			if kc == KEY_TAB:
+				_ctrl_cycle(1)
+			else:
+				_capture_key(kc)
+		return
+	var acts := Controls.actions_for_key(kc)
 	if state == "settings":
 		if pressed:
 			_handle_settings_input(kc)
@@ -684,22 +792,22 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if state == "gameover":
 		if pressed:
-			if kc == KEY_SPACE:
+			if acts.has("confirm") and not acts.has("retry"):
 				state = "menu"  # return to the hangar to spend essence
 				menu_mode = "main"
 				confirm_opt = ""
-			elif kc == KEY_ENTER:
+			elif acts.has("retry"):
 				start_game()  # instant retry, skip the hangar
 		return
 	if state == "continue":
 		if pressed:
-			if kc == KEY_SPACE or kc == KEY_ENTER:
+			if acts.has("confirm"):
 				_do_continue()
-			elif kc == KEY_ESCAPE or kc == KEY_P:
+			elif acts.has("back"):
 				_game_over(false)
 		return
 	# state == "game" (menu / hangar / gameover all handled above)
-	if kc == KEY_SPACE:
+	if acts.has("fire"):
 		if pressed:
 			# start charging (hold SPACE, release to fire)
 			player.charging = true
@@ -710,7 +818,20 @@ func _unhandled_input(event: InputEvent) -> void:
 				fire_charge()
 			else:
 				shoot()
-	elif kc == KEY_M:
+	elif acts.has("secondary"):
+		# R5b/R5c: TAP fires a normal volley (1 cell); HOLD winds the charge
+		# shot and releasing at full spends CHARGE_COST cells on the heavy one.
+		# Echo is excluded upstream, so one press = one wind-up.
+		if pressed:
+			sec_charging = true
+			sec_charge = 0.0
+		elif released and sec_charging:
+			sec_charging = false
+			if sec_charge >= 1.0:
+				fire_secondary_charge()
+			else:
+				fire_secondary()
+	elif acts.has("music"):
 		if pressed:
 			music_on = not music_on
 			if music_on:
@@ -729,21 +850,23 @@ func _unhandled_input(event: InputEvent) -> void:
 				music_player_b.stop()
 				music_boss_a.stop()
 				music_boss_b.stop()
-	elif kc == KEY_H:
+	elif acts.has("hangar"):
 		if pressed:
 			# open the hangar mid-run (spend without dying); the run is preserved
 			player.charging = false
 			player.charge = 0.0
+			_cancel_sec_charge()
 			state = "hangar"
 			menu_mode = "main"
 			confirm_opt = ""
-	elif kc == KEY_P or kc == KEY_ESCAPE:
+	elif acts.has("pause"):
 		if pressed:
 			# cancel any in-progress charge
-			player.charging = false
-			player.charge = 0.0
-			Meta.save_autosave(self)  # checkpoint: paused = safe to save
-			state = "paused"
+			if player:
+				player.charging = false
+				player.charge = 0.0
+			_cancel_sec_charge()
+			state = "paused"  # no autosave here: menus are not save triggers
 			menu_mode = "main"
 			menu_index = 0
 			confirm_opt = ""
@@ -754,18 +877,23 @@ func pause_options() -> Array:
 	return ["resume", "save", "load", "new_game", "options"]
 
 func _handle_pause_input(kc: int) -> void:
+	_handle_pause_acts(Controls.actions_for_key(kc))
+
+# R6: acts core - keyboard and mouse both enter here, so a mouse action runs
+# exactly the code path of the key it mirrors.
+func _handle_pause_acts(acts: Array) -> void:
 	# slot picker shares the hangar's load/save handler
 	if menu_mode == "load" or menu_mode == "save":
-		_handle_slot_input(kc)
+		_handle_slot_acts(acts)
 		return
 	var opts := pause_options()
-	if kc == KEY_W or kc == KEY_UP:
+	if acts.has("move_up"):
 		confirm_opt = ""
 		menu_index = (menu_index + opts.size() - 1) % opts.size()
-	elif kc == KEY_S or kc == KEY_DOWN:
+	elif acts.has("move_down"):
 		confirm_opt = ""
 		menu_index = (menu_index + 1) % opts.size()
-	elif kc == KEY_SPACE or kc == KEY_ENTER:
+	elif acts.has("confirm"):
 		match opts[menu_index]:
 			"resume":
 				state = "game"
@@ -784,14 +912,18 @@ func _handle_pause_input(kc: int) -> void:
 			"load":
 				confirm_opt = ""
 				menu_mode = "load"
-				menu_index = 0
+				tree_index = 0
 				play_sound("pickup")
 			"save":
 				confirm_opt = ""
 				menu_mode = "save"
-				menu_index = 0
+				tree_index = 0
 				play_sound("pickup")
-	elif kc == KEY_H:
+	elif acts.has("options"):
+		# direct shortcut to settings (documented above; was lost in the
+		# pause-menu refactor and caught by _test_settings.gd)
+		open_settings("paused")
+	elif acts.has("hangar"):
 		# the equipment slots live in the hangar sub-window; hop over from pause
 		player.charging = false
 		player.charge = 0.0
@@ -800,7 +932,7 @@ func _handle_pause_input(kc: int) -> void:
 		menu_mode = "main"
 		confirm_opt = ""
 		menu_index = 0
-	elif kc == KEY_P or kc == KEY_ESCAPE:
+	elif acts.has("back"):
 		if menu_mode != "main":
 			menu_mode = "main"
 			confirm_opt = ""
@@ -815,6 +947,10 @@ func _handle_pause_input(kc: int) -> void:
 func open_settings(back: String) -> void:
 	settings_back = back
 	settings_index = 0
+	ctrl_page = false
+	ctrl_index = 0
+	ctrl_capture = false
+	ctrl_msg = ""
 	state = "settings"
 	play_sound("pickup")
 
@@ -833,6 +969,8 @@ func settings_value(i: int) -> String:
 			return "UNLIMITED" if set_fps_cap == 0 else "%d FPS" % set_fps_cap
 		"fullscreen":
 			return "ON" if fullscreen_on else "OFF"
+		"controls":
+			return "OPEN"
 	return "?"
 
 func _settings_cycle(i: int) -> void:
@@ -859,22 +997,122 @@ func _settings_cycle(i: int) -> void:
 			set_fullscreen(not fullscreen_on)  # persists itself
 			play_sound("pickup")
 			return
+		"controls":
+			# not a toggle: open the remap sub-page instead
+			ctrl_page = true
+			ctrl_index = 0
+			ctrl_capture = false
+			ctrl_msg = ""
+			play_sound("pickup")
+			return
 	play_sound("pickup")
 	_save_settings()
 
 func _handle_settings_input(kc: int) -> void:
+	_handle_settings_acts(Controls.actions_for_key(kc))
+
+# R6: acts core (see _handle_pause_acts)
+func _handle_settings_acts(acts: Array) -> void:
+	if ctrl_page:
+		_handle_controls_input(acts)
+		return
 	var n := SETTINGS_OPTS.size()
-	if kc == KEY_W or kc == KEY_UP:
+	settings_index = clampi(settings_index, 0, n - 1)
+	if acts.has("move_up"):
 		settings_index = (settings_index + n - 1) % n
 		play_sound("pickup")
-	elif kc == KEY_S or kc == KEY_DOWN:
+	elif acts.has("move_down"):
 		settings_index = (settings_index + 1) % n
 		play_sound("pickup")
-	elif kc == KEY_SPACE or kc == KEY_ENTER or kc == KEY_D or kc == KEY_RIGHT:
+	elif acts.has("confirm") or acts.has("move_right"):
 		_settings_cycle(settings_index)
-	elif kc == KEY_H or kc == KEY_P or kc == KEY_ESCAPE:
+	elif acts.has("back"):
 		state = settings_back
 		play_sound("pickup")
+
+# --- CONTROLS remap sub-page (R7) ---------------------------------------------
+# Rows = Controls.PAGE + a final RESTORE DEFAULTS row. Confirm starts capture
+# mode; raw key/mouse events are then intercepted in _unhandled_input and routed
+# to _capture_key / _capture_button. ESC cancels capture, RMB clears to unbound.
+func _handle_controls_input(acts: Array) -> void:
+	var n := Controls.PAGE.size() + 1
+	ctrl_index = clampi(ctrl_index, 0, n - 1)
+	if acts.has("move_up"):
+		ctrl_index = (ctrl_index + n - 1) % n
+		play_sound("pickup")
+	elif acts.has("move_down"):
+		ctrl_index = (ctrl_index + 1) % n
+		play_sound("pickup")
+	elif acts.has("confirm") and not ctrl_capture:
+		if ctrl_index == n - 1:
+			if confirm_opt == "reset":
+				confirm_opt = ""
+				Controls.restore_defaults()
+				play_sound("buy")
+			else:
+				confirm_opt = "reset"
+				play_sound("pickup")
+		else:
+			confirm_opt = ""
+			ctrl_capture = true
+			ctrl_slot = 0   # R6: start on the primary binding
+			ctrl_msg = ""
+			play_sound("pickup")
+	elif acts.has("back"):
+		if confirm_opt == "reset":
+			confirm_opt = ""
+		elif ctrl_page:
+			ctrl_page = false
+			play_sound("pickup")
+
+# capture-mode sinks - called from _unhandled_input, which consumes the events
+func _capture_key(kc: int) -> void:
+	if kc == KEY_ESCAPE:
+		ctrl_capture = false
+		ctrl_msg = ""
+		play_sound("pickup")
+		return
+	var action: String = Controls.PAGE[ctrl_index][0]
+	if Controls.rebind_at(action, ctrl_slot, {"kind": Controls.K_KEY, "code": kc}):
+		ctrl_capture = false
+		ctrl_slot = 0
+		ctrl_msg = ""
+		play_sound("buy")
+	else:
+		ctrl_msg = "ALREADY BOUND ELSEWHERE - PICK ANOTHER KEY"
+		play_sound("denied")
+
+func _capture_button(btn: int) -> void:
+	var action: String = Controls.PAGE[ctrl_index][0]
+	if btn == MOUSE_BUTTON_RIGHT:
+		# R6: clears just the TARGETED slot (per-slot clear replaces the old
+		# whole-action unbind now that bindings have slots); RESTORE DEFAULTS
+		# and repeated clears still reach fully unbound.
+		if Controls.remove_binding(action, ctrl_slot):
+			ctrl_capture = false
+			ctrl_slot = 0
+			ctrl_msg = ""
+			play_sound("pickup")
+		else:
+			ctrl_msg = "NOTHING IN THAT SLOT"
+			play_sound("denied")
+		return
+	if Controls.rebind_at(action, ctrl_slot, {"kind": Controls.K_MOUSE, "code": btn}):
+		ctrl_capture = false
+		ctrl_slot = 0
+		ctrl_msg = ""
+		play_sound("buy")
+	else:
+		ctrl_msg = "ALREADY BOUND ELSEWHERE - PICK ANOTHER BUTTON"
+		play_sound("denied")
+
+# R6: cycle the capture target slot: 0..binds_count, where binds_count
+# itself is the ADD NEW target (appends a secondary binding).
+func _ctrl_cycle(dir: int) -> void:
+	var action: String = Controls.PAGE[ctrl_index][0]
+	var n := Controls.binds_count(action)   # targets: 0 .. n (n = ADD NEW)
+	ctrl_slot = (ctrl_slot + dir + n + 1) % (n + 1)
+	play_sound("pickup")
 
 func _cycle_equip(dir: int) -> void:
 	var avail := [""] + Game.unlocked_mods(player.level)
@@ -884,6 +1122,18 @@ func _cycle_equip(dir: int) -> void:
 		idx = 0
 	idx = (idx + dir + avail.size()) % avail.size()
 	player.loadout[equip_index] = avail[idx]
+	_apply_loadout_stats()
+
+# T1: loadout swaps can change stat ceilings (glass/heavy/chronovore) -
+# recompute and clamp current values so nothing exceeds the new maximum.
+func _apply_loadout_stats() -> void:
+	if player == null:
+		return
+	Meta.recompute(player)
+	player.shield_hp = mini(player.shield_hp, player.shield_max)
+	player.proj_hp = minf(player.proj_hp, player.proj_max)   # proj_hp is FLOAT: mini() would truncate it
+	player.stamina = minf(player.stamina, player.stamina_max)
+	player.chrono = minf(player.chrono, player.chrono_max)
 
 # Title-screen options: entering a run + global settings. The hangar (ship
 # systems) is reached via the HANGAR entry, not mixed in here.
@@ -908,29 +1158,33 @@ func hangar_options() -> Array:
 	return opts
 
 func _handle_hangar_input(kc: int) -> void:
+	_handle_hangar_acts(Controls.actions_for_key(kc))
+
+# R6: acts core (see _handle_pause_acts)
+func _handle_hangar_acts(acts: Array) -> void:
 	if menu_mode == "shop":
-		_handle_shop_input(kc)
+		_handle_shop_acts(acts)
 		return
 	if menu_mode == "load" or menu_mode == "save":
-		_handle_slot_input(kc)
+		_handle_slot_acts(acts)
 		return
 	if menu_mode == "weapons":
-		_handle_weapons_input(kc)
+		_handle_weapons_acts(acts)
 		return
 	if menu_mode == "loadout":
-		_handle_loadout_input(kc)
+		_handle_loadout_acts(acts)
 		return
 	# menu_mode == "main"
 	var opts: Array = title_options() if state == "menu" else hangar_options()
-	if kc == KEY_W or kc == KEY_UP:
+	if acts.has("move_up"):
 		confirm_opt = ""
 		menu_index = (menu_index + opts.size() - 1) % opts.size()
-	elif kc == KEY_S or kc == KEY_DOWN:
+	elif acts.has("move_down"):
 		confirm_opt = ""
 		menu_index = (menu_index + 1) % opts.size()
-	elif kc == KEY_SPACE or kc == KEY_ENTER or kc == KEY_D or kc == KEY_RIGHT:
+	elif acts.has("confirm") or acts.has("move_right"):
 		_select_option(opts[menu_index])
-	elif kc == KEY_H or kc == KEY_P or kc == KEY_ESCAPE:
+	elif acts.has("back"):
 		if hangar_from_title:
 			# leave the bay and return to the title screen
 			state = "menu"
@@ -938,7 +1192,6 @@ func _handle_hangar_input(kc: int) -> void:
 			menu_index = 0
 			confirm_opt = ""
 		elif state == "hangar":
-			Meta.save_autosave(self)
 			state = "game"
 		# from the start menu, Esc does nothing
 
@@ -975,7 +1228,7 @@ func _select_option(opt: String) -> void:
 		"load":
 			confirm_opt = ""
 			menu_mode = "load"
-			menu_index = 0
+			tree_index = 0
 			play_sound("pickup")
 		"refund":
 			if confirm_opt == "refund":
@@ -1014,86 +1267,153 @@ func _select_option(opt: String) -> void:
 		"save":
 			confirm_opt = ""
 			menu_mode = "save"
-			menu_index = 0
+			tree_index = 0
 			play_sound("pickup")
 		"resume":
 			confirm_opt = ""
-			Meta.save_autosave(self)
 			state = "game"
 			play_sound("level_up")
 
 # Equipment-slot screen (moved here from the pause menu). A/D picks a slot,
 # W/S cycles the mod in it. Only reachable while a run is live.
 func _handle_loadout_input(kc: int) -> void:
-	if kc == KEY_A or kc == KEY_LEFT:
+	_handle_loadout_acts(Controls.actions_for_key(kc))
+
+# R6: acts core (see _handle_pause_acts)
+func _handle_loadout_acts(acts: Array) -> void:
+	if acts.has("move_left"):
 		equip_index = (equip_index + 2) % 3
 		play_sound("pickup")
-	elif kc == KEY_D or kc == KEY_RIGHT:
+	elif acts.has("move_right"):
 		equip_index = (equip_index + 1) % 3
 		play_sound("pickup")
-	elif kc == KEY_W or kc == KEY_UP or kc == KEY_S or kc == KEY_DOWN:
-		var dir := 1 if (kc == KEY_S or kc == KEY_DOWN) else -1
+	elif acts.has("move_up") or acts.has("move_down"):
+		var dir := 1 if acts.has("move_down") else -1
 		_cycle_equip(dir)
-	elif kc == KEY_H or kc == KEY_P or kc == KEY_ESCAPE or kc == KEY_BACKSPACE:
+	elif acts.has("back"):
 		menu_mode = "main"
 		play_sound("pickup")
 
 func _handle_weapons_input(kc: int) -> void:
+	_handle_weapons_acts(Controls.actions_for_key(kc))
+
+# R6: acts core (see _handle_pause_acts)
+func _handle_weapons_acts(acts: Array) -> void:
 	var weapons: Array = [""]
 	for wid in Meta.unlocked_weapons:
 		weapons.append(wid)
-	if kc == KEY_W or kc == KEY_UP:
+	if acts.has("move_up"):
 		weapon_menu_index = (weapon_menu_index + weapons.size() - 1) % weapons.size()
 		play_sound("pickup")
-	elif kc == KEY_S or kc == KEY_DOWN:
+	elif acts.has("move_down"):
 		weapon_menu_index = (weapon_menu_index + 1) % weapons.size()
 		play_sound("pickup")
-	elif kc == KEY_SPACE or kc == KEY_ENTER:
+	elif acts.has("confirm"):
 		var wid: String = weapons[weapon_menu_index]
 		Meta.equip_weapon(wid)
+		# R5a: push the equip to the LIVE player immediately. Firing reads
+		# player.equipped_weapon, which is only copied at run start
+		# (Meta.apply_to_player) — so before this, equipping mid-run (pause ->
+		# hangar keeps the run alive) silently did nothing until the next run.
+		# Read back Meta.equipped_weapon (not wid) so the unlocked-guard inside
+		# equip_weapon is respected.
+		if player != null:
+			player.equipped_weapon = Meta.equipped_weapon
 		play_sound("level_up")
-	elif kc == KEY_H or kc == KEY_P or kc == KEY_ESCAPE:
+	elif acts.has("back"):
 		menu_mode = "main"
 		play_sound("pickup")
 
 func _handle_shop_input(kc: int) -> void:
-	var n := Meta.UPGRADES.size()
-	if kc == KEY_W or kc == KEY_UP:
+	_handle_shop_acts(Controls.actions_for_key(kc))
+
+# R6: acts core (see _handle_pause_acts)
+# R5c: the FORGE — one POWER row + one CHARGE row per UNLOCKED boss weapon,
+# bought with CELLS (never essence). Order follows FUEL_ROWS so the list is
+# stable as weapons unlock mid-campaign.
+func _forge_rows() -> Array:
+	var rows: Array = []
+	for r in Game.FUEL_ROWS:
+		var wid: String = str(r["id"])
+		if Meta.unlocked_weapons.has(wid):
+			rows.append({"id": wid, "kind": "power"})
+			rows.append({"id": wid, "kind": "charge"})
+	return rows
+
+func _handle_shop_acts(acts: Array) -> void:
+	# R5b/R5c: the shop is one list — the 12 upgrades, the fuel rows, then the
+	# forge rows for whatever boss weapons are unlocked
+	var n := Meta.UPGRADES.size() + Game.FUEL_ROWS.size() + _forge_rows().size()
+	shop_index = clampi(shop_index, 0, n - 1)
+	if acts.has("move_up"):
 		shop_index = (shop_index + n - 1) % n
-	elif kc == KEY_S or kc == KEY_DOWN:
+	elif acts.has("move_down"):
 		shop_index = (shop_index + 1) % n
-	elif kc == KEY_D or kc == KEY_RIGHT or kc == KEY_ENTER:
-		var id: String = Meta.UPGRADES[shop_index]["id"]
-		if Meta.buy(id):
-			play_sound("buy")
-			if state == "hangar" and player:
-				Meta.recompute(player)  # apply live to the paused run
+	elif acts.has("move_right") or acts.has("confirm"):
+		if shop_index < Meta.UPGRADES.size():
+			var id: String = Meta.UPGRADES[shop_index]["id"]
+			if Meta.buy(id):
+				play_sound("buy")
+				if state == "hangar" and player:
+					Meta.recompute(player)  # apply live to the paused run
+			else:
+				play_sound("denied")
+		elif shop_index < Meta.UPGRADES.size() + Game.FUEL_ROWS.size():
+			var row: Dictionary = Game.FUEL_ROWS[shop_index - Meta.UPGRADES.size()]
+			if Meta.buy_fuel(str(row["id"])):
+				play_sound("buy")
+			else:
+				play_sound("denied")
 		else:
-			play_sound("denied")
-	elif kc == KEY_H or kc == KEY_P or kc == KEY_ESCAPE or kc == KEY_BACKSPACE:
+			var frow: Dictionary = _forge_rows()[shop_index - Meta.UPGRADES.size() - Game.FUEL_ROWS.size()]
+			var fid: String = str(frow["id"])
+			var kind: String = str(frow["kind"])
+			if Meta.buy_weapon_up(fid, kind):
+				play_sound("buy")
+				show_toast("%s %s RANK %d" % [Game.BOSS_WEAPONS[fid]["name"], kind.to_upper(), Meta.weapon_up_rank(fid, kind)], Game.BOSS_WEAPONS[fid]["color"], 1.8)
+			else:
+				play_sound("denied")
+	elif acts.has("back"):
 		menu_mode = "main"
 		play_sound("pickup")
 
+# --- save/load tree: slot -> its single autosave -----------------------------
+# Each save slot branches to ONE sub-row: its own autosave lane (autosave_N).
+# The general autosave lane is a top-level row, not a sub-row. Autosaves are
+# never deleted, only overwritten when the score beats the previous one.
+const TREE_N := 3 * 2 + 1  # 7 rows: 3 saves x (save + 1 autosave) + general
+
+func _tree_row(i: int) -> Dictionary:
+	if i == TREE_N - 1:
+		# last row: the general autosave lane for runs never saved to a slot
+		return {"kind": "general", "slot": 0, "lane": Meta.AUTOSAVE_GENERAL}
+	var g := i / 2
+	var r := i % 2
+	if r == 0:
+		return {"kind": "slot", "slot": g + 1}
+	# each save shows only ITS OWN autosave lane -- never another slot's
+	return {"kind": "autosave", "slot": g + 1, "lane": g + 1}
+
 func _handle_slot_input(kc: int) -> void:
-	var n := Meta.SLOT_COUNT + 1  # 3 slots + autosave (both load and save)
-	if kc == KEY_W or kc == KEY_UP:
+	_handle_slot_acts(Controls.actions_for_key(kc))
+
+# R6: acts core (see _handle_pause_acts)
+func _handle_slot_acts(acts: Array) -> void:
+	var n := TREE_N
+	if acts.has("move_up"):
 		confirm_opt = ""
-		menu_index = (menu_index + n - 1) % n
-	elif kc == KEY_S or kc == KEY_DOWN:
+		tree_index = (tree_index + n - 1) % n
+	elif acts.has("move_down"):
 		confirm_opt = ""
-		menu_index = (menu_index + 1) % n
-	elif kc == KEY_SPACE or kc == KEY_ENTER or kc == KEY_D or kc == KEY_RIGHT:
+		tree_index = (tree_index + 1) % n
+	elif acts.has("confirm") or acts.has("move_right"):
+		var row := _tree_row(tree_index)
 		if menu_mode == "load":
 			# loading overwrites the current run -> require a second press
 			if confirm_opt == "load":
 				confirm_opt = ""
-				if menu_index < Meta.SLOT_COUNT:
-					if Meta.load_slot(menu_index + 1, self):
-						play_sound("level_up")
-						sync_region(true)
-					else:
-						play_sound("denied")
-				elif Meta.load_autosave(self):
+				var ok := Meta.load_slot(row["slot"], self) if row["kind"] == "slot" else Meta.load_autosave(self, row["lane"])
+				if ok:
 					play_sound("level_up")
 					sync_region(true)
 				else:
@@ -1102,27 +1422,172 @@ func _handle_slot_input(kc: int) -> void:
 				confirm_opt = "load"
 				play_sound("pickup")
 		else:  # save (non-destructive, no confirm needed)
-			if menu_index < Meta.SLOT_COUNT:
-				Meta.save_slot(menu_index + 1, self)
-			else:
-				Meta.save_autosave(self)
+			if row["kind"] != "slot":
+				play_sound("denied")  # autosave/general lanes are written by checkpoints only
+				return
+			Meta.save_slot(row["slot"], self)
+			hud.load_high_score()  # a slot write can raise the derived best
 			play_sound("buy")
 			menu_mode = "main"
-	elif kc == KEY_X:
+	elif acts.has("delete"):
+		# saves AND autosaves are deletable, both behind the same two-press confirm
+		var row := _tree_row(tree_index)
 		if confirm_opt == "delete":
 			confirm_opt = ""
-			if menu_index < Meta.SLOT_COUNT:
-				Meta.delete_slot(menu_index + 1)
+			if row["kind"] == "slot":
+				Meta.delete_slot(row["slot"])
+				hud.load_high_score()  # deleting the best slot can lower the derived best
 			else:
-				Meta.delete_autosave()
+				Meta.delete_autosave(row["lane"])
 			play_sound("denied")
 		else:
 			confirm_opt = "delete"
 			play_sound("pickup")
-	elif kc == KEY_H or kc == KEY_P or kc == KEY_ESCAPE or kc == KEY_BACKSPACE:
+	elif acts.has("back"):
 		confirm_opt = ""
 		menu_mode = "main"
 		play_sound("pickup")
+
+# --- R6: mouse menu navigation ---------------------------------------------------
+# Clicks / wheel / RMB in menu states route through the HUD hit-region registry
+# (hud.gd _hot) so a mouse action runs the SAME _handle_*_acts path as the key
+# it mirrors. Gameplay never consults the registry: hot rects only exist while a
+# menu screen is drawing.
+func _menu_mouse(mb: InputEventMouseButton) -> bool:
+	var btn := mb.button_index
+	if btn == MOUSE_BUTTON_WHEEL_UP or btn == MOUSE_BUTTON_WHEEL_DOWN:
+		return _menu_wheel(1 if btn == MOUSE_BUTTON_WHEEL_DOWN else -1)
+	if not mb.pressed:
+		return false
+	if btn == MOUSE_BUTTON_LEFT:
+		return _menu_click(mb.position)
+	if btn == MOUSE_BUTTON_RIGHT:
+		return _menu_back()
+	return false
+
+# Click a row: hover already tracks the cursor, so the clicked row IS the
+# selected one and the click is the confirm press. Without hover (cursor not
+# seen yet) the first click only selects. Direct-act rects (gameover /
+# continue buttons) fire immediately.
+func _menu_click(win_pos: Vector2) -> bool:
+	if hud == null:
+		return false
+	var d := hud.hot_at(hud.to_local(win_pos))
+	if d.is_empty():
+		return false
+	var act := str(d.get("act", ""))
+	if act != "":
+		_menu_act(act)
+		return true
+	var list := str(d.get("list", ""))
+	var idx := int(d.get("index", -1))
+	if list == "" or idx < 0:
+		return false
+	if _list_index(list) != idx:
+		_list_select(list, idx)
+		return true
+	_list_confirm(list)
+	return true
+
+# Gameover / continue direct buttons - mirror the keyboard exits exactly.
+func _menu_act(act: String) -> void:
+	match act:
+		"hangar":
+			state = "menu"  # ship lost -> hangar to spend essence (same as confirm)
+			menu_mode = "main"
+			confirm_opt = ""
+			play_sound("pickup")
+		"retry":
+			start_game()
+		"continue":
+			_do_continue()
+		"giveup":
+			_game_over(false)
+
+# RMB = the back/cancel key, per menu context.
+func _menu_back() -> bool:
+	match state:
+		"menu", "hangar":
+			_handle_hangar_acts(["back"])
+		"paused":
+			_handle_pause_acts(["back"])
+		"settings":
+			_handle_settings_acts(["back"])
+		_:
+			return false
+	return true
+
+# Wheel = the W/S path, per menu context (also covers R8's longer shop lists).
+func _menu_wheel(dir: int) -> bool:
+	var mv := ["move_down"] if dir > 0 else ["move_up"]
+	match state:
+		"menu", "hangar":
+			_handle_hangar_acts(mv)
+		"paused":
+			_handle_pause_acts(mv)
+		"settings":
+			_handle_settings_acts(mv)
+		_:
+			return false
+	return true
+
+# --- list plumbing shared by hover-select, click and wheel ----------------------
+func _list_index(list: String) -> int:
+	match list:
+		"main", "pause":
+			return menu_index
+		"shop":
+			return shop_index
+		"slots":
+			return tree_index
+		"settings":
+			return settings_index
+		"controls":
+			return ctrl_index
+		"weapons":
+			return weapon_menu_index
+		"equip":
+			return equip_index
+	return -1
+
+func _list_select(list: String, idx: int) -> void:
+	match list:
+		"main", "pause":
+			menu_index = idx
+		"shop":
+			shop_index = idx
+		"slots":
+			tree_index = idx
+		"settings":
+			settings_index = idx
+		"controls":
+			ctrl_index = idx
+		"weapons":
+			weapon_menu_index = idx
+		"equip":
+			equip_index = idx
+	confirm_opt = ""
+
+func _list_confirm(list: String) -> void:
+	match list:
+		"main":
+			_handle_hangar_acts(["confirm"])
+		"pause":
+			_handle_pause_acts(["confirm"])
+		"settings":
+			_handle_settings_acts(["confirm"])
+		"controls":
+			_handle_controls_input(["confirm"])
+		"weapons":
+			_handle_weapons_acts(["confirm"])
+		"shop":
+			_handle_shop_acts(["confirm"])
+		"slots":
+			_handle_slot_acts(["confirm"])
+		"equip":
+			# the loadout screen has no confirm key: clicking the selected
+			# slot cycles its mod (the W/S path)
+			_handle_loadout_acts(["move_down"])
 
 # Snap the backdrop to the region for the current wave (new run / loaded save).
 func sync_region(instant: bool) -> void:
@@ -1287,6 +1752,11 @@ func start_game() -> void:
 	mouse_idle = MOUSE_AIM_IDLE
 	lmb_held = false
 	rmb_held = false
+	# R5c: a fresh run never inherits a wound secondary charge or a regen tick
+	sec_charging = false
+	sec_charge = 0.0
+	fuel_regen_t = 0.0
+	chrono_on = false   # R2: a fresh run never inherits a toggle
 	hud.new_record = false
 	if player:
 		player.queue_free()
@@ -1295,7 +1765,7 @@ func start_game() -> void:
 	player.position = Vector2(220.0, Game.HEIGHT * 0.5)
 	add_world(player)
 	Meta.apply_to_player(player)
-	for arr in [bullets, enemies, powerups, particles, shards, enemy_bullets]:
+	for arr in [bullets, enemies, powerups, fuel_pickups, particles, shards, enemy_bullets]:
 		for n in arr:
 			n.queue_free()
 		arr.clear()
@@ -1303,8 +1773,9 @@ func start_game() -> void:
 		boss.queue_free()
 		boss = null
 	stop_boss_music()   # a run can end mid-boss: never leak the leitmotif
+	autosave_t = 0.0   # a fresh run doesn't checkpoint until it has actually been played
 	score = 0
-	next_boss_score = 600
+	next_boss_score = 1400  # synced with Game.BOSS_FIRST
 	reset_combo()
 	level = 1
 	sync_region(true)
@@ -1325,14 +1796,40 @@ func start_game() -> void:
 	if sb != 0:
 		player.shield_max = maxi(2, player.shield_max + sb)
 		player.shield_hp = player.shield_max
+		# R1: the bonus feeds both shields — the deflector gets double weight
+		player.proj_max = maxi(3, player.proj_max + sb * 2)
+		player.proj_hp = player.proj_max
 	play_sound("level_up")
 
 func shoot() -> void:
+	# LMB / SPACE is the PRIMARY trigger: it ALWAYS fires the default blaster
+	# (charge shots route through fire_charge separately). The equipped boss
+	# weapon lives on its own key — see fire_secondary() (R5b split).
 	play_sound("shoot")
 	var a: float = player.facing
 	var muzzle: Vector2 = player.position + Vector2.from_angle(a) * 26.0
 	spawn_sparks(muzzle, Color(1.0, 0.95, 0.6), 2)
-	match player.equipped_weapon:
+	_shoot_default(a)
+
+# R5b: the equipped boss weapon fires from the SECONDARY action (default E,
+# rebindable in CONTROLS). One fuel cell per volley; dry = denied toast and
+# no shot, so a dry weapon never silently becomes the blaster.
+func fire_secondary() -> void:
+	var wid: String = player.equipped_weapon
+	if wid == "" or not Game.BOSS_WEAPONS.has(wid):
+		play_sound("denied")
+		show_toast("NO BOSS WEAPON EQUIPPED — OPEN THE HANGAR (%s)" % Controls.binding_names("hangar"), Color(0.75, 0.8, 1.0), 1.6)
+		return
+	if Meta.fuel_count(wid) <= 0:
+		play_sound("denied")
+		show_toast("%s DRY — BUY CELLS IN THE HANGAR" % Game.BOSS_WEAPONS[wid]["name"], Color(1.0, 0.55, 0.35), 1.6)
+		return
+	Meta.add_fuel(wid, -1)
+	play_sound("shoot")
+	var a: float = player.facing
+	var muzzle: Vector2 = player.position + Vector2.from_angle(a) * 26.0
+	spawn_sparks(muzzle, Color(1.0, 0.95, 0.6), 2)
+	match wid:
 		"twin_fang":
 			_shoot_twin_fang(a)
 		"nova_burst":
@@ -1340,7 +1837,60 @@ func shoot() -> void:
 		"homing_lance":
 			_shoot_homing_lance(a)
 		_:
-			_shoot_default(a)
+			_shoot_default(a)   # table-driven safety net for future weapons
+
+# R5c: the charge shot — hold the secondary to full, release for a heavy
+# volley: CHARGE_COST cells, piercing geometry, weapon_charge_mult damage on
+# top of the POWER rank. Same denial paths as the tap volley.
+func fire_secondary_charge() -> void:
+	var wid: String = player.equipped_weapon
+	if wid == "" or not Game.BOSS_WEAPONS.has(wid):
+		play_sound("denied")
+		show_toast("NO BOSS WEAPON EQUIPPED — OPEN THE HANGAR (%s)" % Controls.binding_names("hangar"), Color(0.75, 0.8, 1.0), 1.6)
+		return
+	var cost: int = Game.CHARGE_COST
+	if Meta.fuel_count(wid) < cost:
+		play_sound("denied")
+		show_toast("%s CHARGE NEEDS %d CELLS — HAVE %d" % [Game.BOSS_WEAPONS[wid]["name"], cost, Meta.fuel_count(wid)], Color(1.0, 0.55, 0.35), 1.6)
+		return
+	Meta.add_fuel(wid, -cost)
+	play_sound("charge_shot")
+	var a: float = player.facing
+	var muzzle: Vector2 = player.position + Vector2.from_angle(a) * 26.0
+	spawn_ring(muzzle, Color(1.0, 0.95, 0.8), 8.0)
+	spawn_sparks(muzzle, Color(1.0, 0.9, 0.6), 10)
+	add_shake(4.0)
+	# POWER (volley rank) and CHARGE (this volley's rank) stack, then the usual
+	# player multipliers ride on top
+	var dm: float = Meta.weapon_dmg_mult(wid) * Meta.weapon_charge_mult(wid) * float(player.damage_mult) * float(player.dmg_mult())
+	match wid:
+		"twin_fang":
+			# two heavy piercing bolts, wide apart
+			_add_boss_bullet(player.position + Vector2.from_angle(a + PI / 2.0) * 14.0, a, "twin_fang", dm)
+			_add_boss_bullet(player.position - Vector2.from_angle(a + PI / 2.0) * 14.0, a, "twin_fang", dm)
+		"nova_burst":
+			# a 12-way star instead of the 8-way tap
+			for i in 12:
+				_add_boss_bullet(player.position, a + TAU * float(i) / 12.0, "nova_burst", dm)
+		"homing_lance":
+			# three seekers in a wide V
+			for off in [-0.32, 0.0, 0.32]:
+				_add_boss_bullet(player.position, a + off, "homing_lance", dm)
+		_:
+			_add_boss_bullet(player.position, a, "", dm)  # table-driven safety net
+
+func _add_boss_bullet(x: Vector2, ang: float, t: String, dm: float) -> void:
+	var b := Projectile.new()
+	b.position = x
+	b.type = t
+	b.weapon_id = player.equipped_weapon
+	b.game = self  # G3.3b: 3-D proxy registration back-ref
+	b.vel = Vector2.from_angle(ang) * (15.0 if t == "homing_lance" else 19.0)
+	b.dmg = maxi(1, int(ceil(4.0 * dm)))
+	b.life = 150
+	b.pierce = true
+	add_world(b)
+	bullets.append(b)
 
 func _shoot_twin_fang(a: float) -> void:
 	var perp := a + PI / 2.0
@@ -1376,6 +1926,16 @@ func _shoot_default(a: float) -> void:
 	for _i in extra:
 		add_bullet(player.position, a, "hyper" if lvl >= 3 else "normal")
 
+# Charge shots pierce - they re-hit the boss every overlapping frame, which
+# shredded it. Blast power is unchanged vs everything else; only boss damage
+# from charge shots is halved (2026-12-09). Floor of 1 keeps it non-zero.
+func boss_damage_for(b) -> int:
+	if b.type == "charge" or b.pierce:
+		# R5c: charged boss bolts re-hit the boss every overlapping frame too,
+		# so they share the same anti-shred discipline as the primary charge
+		return maxi(1, int(float(b.dmg) * 0.5))
+	return b.dmg
+
 func fire_charge() -> void:
 	play_sound("charge_shot")
 	var a: float = player.facing
@@ -1385,7 +1945,7 @@ func fire_charge() -> void:
 	b.type = "charge"
 	b.game = self  # G3.3b: 3-D proxy registration back-ref
 	b.vel = Vector2.from_angle(a) * 26.0
-	b.dmg = int(ceil((14 + player.level * 2) * player.damage_mult))
+	b.dmg = int(ceil((14 + player.level * 2) * player.damage_mult * player.dmg_mult()))
 	b.life = 90
 	add_world(b)
 	bullets.append(b)
@@ -1405,7 +1965,10 @@ func add_bullet(x: Vector2, ang: float, t: String) -> void:
 	var dmg := 2 if t == "normal" else (1 if t == "spread" else 4)
 	if player.has_mod("sharpshot"):
 		dmg += 1
-	b.dmg = int(ceil(float(dmg) * player.damage_mult))
+	b.dmg = int(ceil(float(dmg) * player.damage_mult * player.dmg_mult()))
+	if Game.BOSS_WEAPONS.has(t):
+		# R5c: the hangar FORGE power rank scales boss-weapon volley damage
+		b.dmg = maxi(1, int(ceil(float(b.dmg) * Meta.weapon_dmg_mult(t))))
 	add_world(b)
 	bullets.append(b)
 
@@ -1430,6 +1993,9 @@ func spawn_enemy() -> void:
 		pool.append(["golem", 8.0])
 		# G4.1: bulwarks are slow HP-sponge walls of a body
 		pool.append(["bulwark", 7.0])
+	if level >= Game.BOSS_ELITE_LEVEL:
+		# from BOSS_ELITE_LEVEL (15) the boss archetypes roam normal waves
+		pool.append(["boss_elite", 4.0])
 	var total := 0.0
 	for e in pool:
 		total += e[1]
@@ -1583,6 +2149,21 @@ func _spawn_of(kind: String, at := Vector2(-1.0, -1.0)) -> void:
 		"golem":
 			e = DodecaGolem.new()
 			e.setup(player.level)
+		"boss_elite":
+			# full boss archetypes in normal waves - elite-scaled: modest HP,
+			# small hitbox, no phase banners or music swaps
+			match randi() % 3:
+				0:
+					e = BOSS_SOLSTICE.new()
+				1:
+					e = BOSS_MERKABA.new()
+				_:
+					e = BOSS_AEGIS.new()
+			e.elite = true
+			e.setup(player.level)
+			e.hp = 26 + level * 2
+			e.max_hp = e.hp
+			e.radius = 42.0
 	e.game = self
 	add_world(e)
 	enemies.append(e)
@@ -1591,10 +2172,11 @@ func _spawn_of(kind: String, at := Vector2(-1.0, -1.0)) -> void:
 	# difficulty: scale enemy HP and drop chance
 	if e is not WaveWall:
 		e.hp = int(ceil(float(e.hp) * Game.total_mult("enemy_hp")))
-	e.drop_chance = clampf(float(e.drop_chance) * Game.total_mult("drop_chance"), 0.0, 1.0)
+	if e.get("drop_chance") != null:
+		e.drop_chance = clampf(float(e.drop_chance) * Game.total_mult("drop_chance"), 0.0, 1.0)
 
 func _collect_shard(s) -> void:
-	var val := int(float(s.value) * Game.total_mult("essence"))
+	var val := int(float(s.value) * Game.total_mult("essence") * (player.essence_mult() if player else 1.0))
 	Meta.essence += val
 	run_essence += val
 	play_sound("essence")
@@ -1627,6 +2209,11 @@ func _nearest_target(pos: Vector2) -> Vector2:
 		if d < best_d:
 			best_d = d
 			best = boss.position
+	if boss2 != null and boss2.active:
+		var d2: float = pos.distance_to(boss2.position)
+		if d2 < best_d:
+			best_d = d2
+			best = boss2.position
 	for e in enemies:
 		var d: float = pos.distance_to(e.position)
 		if d < best_d:
@@ -1636,6 +2223,35 @@ func _nearest_target(pos: Vector2) -> Vector2:
 
 # Spawn a powerup at a specific spot (enemy signature drops).
 # Note: PowerUp._ready parks it off-screen right, so re-assert position after add_child.
+# R5b: scatter `count` fuel cells of one weapon around a point. Boss kills use
+# this for the guaranteed burst; the elite top-up is the same call, smaller.
+func spawn_fuel_drop(pos: Vector2, wid: String, count: int) -> void:
+	if not Game.BOSS_WEAPONS.has(wid):
+		return  # unknown cell — nothing to fire it from
+	for _i in count:
+		var fp := FuelPickup.new()
+		fp.wid = wid
+		fp.count = 1
+		fp.game = self  # G3.3b: 3-D proxy registration back-ref
+		fp.position = pos + Vector2(randf_range(-20.0, 20.0), randf_range(-20.0, 20.0))
+		fp.vel = Vector2.from_angle(randf() * TAU) * randf_range(0.6, 2.4)
+		add_world(fp)
+		fuel_pickups.append(fp)
+
+# R5b: once a boss weapon is unlocked, regular enemies start paying cells too —
+# a small roll per kill drops ONE cell of a random unlocked weapon (the boss
+# burst at its death stays the big payout). Never touches essence.
+const FUEL_KILL_CHANCE := 0.05
+
+func maybe_drop_fuel(pos: Vector2, chance: float = FUEL_KILL_CHANCE) -> void:
+	var pool: Array = []
+	for wid in Meta.unlocked_weapons:
+		if str(wid) != "" and Game.BOSS_WEAPONS.has(str(wid)):
+			pool.append(str(wid))
+	if pool.is_empty() or randf() >= chance:
+		return
+	spawn_fuel_drop(pos, pool[randi() % pool.size()], 1)
+
 func _spawn_drop(type: String, pos: Vector2) -> void:
 	var pu := PowerUp.new()
 	pu.type = type
@@ -1721,17 +2337,44 @@ func _process(delta: float) -> void:
 	if ws != last_win_size:
 		apply_display()
 	_update_duck(delta)
-	# --- time dilation (chrono): hold F to slow the world. The meter drains while
-	#     active and recharges otherwise; the player keeps moving (chrono_boost) ---
+	if banner_t > 0.0:
+		banner_t -= delta
+	if toast_t > 0.0:
+		toast_t -= delta
+	# timed autosave safety net: only ticks during ACTIVE play, so menus and
+	# menu-driven state changes never touch the autosave file
+	if state == "game" and player:
+		autosave_t += delta
+		if autosave_t >= AUTOSAVE_INTERVAL:
+			autosave_t = 0.0
+			if Meta.save_autosave(self):
+				show_toast("AUTOSAVE", Color(0.55, 0.9, 1.0), 1.4)
+	# --- time dilation (chrono): R2 — F TOGGLES bullet-time (press once to engage,
+	#     press again to release). The meter drains while engaged and recharges
+	#     otherwise; draining to 0 force-disengages. The player keeps moving
+	#     (chrono_boost). ---
 	chrono_active = false
 	if state == "game" and player:
-		if (Input.is_key_pressed(KEY_F) or rmb_held) and player.chrono > 0.5:
+		if Controls.just_pressed("chrono"):
+			chrono_on = (not chrono_on) and player.chrono > 0.5   # engage only with meter left
+		if chrono_on and player.chrono <= 0.5:
+			chrono_on = false   # meter empty: auto-OFF
+		if chrono_on:
 			chrono_active = true
 			player.chrono = maxf(0.0, player.chrono - player.chrono_drain * delta)
 			player.chrono_boost = 1.75
 		else:
 			player.chrono_boost = 1.0
 			player.chrono = minf(player.chrono_max, player.chrono + player.chrono_recharge * delta)
+	else:
+		chrono_on = false   # menus / pause / game-over always drop the toggle
+	# --- R1: the deflector DRAINS while projected — holding the arc up burns
+	# charges continuously (SLOW: ~0.45/s, full bar ≈ 13s). proj_hp is a FLOAT;
+	# it cannot recharge while the button is down (gate lives in player.update).
+	# Empty -> arc drops.
+	if state == "game" and player:
+		if player.deflector_up():
+			player.proj_hp = maxf(0.0, player.proj_hp - player.proj_drain * delta)
 	var target_ts := 0.35 if chrono_active else 1.0
 	time_scale = lerpf(time_scale, target_ts, 1.0 - exp(-delta * 14.0))
 	# bullet-time visual blend: eased on its own curve so the grade, speed lines
@@ -1745,7 +2388,7 @@ func _process(delta: float) -> void:
 	# Living backdrop (6b): feed the 3-D world the ship velocity, boss presence
 	# and warp intensity (chrono slow-mo or sprint). Render-rate, visual only.
 	if world3d != null:
-		world3d.set_mood(player.vel if player else Vector2.ZERO, boss != null,
+		world3d.set_mood(player.vel if player else Vector2.ZERO, boss != null or boss2 != null,
 				maxf(chrono_blend, 1.0 if (player and player.is_boosting) else 0.0))
 	_update_bullet_time()
 	# G3.4: focus pull. Pausing softly defocuses the 3-D world (the camera leans
@@ -1808,19 +2451,20 @@ func _process(delta: float) -> void:
 		cam_look = cam_look.lerp(look_t, 1.0 - exp(-delta * 3.0))
 		cam.position = Game.CENTER + cam_look
 		cam.zoom = Vector2.ONE * cam_zoom_base * cam_dolly * (1.0 + cam_zoom_pulse)
-	# hide the OS cursor during gameplay (the HUD draws a crosshair instead) and
-	# never let a held mouse button leak across a state change
-	# CONFINED: cursor hidden AND captured to the window (win-key / alt-tab still
-	# break out at the OS level, which also auto-pauses the run via _notification)
-	var want_hide := state == "game" and mouse_seen
-	if want_hide != mouse_hidden:
-		mouse_hidden = want_hide
-		Input.mouse_mode = Input.MOUSE_MODE_CONFINED if want_hide else Input.MOUSE_MODE_VISIBLE
+	# R6: menus hide the OS cursor too - the HUD draws the themed cursor there.
+	# Gameplay stays CONFINED (hidden AND captured; win-key / alt-tab still break
+	# out at the OS level, which also auto-pauses the run via _notification).
+	var want := _want_mouse_mode()
+	if want != mouse_mode_cur:
+		mouse_mode_cur = want
+		Input.mouse_mode = want
 	if state != "game" and (lmb_held or rmb_held):
 		lmb_held = false
 		rmb_held = false
 		if player and player.charging:
 			player.charging = false
+	if state != "game" and sec_charging:
+		_cancel_sec_charge()
 	queue_redraw()
 
 func step_game() -> void:
@@ -1838,9 +2482,23 @@ func step_game() -> void:
 
 	player.update()
 
+	# R5c: the secondary charge winds while E is held (same 0.9 s as the
+	# primary: 54 fixed steps to full)
+	if sec_charging:
+		sec_charge = minf(1.0, sec_charge + 1.0 / 54.0)
+	# R5c: cells trickle back during the run — one per REGEN_EVERY seconds per
+	# unlocked weapon, capped at REGEN_CAP (drops and packs stack above it)
+	fuel_regen_t += STEP
+	if fuel_regen_t >= Game.REGEN_EVERY:
+		fuel_regen_t = 0.0
+		for rw in Meta.unlocked_weapons:
+			var wid: String = str(rw)
+			if wid != "" and Game.BOSS_WEAPONS.has(wid) and Meta.fuel_count(wid) < Game.REGEN_CAP:
+				Meta.add_fuel(wid, 1)
+
 	# Spawning
-	if boss == null:
-		spawn_timer += 1
+	spawn_timer += 1
+	if boss == null and boss2 == null:
 		_step_director()
 		var spawn_interval := int(float(maxi(80, 140 - level * 6)) * Game.total_mult("spawn_rate"))
 		if setpiece == "" and spawn_timer > spawn_interval:
@@ -1856,11 +2514,26 @@ func step_game() -> void:
 				pu.game = self  # G3.3b
 				add_world(pu)
 				powerups.append(pu)
+	else:
+		# Boss escorts (2026-12-09 retune #2): escorts join from the 4th boss
+		# onward (bosses 1-3 stay solo fights) - EXCEPT the first duo fight,
+		# which is a pure two-boss showcase. Set-pieces stay paused; the
+		# bosses own the spectacle. Escorts trickle in at 3x ambient.
+		if boss_count >= Game.BOSS_ESCORT_COUNT and (boss2 == null or duo_count > 1):
+			var escort_interval := int(float(maxi(80, 140 - level * 6)) * Game.total_mult("spawn_rate")) * 3
+			if spawn_timer > escort_interval:
+				spawn_timer = 0
+				spawn_enemy()
 
 	# Boss trigger
-	if score >= next_boss_score and boss == null:
+	if score >= next_boss_score and boss == null and boss2 == null:
 		boss_count += 1
 		next_boss_score = score + boss_gap()
+		# duo fights from BOSS_DUO_LEVEL: a second, different boss joins
+		var duo := level >= Game.BOSS_DUO_LEVEL
+		if duo:
+			duo_count += 1
+		var second := (boss_count + 1) % 3
 		match boss_count % 3:
 			1:
 				boss = BOSS_SOLSTICE.new()
@@ -1868,6 +2541,14 @@ func step_game() -> void:
 				boss = BOSS_MERKABA.new()
 			_:
 				boss = BOSS_AEGIS.new()
+		if duo:
+			match second:
+				0:
+					boss2 = BOSS_SOLSTICE.new()
+				1:
+					boss2 = BOSS_MERKABA.new()
+				_:
+					boss2 = BOSS_AEGIS.new()
 		setpiece = ""          # boss appearance aborts any running set-piece
 		setpiece_script = []
 		boss.game = self
@@ -1875,13 +2556,22 @@ func step_game() -> void:
 		boss.setup(player.level)
 		boss.hp = int(ceil(float(boss.hp) * Game.total_mult("enemy_hp")))
 		boss.max_hp = boss.hp
+		if boss2 != null:
+			boss2.game = self
+			add_world(boss2)
+			boss2.setup(player.level)
+			boss2.hp = int(ceil(float(boss2.hp) * Game.total_mult("enemy_hp")))
+			boss2.max_hp = boss2.hp
 		for e in enemies:
 			e.queue_free()
 		enemies.clear()
 		play_sound("level_up")
 		start_boss_music(((boss_count - 1) % 3) + 1)
 		# boss entrance: warning + screen darkens + shake
-		show_banner("WARNING", boss.boss_name + " APPROACHING", Color(1.0, 0.3, 0.35), 2.4, true)
+		var boss_title: String = boss.boss_name + " APPROACHING"
+		if boss2 != null:
+			boss_title = boss.boss_name + " & " + boss2.boss_name + " APPROACHING"
+		show_banner("WARNING", boss_title, Color(1.0, 0.3, 0.35), 2.4, true)
 		if world3d != null:
 			world3d.pulse_stars(0.6)
 		add_flash(Color(0.0, 0.0, 0.02), 0.55)
@@ -1896,8 +2586,14 @@ func step_game() -> void:
 		if b.life > 0:
 			spawn_trail(b.position, b.color(), 1.4, 22)
 		var hit := false
-		if boss != null and boss.check_hit(b.position, b.dmg, b.weapon_id):
+		if boss != null and boss.check_hit(b.position, boss_damage_for(b), b.weapon_id):
 			# charge shot pierces the boss
+			if b.type != "charge":
+				hit = true
+			play_sound("break")
+			spawn_sparks(b.position, Color(1.0, 0.9, 0.5), 3)
+		# duo fights: the second boss takes its own hits
+		if boss2 != null and boss2.check_hit(b.position, boss_damage_for(b), b.weapon_id):
 			if b.type != "charge":
 				hit = true
 			play_sound("break")
@@ -1919,9 +2615,9 @@ func step_game() -> void:
 					spawn_ring(b.position, Color(1.0, 0.5, 0.5), 6.0)
 					spawn_shards(b.position, 1, 1)  # walls are fodder: one small shard
 					# signature drop: shattering walls -> firepower
-					if randf() < e.drop_chance:
+					if randf() < e.drop_chance * (player.drop_mult() if player else 1.0):
 						_spawn_drop(e.drop_type, b.position)
-				if b.type == "charge":
+				if b.type == "charge" or b.pierce:
 					# piercing: damage and keep flying
 					spawn_ring(e.position, Color(1.0, 0.95, 0.7), 10.0)
 				else:
@@ -1945,6 +2641,8 @@ func step_game() -> void:
 					player.add_xp(16 + player.level * 2)
 					# essence drops (each enemy type pays its own value)
 					spawn_shards(e.position, e.shard_base, 2)
+					# R5b: unlocked weapons also pay cells from regular kills
+					maybe_drop_fuel(e.position)
 					# golem splits into two darts on death
 					if e is DodecaGolem:
 						for _k in 2:
@@ -1956,7 +2654,7 @@ func step_game() -> void:
 							d.position = e.position + Vector2(randf_range(-12.0, 12.0), randf_range(-34.0, 34.0))
 							d.base_y = d.position.y
 					# signature powerup drop for this enemy type
-					if randf() < e.drop_chance:
+					if randf() < e.drop_chance * (player.drop_mult() if player else 1.0):
 						_spawn_drop(e.drop_type, e.position)
 					# sacred-geometry resource drops (energy/health/stamina); HARVEST raises the odds
 					if randf() < 0.12 + 0.05 * Meta.rank_of("harvest"):
@@ -1979,15 +2677,45 @@ func step_game() -> void:
 	# Enemies
 	for e in enemies.duplicate():
 		if e is TriangleChaser or e is MerkabaMine or e is StarNova \
-				or e is PrismStriker or e is TetraBulwark or e is HexSkitter:
+				or e is PrismStriker or e is TetraBulwark or e is HexSkitter \
+				or e is BossBase:
 			e.update(player.position)
 		else:
 			e.update()
 		if not e.active:
+			var dead_pos: Vector2 = e.position
 			e.queue_free()
 			enemies.erase(e)
+			if e is BossBase:
+				# elite boss bounty: rich shard burst + a chance at a powerup
+				spawn_shards(dead_pos, 6, 6, 46.0)
+				if randf() < 0.30:
+					var btypes := ["shield", "health", "energy", "speed"]
+					_spawn_drop(btypes[randi() % btypes.size()], dead_pos)
 		elif player.invuln == 0 and player.invincible == 0 and e.check_col(player.position):
-			if player.shield_hp > 0:
+			# WaveWall tracks its face with its own `x` (the node itself stays
+			# at the origin), so hand the deflect the real contact point — not
+			# the node position — or the frontal test reads a hit from the
+			# top-left corner of the screen and walls resolve at random.
+			var hp: Vector2 = Vector2(e.x, player.position.y) if e is WaveWall else e.position
+			if player.try_deflect(hp):
+				# R1: the deflector eats frontal hits — no i-frames, the combo
+				# survives, and the attacker still dies (a wall doesn't).
+				play_sound("break")
+				spawn_sparks(hp, Color(1.0, 0.8, 0.4), 6)
+				spawn_ring(hp, Color(1.0, 0.75, 0.3), 9.0)
+				add_shake(5.0)
+				if e is WaveWall:
+					# The wall SURVIVES a deflect — shatter the contact cell
+					# (exactly as a shot would) so it can't re-trigger the
+					# deflect every physics step and eat the whole bar in a
+					# handful of frames while it grinds along the nose.
+					e.check_hit(player.position)
+					spawn_sparks(hp, Color(1.0, 0.6, 0.5), 6)
+				else:
+					e.queue_free()
+					enemies.erase(e)
+			elif player.shield_hp > 0:
 				player.shield_hp -= 1
 				break_combo()   # getting hit costs you the streak
 				player.invuln = 60
@@ -2010,6 +2738,13 @@ func step_game() -> void:
 			enemy_bullets.erase(eb)
 			continue
 		if player.invuln == 0 and player.invincible == 0 and eb.position.distance_to(player.position) < 18.0:
+			if player.try_deflect(eb.position):
+				# R1: frontal shot deflected — cheaper sparks, no i-frames
+				eb.queue_free()
+				enemy_bullets.erase(eb)
+				play_sound("break")
+				spawn_sparks(eb.position, Color(1.0, 0.8, 0.4), 5)
+				continue
 			eb.queue_free()
 			enemy_bullets.erase(eb)
 			play_sound("break")
@@ -2028,17 +2763,22 @@ func step_game() -> void:
 	if boss != null:
 		boss.update(player.position)
 		if not boss.active:
-			stop_boss_music()   # leitmotif fades out under the wave-clear swell
+			if boss2 == null:
+				stop_boss_music()   # leitmotif fades out under the wave-clear swell
 			var boss_weapon: String = boss.weapon_id
 			var boss_pos: Vector2 = boss.position   # capture before freeing
 			boss.queue_free()
 			boss = null
 			register_kill(1000, boss_pos, Color(1.0, 0.9, 0.4))
 			level += 1
+			# R5b: every boss kill drops a guaranteed burst of ITS OWN fuel —
+			# the table is the only source, so R8 bosses need no new code here
+			spawn_fuel_drop(boss_pos, boss_weapon, 12)
 			# re-anchor the next boss to post-reward score so the payout
 			# can't instantly summon the next one
 			next_boss_score = score + boss_gap()
-			Meta.save_autosave(self)  # wave-clear checkpoint
+			if Meta.save_autosave(self):  # wave-clear checkpoint
+				show_toast("AUTOSAVE", Color(0.55, 0.9, 1.0), 1.4)
 			play_sound("level_up")
 			add_shake(20.0)
 			add_hit_stop(8)
@@ -2085,6 +2825,31 @@ func step_game() -> void:
 		elif player.invuln == 0 and player.invincible == 0 and boss.check_col(player.position):
 			_end_game(false)
 
+	# Duo: second boss fights and dies on its own terms - full payout, but the
+	# wave ceremony stays with the primary boss
+	if boss2 != null:
+		boss2.update(player.position)
+		if not boss2.active:
+			var b2_weapon: String = boss2.weapon_id
+			var b2_pos: Vector2 = boss2.position
+			boss2.queue_free()
+			boss2 = null
+			register_kill(1000, b2_pos, Color(1.0, 0.9, 0.4))
+			level += 1
+			next_boss_score = score + boss_gap()
+			Meta.save_autosave(self)
+			play_sound("level_up")
+			add_shake(16.0)
+			add_hit_stop(6)
+			if boss == null:
+				stop_boss_music()
+			spawn_shards(b2_pos, 6, 8, 70.0)
+			spawn_fuel_drop(b2_pos, b2_weapon, 8)  # R5b: duo boss pays in kind
+			if not Meta.is_weapon_unlocked(b2_weapon):
+				Meta.unlock_weapon(b2_weapon)
+		elif player.invuln == 0 and player.invincible == 0 and boss2.check_col(player.position):
+			_end_game(false)
+
 	# Powerups
 	for pu in powerups.duplicate():
 		if not pu.active:
@@ -2106,6 +2871,7 @@ func step_game() -> void:
 			match pu.type:
 				"shield":
 					player.shield_hp = mini(player.shield_max, player.shield_hp + 1)
+					player.proj_hp = minf(player.proj_max, player.proj_hp + 2)   # R1 (float-safe)
 				"weapon":
 					player.weapon_powerup += 1
 					Meta.recompute(player)
@@ -2118,12 +2884,35 @@ func step_game() -> void:
 					player.add_xp(50)
 				"health":
 					player.shield_hp = mini(player.shield_max, player.shield_hp + 1)
+					player.proj_hp = minf(player.proj_max, player.proj_hp + 2)   # R1 (float-safe)
 				"energy":
-					player.chrono = minf(player.chrono_max, player.chrono + 40.0)
+					# R2: 72 = 40% of the 180 pool (was 40 of 100 — same relative grant)
+					player.chrono = minf(player.chrono_max, player.chrono + 72.0)
 				"stamina":
 					player.stamina = player.stamina_max
 			pu.queue_free()
 			powerups.erase(pu)
+
+	# R5b: fuel cells — drift, magnet pull, collect. Collected cells bank into
+	# Meta.fuel (they survive the run) and never touch essence.
+	for fp in fuel_pickups.duplicate():
+		fp.update()
+		if not fp.active:
+			fp.queue_free()
+			fuel_pickups.erase(fp)
+			continue
+		if player.has_mod("magnet"):
+			var d: Vector2 = player.position - fp.position
+			if d.length() < 280.0:
+				fp.position += d.normalized() * 3.5
+		if fp.check_collect(player.position):
+			Meta.add_fuel(fp.wid, fp.count)
+			var fcol: Color = Game.BOSS_WEAPONS[fp.wid]["color"] if Game.BOSS_WEAPONS.has(fp.wid) else Color(0.3, 0.8, 1.0)
+			play_sound("pickup")
+			show_toast("+%d %s CELLS" % [fp.count, Game.BOSS_WEAPONS[fp.wid]["name"] if Game.BOSS_WEAPONS.has(fp.wid) else fp.wid], fcol, 1.2)
+			spawn_ring(fp.position, fcol, 5.0)
+			fp.queue_free()
+			fuel_pickups.erase(fp)
 
 	# Essence shards: drift, magnet pull, collect
 	for s in shards.duplicate():

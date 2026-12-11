@@ -11,7 +11,7 @@ var power := 1.0
 # signature drop: fast enemy -> speed
 var drop_type := "speed"
 var drop_chance := 0.30
-var shard_base := 3
+var shard_base := 2  # R4 trim (-33%): essence economy rebalance
 
 func _ready() -> void:
 	position = Vector2(Game.WIDTH + 60.0, randf_range(90.0, Game.HEIGHT - 90.0))

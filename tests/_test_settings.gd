@@ -38,10 +38,16 @@ func _on_frame() -> void:
 		3:
 			run_tests()
 		6:
-			root.get_viewport().get_texture().get_image().save_png("res://_set_menu.png")
+			# captures need a real renderer; under --headless get_image()
+			# errors AND can hang the dummy renderer - never call it there.
+			# NOTE: OS.has_feature("headless") is NOT true under --headless;
+			# DisplayServer.get_name() is the reliable discriminator.
+			if DisplayServer.get_name() != "headless":
+				root.get_viewport().get_texture().get_image().save_png("res://_set_menu.png")
 			main.open_settings("menu")
 		10:
-			root.get_viewport().get_texture().get_image().save_png("res://_set_settings.png")
+			if DisplayServer.get_name() != "headless":
+				root.get_viewport().get_texture().get_image().save_png("res://_set_settings.png")
 			restore_file()
 		14:
 			restore_file()
@@ -60,9 +66,17 @@ func restore_file() -> void:
 
 func run_tests() -> void:
 	print("=== settings overlay ===")
-	check("SETTINGS in hangar options", "settings" in main.hangar_options(), true)
+	# SETTINGS lives on the TITLE menu (hangar is ship-side management only)
+	check("SETTINGS in title options", "settings" in main.title_options(), true)
 	check("default bloom", main.set_bloom, true)
 	check("default fps cap", main.set_fps_cap, 0)
+	# resolve option indices from SETTINGS_OPTS - the list has grown before
+	# (nebulae was inserted at 3, shifting fps) and hardcoded indices went
+	# stale; find() keeps this test order-independent forever.
+	var i_bloom: int = main.SETTINGS_OPTS.find("bloom")
+	var i_shake: int = main.SETTINGS_OPTS.find("shake")
+	var i_particles: int = main.SETTINGS_OPTS.find("particles")
+	var i_fps: int = main.SETTINGS_OPTS.find("fps")
 	# open/close round trip
 	main.open_settings("menu")
 	check("state -> settings", main.state, "settings")
@@ -71,34 +85,34 @@ func run_tests() -> void:
 	check("esc returns to menu", main.state, "menu")
 	# bloom toggle drives the world Environment
 	main.open_settings("menu")
-	main._settings_cycle(0)
+	main._settings_cycle(i_bloom)
 	check("bloom toggled off", main.set_bloom, false)
 	check("glow disabled in env", main.bloom_env.glow_enabled, false)
-	main._settings_cycle(0)
+	main._settings_cycle(i_bloom)
 	check("glow re-enabled", main.bloom_env.glow_enabled, true)
 	# fps cycle + engine cap
-	main._settings_cycle(3)
+	main._settings_cycle(i_fps)
 	check("fps -> 60", main.set_fps_cap, 60)
 	check("Engine.max_fps 60", Engine.max_fps, 60)
-	for i in 3: main._settings_cycle(3)  # 120, 144, wrap to 0
+	for i in 3: main._settings_cycle(i_fps)  # 120, 144, wrap to 0
 	check("fps wraps to unlimited", main.set_fps_cap, 0)
 	check("Engine.max_fps 0", Engine.max_fps, 0)
 	# particles gate the spawners
-	main._settings_cycle(2)
+	main._settings_cycle(i_particles)
 	var n0: int = main.particles.size()
 	main.spawn_sparks(Vector2(300, 300), Color.WHITE, 6)
 	main.spawn_trail(Vector2(200, 200), Color.WHITE)
 	check("sparks blocked while off", main.particles.size(), n0)
-	main._settings_cycle(2)
+	main._settings_cycle(i_particles)
 	main.spawn_sparks(Vector2(300, 300), Color.WHITE, 6)
 	check("sparks flow while on", main.particles.size(), n0 + 6)
 	# shake off kills in-flight shake immediately
 	main.add_shake(12.0)
-	main._settings_cycle(1)
+	main._settings_cycle(i_shake)
 	check("shake cleared when off", main.shake, 0.0)
-	check("shake value string", main.settings_value(1), "OFF")
+	check("shake value string", main.settings_value(i_shake), "OFF")
 	# persistence round trip through settings.json: pin known values first
-	check("fps value string", main.settings_value(3), "UNLIMITED")
+	check("fps value string", main.settings_value(i_fps), "UNLIMITED")
 	main.set_bloom = false
 	main.set_shake = false
 	main.set_particles = false

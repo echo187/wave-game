@@ -10,7 +10,7 @@ var hit_flash := 0.0
 var hp := 6
 var drop_type := "shield"
 var drop_chance := 0.35
-var shard_base := 6
+var shard_base := 4  # R4 trim (-33%): essence economy rebalance
 var df := 1.0  # depth-staging scale (G1.1)
 
 func _ready() -> void:

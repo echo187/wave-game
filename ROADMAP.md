@@ -1,293 +1,491 @@
-# Sacred Geometry — Development Roadmap (v5)
+# Sacred Geometry — Development Roadmap (v15 — slim, 2026-12-10)
 
-_Last updated: 2026-12-08 — v4: documents the **bullet-time / chrono post-processing system**
-(shipped 2026-12-04 but absent from v3), corrects two stale claims about it, and records the
-project's first git commit. v1 preserved in `ROADMAP_v1.md`._
-
-How to read: **Maturity** = how fleshed out it is today (🟢 solid / 🟡 functional-but-thin / 🔴 thin).
-**Impact** = how much it improves the game. **Effort** = S / M / L.
+How to read: **C** = effort (S/M/L) · **W/I** = impact (HIGH/MED/LOW) · 🟢 solid / 🟡 thin / 🔴 gap.
+**This file is the live roadmap.** Full history, completed-item specs, and the superseded
+0-v5…0-v9 sections live in `roadmap-old.md` (read it only if you need the original detail).
 
 ---
 
-## 0-v6. v6 Backlog — 3-D Conversion & Presentation (added 2026-12-09)
+## 0. Session handoff (2026-12-10, R4 + R5b/c economy session — READ FIRST)
 
-Playtest round after the 3-D backdrop landed (full-bleed at any window size,
-real parallax, region crossfades, 4 music movements). Ranked by order of attack.
+**R4, R5b, and R5c all shipped this session. The boss-weapon economy is COMPLETE:**
 
-| # | Status | Item | Effort | Notes |
-|---|--------|------|--------|-------|
-| 6a | ✅ done | **Grey boxes on launch screen** — the 3-D nebula billboards start with a plain grey base tint and only receive their baked photo inside `set_region()`; on the menu/hangar nothing called it yet, so two giant translucent grey quads sat behind the title. Fix: `_setup_world3d()` now seeds the current region immediately, and the billboards stay alpha-0 until a photo is assigned (with a 0→1 fade-in) | S | verified headless parse; visual check pending |
-| 6b | ✅ done | **Living backdrop** — drift exists (camera sway + star parallax) but reads static between movements. Add: ship-velocity parallax lean, nebula slow swirl, warp-streak stars during chrono/boost, boss-approach dim + pull-in, wave-transition pulse through the star cloud | M | **DONE 2026-12-09**: all inside `world3d.gd` (reactive `_process`, `set_mood`, `pulse_stars`, alpha breathe) + main.gd hooks; verified via `_cap11.gd` menu swirl pair + boss-approach dim captures |
-| 6c | ✅ done | **Epic boss music** — Super-Hexagon-intensity theme: per-boss leitmotif, phase-driven intensification (each boss phase strips in drums/bass/lead layers), fast crossfade on spawn & death, region movement resumes after. Generate via `tools/gen_music.py` → `assets/music/boss_*.wav`; wire a 5th player in `main.gd` (`set_boss_music()` / restore on kill) | M | **DONE 2026-12-09**: 6 loops rendered (`boss_{1..3}_{a,b}.wav`), dual-slot A/B players in main.gd, -7dB duck on spawn, 0.5s phase crossfade a↔b; crossfade verified live (`_cap11.gd` MUSIC/MUSIC2 prints) |
-| 6d | ✅ done | **Boss rings v2** — the aegis rings still read as lines; make them orbit the boss in true 3-D with a chroma-aberration edge (RGB-split shader on the ring material) | M | **DONE 2026-12-09**: `Fx3d.orbit_ring()` 3-D orbiting rings (tilt + chroma fringe) in all 3 boss scripts; captures show rings passing in front of/behind the core |
-| 6e | ✅ done | **Powerup geometry polish** — some pickup meshes still deform/spike on spin; clamp per-axis scale and re-verify tetra/octa/dodeca idle spins | S | **DONE 2026-12-09**: per-axis scale clamp + 1/60 spin fix; tetra/octa idle spins verified spike-free in capture |
+tap volley → hold-to-charge → cells trickle back → enemies drop cells → hangar buys packs
+→ FORGE converts cells into per-weapon POWER/CHARGE ranks → continue is an essence sink.
 
-### Phase G3 — Full 3-D conversion (the big one)
+- **R4 essence rebalance** (was partially shipped on arrival, finished here): shard level
+  scaling +10%/lvl → +5%, attunement +15% → +10%/rank (`meta.gd:shard_value`); costs are
+  squared `base × (rank+1)²` with extended ranks (HULL max 5 @ wave 6, DAMAGE max 6 @ wave 9,
+  wave-gated in the shop). **New: essence-bought continues** — once the free continues are
+  gone, the next death buys one for `Game.CONTINUE_COST` (500, doubling per buy) instead of
+  ending the run; `Meta.continues_bought` rides the save so reloads can't re-buy it free
+  (`main.gd:_end_game`, `meta.gd`). `_test_economy` 31 checks green.
+- **R5b boss-weapon fuel** (table-driven, shipped earlier this session): `Game.FUEL_ROWS`
+  + `Meta.fuel/fuel_ranks`; boss kills burst cells of their weapon; regular enemies have a
+  5%/kill chance to drop 1 cell of a random UNLOCKED weapon (`maybe_drop_fuel`);
+  hangar fuel rows; starter pack auto-stocks on first unlock; HUD shows `[E] ×N / DRY`.
+- **R5c recharge + charge shot + FORGE** (beyond original spec, shipped this session):
+  cells trickle back in-run (1 per 2.5 s, cap 12 — drops/packs stack above it);
+  HOLDING the secondary winds 0.9 s, release at full spends 5 cells on a heavy PIERCING
+  volley (twin 2 bolts / nova 12-way / lance 3 seekers); hangar FORGE rows convert cells
+  into POWER (+40%/rank volley dmg, 20/40/80) and CHARGE (×3/×5/×7/×9 charge dmg,
+  25/50/100) per unlocked weapon; pierce + charge both take the boss double-dip
+  halving (`boss_damage_for`). `_test_fuel` now 3 phases deeper: regen/charge/forge, ALL PASS.
+- **Verification**: `_test_fuel` ALL PASS, `_test_economy` 31/0, driver T1–T6 clean,
+  spot-sweep of weapons/controls/highscore/combo/settings all 0 fails, exit 0s.
+- **`_test_driver.gd` mystery solved**: it is a SCENE runner (`extends Node`) — it can never
+  run via `-s`/"Run Script"; that's the "doesn't inherit from SceneTree or MainLoop"
+  alert. Correct entry: `res://tests/_driver_run.tscn`. NOT a bug; ignore the alert if it
+  appears from a wrong entry point.
 
-Goal: gameplay lives in the same true-3-D scene as the backdrop, not behind it.
-
-| Slice | What moves | Strategy |
-|-------|-----------|----------|
-| ~~G3.1~~ | **Pipeline proof** — convert ONE enemy type (octa_dart) to a real `MeshInstance3D` inside `world3d`'s scene, with a projection helper mapping arena 2-D coords → 3-D space on the gameplay plane. Collisions stay 2-D | validates depth, lighting, bloom interop before mass conversion |
-| ~~G3.2~~ | ~~Player ship + bosses~~ as 3-D meshes — **done 2026-12-09** (`e699048` + G3.3a `5c82294`: faceted per-face-normal solids, mouse aim, boss scale fix, all six enemy types converted) | reuses `_ship` meshes already in the repo |
-| ~~G3.3~~ | Bullets, enemy fire, powerups, essence shards → 3-D proxies — **done 2026-12-09** (G3.3b: octa bullet heads, ebullet orbs, diamond shards, per-type drop solids + cages). Particles + WaveWall remain 2-D by design | keep the 2-D hitbox math untouched |
-| ~~G3.4~~ | ~~Camera & light pass~~ — **done 2026-12-09** (camera tilt −11°+sway, glow/bloom env, 8-light OmniLight3D pool w/ per-event flash, radial-blur fake DoF on pause + boss-death pulse. NOTE: this build's Environment has no `dof_blur_*` props or `PointLight3D` — verified, DoF is a shader on the bg3d_rect surface) | `focus_blur.gdshader` + `world3d._flash_light` |
-| ~~G3.5~~ | ~~Arena bounds visualized~~ — **done 2026-12-09** (grid/rim/brackets removed per the standing G2.0 "no lines" order; the edge is now a single additive gradient glow quad + the 2-D letterbox veils — LIGHT, not drawn lines). Also G3.6: `Vector3.FORWARD` is (0,0,−1), so the ship aim basis mirrored left↔right — switched to `Vector3.BACK`; snap harness pins the cursor for verification | `arena_glow.gdshader` + `player.entity_visual()` |
-
-| ~~G3.7~~ | **Boss sigil rig → real 3-D** (beaded torus rings + flower-of-life), accumulated spin, aegis ico proxy — **done 2026-12-09** (`b62b0c0`) | `world3d.gd` boss proxies |
-| ~~G3.8~~ | **Menu/flow split + ship-bay hangar** — **done 2026-12-09.** Title screen (`_draw_title_screen`, nebula backdrop) = NEW GAME / LOAD / HANGAR / difficulty / mode / overclock / settings. Hangar is now a dedicated ship-bay screen over procedurally generated bay art (`tools/make_hangar_bg.py`: one-point-perspective bay, left-wall viewport window to space, docking cradle with clamps + hazard chevrons, docked sierpinski wireframe ship, status lamps, CRT grain): EQUIPMENT sub-window (3 slots, moved out of pause), WEAPONS, UPGRADES, REFUND; `hangar_from_title` flag drives BACK vs RESUME/SAVE + safe H/ESC exit. Pause menu rebuilt as a real menu: RESUME / SAVE GAME / LOAD GAME / NEW GAME / OPTIONS | `main.gd` + `hud.gd` + `tools/make_hangar_bg.py` |
-
-Order of attack: ~~6b → 6c → (6d/6e)~~ ~~G3.1~~ ~~G3.2~~ ~~G3.3~~ ~~G3.4~~ ~~G3.5~~ ~~G3.7~~ ~~G3.8~~ **all done 2026-12-09**
-— motion + boss music + menu split were the highest impact-per-effort; G3 sweep is complete, next candidates are wave archetypes (P0 gameplay).
-
----
-
-## 0. v5 Backlog — Playtest Requests (ranked by ease × impact)
-
-Added 2026-12-08 from playtest feedback. **Tier 1 = do first.** Effort: S / M / L.
-
-| # | Status | Idea | Effort | Impact | Notes |
-|---|--------|------|--------|--------|-------|
-| 0a | ✅ done | Boss-spawn skip bug: `score % 600 == 0` only fired on the *exact* frame score hit a multiple of 600; variable score chunks skipped windows, so bosses "never appeared" | S | critical | Replaced with `next_boss_score` threshold counter; verified score 655→1255 both spawn. HUD bar now shows the boss **name**, not generic "BOSS" |
-| 1 | ✅ done | **Mouse capture** — **DONE 2026-12-08** | S | high | `MOUSE_MODE_CONFINED` while `state == "game" and mouse_seen`, else `VISIBLE` (`main.gd` `_process`). Alt-Tab / Win key break out at the OS level; focus-loss auto-pause via `NOTIFICATION_APPLICATION_FOCUS_OUT`. Verified live: `Input.mouse_mode == 3` in a running game |
-| 2 | ✅ done | **Fullscreen without quality loss** — **DONE 2026-12-08** | S | high | F11 toggles; exclusive fullscreen = `window_set_flag(FULLSCREEN)` + keep size (no stretch mode → zero blur, pure re-raster). Window mode = `canvas_items`/`keep` letterbox scaling centered via `hud.position`/`cam.zoom`/`bt_vp.size`. `_mouse_to_world`/crosshair corrected for scale+offset. Verified 1600×900 window: bars + centered HUD, `screen_s=1.125` |
-| 3 | ✅ done | **3D powerups** — **DONE 2026-12-08** | S–M | medium | Each drop is now a shaded Fx3d solid (tetra/octa/ico/dodeca/stellated/chroma-hue) spinning on the pickup axis + halo + label. 2D glyph code removed. Verified via 1600×900 capture |
-| 4 | ✅ done | **Graphics settings menu** — **DONE 2026-12-08** | M | medium | SETTINGS row in hangar + `O` from pause; overlay (`state == "settings"`, `hud._draw_settings`) toggles bloom (glow env), screen shake (incl. clearing in-flight shake), particles (spawner gate), FPS cap (0/60/120/144 → `Engine.max_fps`), fullscreen (shares F11). Persists to `user://settings.json`, applied in `_ready` before `apply_display()`. 26/26 checks pass (`_test_settings.gd`) incl. JSON round-trip + 1600×900 captures |
-| 5 | ✅ done | **Per-level backgrounds (nebula imagery)** — **DONE 2026-12-08** | M | high | 10 NASA/ESA public-domain photos (`assets/nebulae/`, CREDITS.txt) = one region per 2 waves, 20-wave cycle: Carina Reach → Eagle Depths → Orion Gate → Crab Field → Deep Field → Whirlpool Spiral → Helix Eye → Lagoon Shallows → Butterfly Strait → Trifid Crossing. Per-region palette tints gradient/sun/grid/washes; parallax drift + slow rotation; 2.6s crossfade + "ENTERING THE X" banner sub-line when a boss kill crosses the boundary; `NEBULA PHOTOS` toggle in graphics settings (settings.json). `_test_nebulae.gd` 29/29 checks + 4 real-render captures |
-| 6 | ✅ | **Audio quality pass** | S–M | medium | DONE 2026-12-08 (`audio_bus.gd` + main.gd wiring + `_test_audio.gd`, 33 checks): Master = EQ10 (−2dB@31Hz, +1dB@16k) → Compressor (−12dB, 3:1) → Limiter (−1dB ceiling — clipping impossible); **Music** bus (EQ10 carve −6/−4/−3/−2dB @31–250Hz, top lift, −3dB trim) + **Sfx** bus (30Hz highpass, −1.5dB trim); music duck on crash/level_up/charge_shot; `max_polyphony` fix (shoot 4, enemy_shot/essence 3, boom/break/pickup 2) so rapid fire no longer cuts its own tail; setup idempotent |
-| 7 | ⬜ | **MIDI-style music** | M–L | high | Godot has no native `.mid` playback: pre-render OGG loops offline (fluidsynth) or extend the procedural SFX engine into layered synth music; per-level tracks |
-| 8 | ⬜ | **Map / progression system** | M | medium | Arena is single-screen — decide between a wave-progression track ("where am I in the run") vs an enemy/boss radar; scope TBD |
-
-**Recommended order:** ~~1 → 2 → 3 → 4 (quick wins first)~~ ~~5 (nebula regions)~~ ~~6 (audio pass)~~ **done 2026-12-08**; **7–8 are the big swings** (7 = MIDI-style music now has clean buses + ducking to build on), 5 + 9 medium polish, 10+ deferred.
+### Start-of-next-session checklist
+1. Skim §0 + §2 work-order table. Next up: **R8** (boss overhaul + 5 new bosses, L-XL —
+   the finale). Dependencies R5a/R5b/R4/R7 are ALL done; the shared boss base class is step 1.
+2. Read §5 lessons BEFORE writing tests or editing economy code — several cost debugging cycles.
+3. Test entry points per §4. The driver runs via its SCENE, never as a script.
 
 ---
 
-## 1. Complete system inventory (grounded in code)
+## 0-old. Session handoff (2026-12-10, R5a weapon-selector fix — superseded)
+
+**R5a shipped this session: menu equips now reach the LIVE player immediately.**
+
+- **The bug (F5)**: the WEAPONS menu wrote `Meta.equipped_weapon` only; firing reads
+  `player.equipped_weapon`, copied just once at run start (`Meta.apply_to_player`).
+  WEAPONS is reachable mid-run (pause → hangar preserves the run) and the boss-drop banner
+  says "equip it in the HANGAR" — so mid-run equips silently never took effect until the
+  next run (the HUD showed the new weapon while the ship kept firing the old one).
+- **Runtime repro first** (roadmap step 1): new `tests/_test_weapons.gd` — pre-fix
+  **11/18 FAIL** (mid-run equip left the ship on the old weapon: 2 twin-fang bullets
+  instead of 8 nova bursts; unequip didn't clear the live player either).
+- **Fix**: `_handle_weapons_acts` (main.gd) pushes `player.equipped_weapon =
+  Meta.equipped_weapon` right after `Meta.equip_weapon(wid)` when a run is live — mirrors
+  the shop handler's live-apply precedent. Reads back from Meta (not the raw wid) so the
+  unlocked-guard inside `equip_weapon` is respected. Run-start copy was already correct;
+  slot loads were never affected (they call `start_game()`).
+- **Tests**: `_test_weapons.gd` **18/18 green, exit 0** — run-start copy, mid-run equip via
+  the REAL menu path for all 3 boss weapons, per-weapon bullet count/type/`weapon_id`
+  (twin_fang 2 · nova_burst 8 · homing_lance 2), default-blaster fallback (1× "normal",
+  empty `weapon_id`). Fully synchronous phases (shoot + inspect in the same frame) — no
+  frame-timing deps; a new test style alongside `_test_shield.gd`'s dynamic windows.
+- Full §4 sweep green (all 7 mandatory + chrono/controls/boss_tune/tree/nebulae/audio).
+- **Findings (pre-existing, NOT from this change)**: (1) `_test_driver.gd` has a parse
+  error at line 27 ("standalone lambdas cannot be accessed") — not in the §4 mandatory
+  list, left alone; worth a look someday. (2) `_test_shield` flaked ONCE under load
+  ("chaser destroyed by deflect" — pinned frame-8 check, the known irregular-headless-
+  delta class); 5/5 clean reruns after. Candidate follow-up: convert that check to the
+  dynamic deadline-window pattern.
+
+### Start-of-next-session checklist
+1. Skim §0 above + the R5 section (§2) — the live-equip push lives in `_handle_weapons_acts`.
+2. No known bugs outstanding. Next up: **R4** (essence rebalance, M/HIGH) or **R5b**
+   (table-driven boss-weapon fuel, M/HIGH — R8 depends on it). See "What's next" in §0c.
+3. Test entry point: full sweep per §4 (now incl. `_test_weapons`); `_test_weapons.gd` is
+   the reference for synchronous-phase tests, `_test_shield.gd` for dynamic-frame ones.
+
+---
+
+## 0b-old. Previous session handoff (2026-12-10, R1 drain follow-up — superseded)
+
+**R1 polish shipped this session: the deflector now DRAINS while held.**
+
+- **Slow hold-drain**: `player.proj_drain` (base **0.45/s** → full bar ≈ **13 s** of open
+  projection; HULL PLATING slows it −12%/rank, floor −36% → ≈ 21 s maxed). Drained in
+  `main.gd::_process` while `deflector_up()`. Recharge still only while released.
+- **Burn-out**: at 0 the arc drops even with RMB held; ship arc + HUD bar flash red under 1 charge.
+- **Bug fixed — "wall grind" instant-empty**: WaveWall is the one enemy that SURVIVES a deflect,
+  so it re-triggered `try_deflect` every physics step — a whole bar gone in ~0.1 s. Now a deflect
+  on a wall **shatters its contact cell** (same as a shot) for exactly 1 pip. Also fixed: walls
+  resolve their frontal test from their own `x` (node position sits at screen origin) — main.gd
+  passes the real contact point.
+- **Bug fixed — "right click drains instantly" (the real cause)**: `proj_hp` was declared as an
+  **int** (`:= 6`); every drain tick computed e.g. 5.992 and the int assignment TRUNCATED it to
+  5 — one whole pip per frame. `proj_hp` is now a **float** (`6.0`); `mini()` clamps switched to
+  `minf()` (main.gd ×3, meta.gd). **Lesson: never declare a stat that takes fractional drain
+  as an int — GDScript truncates float→int silently on assignment.**
+- **Tests**: `tests/_test_shield.gd` now **21 checks, 8/8 clean runs, zero flakes** (was flaky).
+  Added: slow-drain-not-per-frame guard, wall one-pip + one-cell-shatter regression, fractional
+  burn-out drop. Fixed the long-standing flakes by moving pinned-frame checks to **dynamic
+  (deadline-window) checks** — headless frame deltas are irregular, so event-driven frames lag;
+  `check()` is now numeric-aware (float vs int compare). `p.facing/mouse_aim` pinned during the
+  combat window (injected mouse events can arm mouse_aim toward the (0,0) headless cursor).
+- R1/R2 numbers still want a live playtest sign-off (D2) — unchanged.
+
+### Start-of-next-session checklist
+1. Skim §0 above + the R1 section (§2) — drain semantics live there.
+2. No known bugs outstanding. Next up: **R5a** (weapon selector, M/HIGH) — see "What's next".
+3. Test entry point: full sweep per §4; `_test_shield.gd` is the reference for the new
+   dynamic-frame test style.
+
+---
+
+## 0c-old. Previous session handoff (2026-12-10, end of R6 + input-polish session — superseded)
+
+### Shipped this session
+
+**R6 — Mouse-navigable menus + custom cursor · ✅ DONE 2026-12-10** (original spec archived in `roadmap-old.md` §0-v8; all delivered):
+- `hud.gd`: hit-region registry (`_hot` / `_hot_add` / `hot_at`), cleared each `_draw()`; hover
+  tracks the cursor and SETS the menu selection; registered on all 9 menu screens
+  (main title, hangar option rows via `_draw_option_rows(list)` list-param, shop, slots,
+  loadout, settings, controls page, weapons) + direct-act rects on gameover
+  (RETURN TO HANGAR / INSTANT RETRY) and continue (CONTINUE / GIVE UP rows).
+- `hud.gd`: themed menu cursor `_draw_menu_cursor()` — the D4 cyan crosshair motif, brightens
+  and grows over a hot region.
+- `main.gd`: `_menu_mouse()` / `_menu_click()` / `_menu_act()` / `_menu_back()` /
+  `_menu_wheel()` + `_list_index/_list_select/_list_confirm` plumbing, routed from
+  `_unhandled_input` in all menu states. Click = select row, second click = confirm (direct
+  buttons fire immediately); wheel = the W/S path; RMB = back/cancel per context. All seven
+  `_handle_*_input` handlers refactored into `_handle_*_acts(acts)` cores so mouse and keyboard
+  run identical code paths. Gameplay never consults the registry.
+- Cursor policy (`_want_mouse_mode()` in `main.gd`, cached in `mouse_mode_cur`):
+  gameplay = `MOUSE_MODE_CONFINED` **unconditionally** (fixed mid-session: the `mouse_seen`
+  gate used to leak the OS cursor into combat when a run started keyboard-only);
+  menus = `MOUSE_MODE_HIDDEN` + HUD cursor once the mouse has been seen; `VISIBLE` before
+  any mouse motion.
+
+**Post-R6 input polish (same session, beyond original R6 scope):**
+- CONTROLS capture fix: only button PRESSES bind during capture (the release of the click
+  that opened capture used to phantom-bind LMB). Capture is now a clean toggle.
+- **Secondary bindings editable** (they existed in the data model but were read-only):
+  `controls.gd` gained `rebind_at(action, slot, binding)`, `remove_binding`, `binds_count`,
+  `slot_name`. In capture mode, TAB or wheel cycles the target slot (`#1`, `#2`, … `ADD NEW`);
+  binding on ADD NEW appends a secondary; RMB during capture clears just the targeted slot
+  (whole-action `unbind()` remains as a fallback; RESTORE DEFAULTS still resets all).
+  HUD capture footer shows `SLOT: <name>`. Note: W/S were NOT used for slot cycling because
+  they are themselves bindable keys.
+- Gotcha learned (GDScript): `var x := <Variant-autoload member> and bool` fails to infer —
+  annotate explicitly (`var x: bool = ...`). Several parse errors this session came from this.
+
+### Verification state
+- Full headless project run compiles clean (`--headless --path . --quit-after 5`, no script
+  errors). NOTE: `--check-only --script` mode does NOT register autoloads, so "Identifier not
+  found: Controls/Meta" there is a false positive — trust the full headless run instead.
+- `_test_controls.gd` 44/44 and `_test_mods.gd` 39/39 predate these edits; re-run the `tests/`
+  harness before relying on it (R6 + slot-binding changed `controls.gd`).
+- Manual playtest of R6 passed: hover/click/wheel/RMB on every menu, remap toggle, no system
+  cursor anywhere.
+
+### R2 session addendum (2026-12-10, later) — chrono toggle SHIPPED
+
+- **R2 — chrono toggle + bigger pool · ✅ DONE 2026-12-10**: `F` now TOGGLES bullet-time
+  (press ON, press again OFF) via `Controls.just_pressed` + a `chrono_on` flag in `main.gd`;
+  auto-OFF at 0, toggle dropped on pause/menu/run-start. Pool 100→**180**, drain 22→**20/s**
+  (full bar ≈ 9 s), recharge 9→**16/s** (full refill ~11 s — scaled with the pool so the bar
+  doesn't feel slower to come back). Energy powerup grant 40→**72** (same 40% of pool).
+  **RMB mirror removed** — chrono is `[F]` only; RMB is now free for R1's shield.
+- **keybinds v1→v2 migration** (`controls.gd`): old files keep every binding but drop mouse
+  entries from chrono, then re-save at VER 2. CONTROLS page blurb now reads "toggle bullet-time".
+- **Tests**: new `tests/_test_chrono.gd` (8 checks: engage, no-toggle-on-release, toggle off,
+  drain, auto-OFF, RMB-no-engage, pause-drops-toggle — 8/8 stable). `_test_controls.gd`
+  updated: chrono default is F-only, new v1→v2 migration cases, and the stale whole-action-
+  unbind expectation replaced with slot semantics (the flagged coverage gap — now covered).
+  Full sweep green (`_test_highscore/_test_settings/_test_mods/_test_combo/_test_behaviors/
+  _test_archetypes/_test_pacing/_test_audio/_test_nebulae`). NOTE: `_test_archetypes`
+  "V formation count" flaked once (got 6 want 5) — pre-existing timing flake in the
+  setpiece-spawn path, unrelated to R2; 5/5 clean reruns after.
+- Headless-input gotcha (for future input tests): `Input.parse_input_event` injects PHYSICAL
+  key state — a synthetic key held across frames re-fires `just_pressed` every frame, and
+  press+release in one frame leaves no edge. Toggle paths must be driven with single-frame
+  holds or pinned flags; see the `_test_chrono.gd` header.
+
+### ~~What's next (evaluation, 2026-12-10 post-R2)~~ — superseded by §0 (post-R4/R5 session)
+
+Resolved: R5a ✅ · R4 ✅ · R5b ✅ (+R5c) ✅. Remaining: **R8 finale** (dependencies all done),
+M1 adaptive music, backlog B-items.
+
+No known bugs outstanding. R1/R2 numbers still want a live playtest sign-off (D2).
+(R1 drain follow-up shipped later the same day — §0.)
+
+---
+
+---
+
+## 1. System census (1–29) — current state
 
 ### Core combat
-| # | System | File(s) | Maturity | Notes |
-|---|--------|---------|----------|-------|
-| 1 | Player movement, facing, afterimage ghosts | `player.gd` | 🟢 | free 2D movement, render-only idle bob |
-| 2 | **Weapon system: 4 fire modes + charge shot** | `main.gd`, `projectile.gd` | 🟢 | `_shoot_default` / `_shoot_twin_fang` / `_shoot_nova_burst` / `_shoot_homing_lance` + Mega-Man charge; `equip_index` cycler + dedicated weapons menu (`_handle_weapons_input`) |
-| 3 | Shield + recharge | `player.gd` | 🟢 | layered HP, Aegis mod 2× recharge |
-| 4 | Stamina / speed-boost (SHIFT) | `player.gd` | 🟢 | drain/regen, Afterburner mod |
-| 5 | **Chrono / bullet-time** (hold F) | `main.gd`, `hud.gd`, `bullet_time.gdshader` | 🟢 | drain/recharge, 3 meta upgrades, movement boost. **World genuinely slows** — `time_scale` 0.35 scales the fixed-step accumulator, so every entity slows; player compensated by `chrono_boost` 1.75. Full Matrix/Max Payne grade (see §3a) |
-| 6 | XP / leveling (per run) | `player.gd` | 🟢 | level-ups unlock mods + scale stats |
-| 7 | Mods / equipment (3 slots) | `game_constants.gd` | 🟡 | only 5 mods; unlock-by-level |
-| 8 | Lives + continues + revives | `main.gd` | 🟢 | base 3/3, continue prompt |
-| 9 | Score + high score | `main.gd`, `hud.gd` | 🟢 | present; combo multiplier landed 2026-12-08 (see P0) |
-| 10 | Difficulty (E/N/H) **+ Hyper mode** | `main.gd`, `game_constants.gd:64-99` | 🟢 | mults on HP/spawn/drop/essence/lives; **Hyper mode verified shipped 2026-12-04** — standard/hyper pace mults + hyper-only OVERCLOCK toggle, HUD menu entries, own E/N/H on top |
+| # | System | Files | State | Notes / planned |
+|---|---|---|---|---|
+| 1 | Player movement, facing, afterimages | `player.gd` | 🟢 | remap through Controls (R7) |
+| 2 | Weapon system: 4 fire modes + charge shot | `main.gd`, `projectile.gd` | 🟢 | selector **FIXED (R5a, 2026-12-10)** — live equip push + `_test_weapons.gd` 18/18; fuel R5b |
+| 3 | Shields: AEGIS pips + hold-RMB DEFLECTOR | `player.gd`, `main.gd`, `meta.gd` | 🟢 | **R1 DONE 2026-12-10**: dual shields (aegis 3 / deflector 6, ±75° front arc); F1 level scaling removed; **hold-drain 0.45/s (≈13 s) + burn-out + wall one-pip fix + float truncation fix — same day** |
+| 4 | Stamina / boost (SHIFT) | `player.gd` | 🟢 | sprint nearly free — backlog |
+| 5 | Chrono / bullet-time | `main.gd`, `bullet_time.gdshader` | 🟢 | **R2 DONE 2026-12-10**: F toggle (was hold-only F+RMB mirror), pool 180 / drain 20 / recharge 16 |
+| 6 | XP / leveling (per run) | `player.gd` | 🟢 | shield no longer scales w/ level (R1) |
+| 7 | Mods / equipment (12) | `game_constants.gd` | 🟢 | 5→12 tradeoff mods **DONE 2026-12-09**, tests 39/39 |
+| 8 | Lives + continues + revives | `main.gd` | 🟢 | **R4: essence-bought continues SHIPPED** — 500 base, doubles per buy, count rides the save |
+| 9 | Score + high score | `main.gd`, `hud.gd` | 🟢 | ~~corrupted save bug (F3)~~ **FIXED (R3, 2026-12-10)** — high score derived from slots + autosave |
+| 10 | Difficulty E/N/H + Hyper + Overclock | `game_constants.gd` | 🟢 | overclock tokens = still-open sink idea (post-R4 backlog) |
 
 ### Enemies & bosses
-| # | System | File(s) | Maturity | Notes |
-|---|--------|---------|----------|-------|
-| 11 | 7 enemy types | `triangle_chaser.gd`, `merkaba_mine.gd`, `wave_wall.gd`, `dodeca_golem.gd`, `octa_dart.gd`, `star_nova.gd`, `ico_spinner.gd` | 🟡 | great Fx3d visuals; **golem splits into 2 OctaDarts on death**, merkaba mine has `generation`; still no formations/dodging |
+| # | System | Files | State | Notes / planned |
+|---|---|---|---|---|
+| 11 | 7 enemy types | `triangle_chaser.gd` etc. | 🟡 | no formations/dodging — backlog |
 | 12 | Enemy bullets | `enemy_bullet.gd` | 🟢 | — |
-| 13 | **3 bosses, 3 phases each, 4 patterns each** | `boss.gd` (SOLSTICE), `boss_merkaba.gd`, `boss_aegis.gd` | 🟢 | **DONE — v1 roadmap's "boss is a stub" is stale.** Telegraphs, phase transitions, drops |
-| 14 | Wave / spawn director | `main.gd` | ✅ | director runs 3 scripted set-pieces (wall gauntlet / swarm / nova storm) every ~18–28s at level 2+; ambient drip pauses during a piece |
+| 13 | 3 bosses × 3 phases × 4 patterns | `boss*.gd` | 🟢 | fuel drops from boss kills (R5b); **+5 bosses + overhaul** planned (R8, L-XL) |
+| 14 | Wave / spawn director + boss cadence | `main.gd` | 🟢 | **REWORKED 2026-12-09**: escort rule (after 3rd boss), first double-boss ~stage 10, double+escort after, bosses become standard enemies after 15 hits, wider points between bosses |
 
 ### Economy & progression
-| # | System | File(s) | Maturity | Notes |
-|---|--------|---------|----------|-------|
-| 15 | Essence shards + gravity well | `essence_shard.gd` | 🟢 | vacuum via Gravity Well upgrade |
-| 16 | Meta upgrades (12) + shop | `meta.gd` (266L) | 🟢 | ranks, costs, autosave |
-| 17 | Powerup drops (7 types, distinct glyphs) | `powerup.gd` | 🟢 | signature drop per enemy |
-| 18 | Save / load / autosave (slots) | `meta.gd`, `hud.gd` | 🟢 | JSON, 3 slots + autosave on window close |
+| # | System | Files | State | Notes / planned |
+|---|---|---|---|---|
+| 15 | Essence shards + gravity well | `essence_shard.gd`, `meta.gd` | 🟢 | R4 rebalance DONE (+5%/lvl, attunement +10%/rank); income no longer outruns the catalog |
+| 16 | Meta upgrades (12) + shop | `meta.gd` | 🟢 | R4: squared costs base×(rank+1)² + extended ranks (HULL 5 @ w6, DAMAGE 6 @ w9) + essence-continues sink |
+| 17 | Powerup drops (8 types) | `powerup.gd` | 🟢 | no tiers/stacking — backlog |
+| 18 | Save/load/autosave (3 slots) | `meta.gd` | 🟢 | boss-weapon fuel must persist (R5b) |
 
 ### Presentation
-| # | System | File(s) | Maturity | Notes |
-|---|--------|---------|----------|-------|
-| 19 | **Fx3d depth-aware renderer** | `fx3d.gd` (~700L) | 🟢 | **REWRITTEN 2026-11-28**: perspective `_project_full`, `_faces_fill`/`_edges_draw` with z-range width+alpha, painter pass. Primitives: `tetra`, `merkaba`, `dart` (yaw/pitch/roll), `sierp`, `bubble`, `halo`, `poly`, `octa`, `ico`, `dodeca`, `stellated`, `star`, `chroma`/`sat` helpers |
-| 20 | Particles (trails / rings / sparks) | `particle.gd` | 🟢 | — |
-| 21 | Juice: shake / hit-stop / flash / banners | `main.gd` | 🟢 | solid; dynamic-bloom is the missing piece |
-| 22 | Background 2.5D (gradient, nebulae, parallax starfield, synthwave grid, merkaba) + **10 NASA photo regions** | `background.gd`, `background_generator.gd` | 🟢 | **2026-12-08**: region palette tint, parallax photos, 2.6s crossfade, `NEBULA PHOTOS` toggle; reflections would extend it |
-| 23 | Post-processing | `main.gd::_setup_post`, `bullet_time.gdshader` | 🟢 | bloom + **full bullet-time grade** (desat, cold push, radial smear, bloom, **radial CA** 2026-12-08). HUD adds scanlines/grain/vignette |
-| 24 | HUD + 8 screens (menu, hangar, shop, save/load, pause, gameover, continue, banner) | `hud.gd` (554L) | 🟢 | complete |
-| 25 | SFX (procedural, 15+) | `sfx.gd` (229L) | 🟢 | — |
-| 26 | Music | `music.gd` (48L) | 🔴 | **thinnest system in the game**: loads one static `music.wav`; no intensity layers |
+| # | System | Files | State | Notes / planned |
+|---|---|---|---|---|
+| 19 | Fx3d depth-aware renderer | `fx3d.gd` | 🟢 | — |
+| 20 | Particles | `particle.gd` | 🟢 | — |
+| 21 | Juice: shake/hit-stop/flash/banners | `main.gd` | 🟢 | — |
+| 22 | Background 2.5D + NASA photo regions | `background.gd` | 🟢 | — |
+| 23 | Post-processing + bullet-time grade | `main.gd`, `bullet_time.gdshader` | 🟢 | — |
+| 24 | HUD + 8 screens | `hud.gd` | 🟢 | **R6 DONE 2026-12-10**: hit-region layer + hover-select on all menus, themed cyan cursor, click/wheel/RMB routing; OS cursor hidden everywhere (CONFINED in game, HIDDEN in menus) |
+| 25 | SFX (procedural, 15+) | `sfx.gd` | 🟢 | — |
+| 26 | Music | `music.gd`, `main.gd` | 🟡 | boss themes + phase crossfades DONE (6c); no adaptive intensity during normal waves — see M1 below |
 
 ### Infrastructure
-| # | System | File(s) | Maturity |
-|---|--------|---------|----------|
-| 27 | Autoloads (`Game`, `Meta`) | `project.godot` | 🟢 |
-| 28 | Headless capture test harness | `_cap.gd` pattern in `SESSION.md` | 🟢 |
-
-### Ship sprint (new in v3 — 2026-11-28, post-dates v2 notes)
-| # | System | File(s) | Maturity | Notes |
-|---|--------|---------|----------|-------|
-| 29 | **Sierpiński pyramid ship** | `fx3d.gd::_sierp_recurse`, `player.gd::_draw` | 🟢 | apex locked to facing (`_caps.gd` validates 6 facings), spin scales with velocity + boost, cycling chroma hue, per-face shading |
-| 30 | Sierpiński afterimage ghosts | `player.gd` | 🟢 | faint sierp pyramids (alpha ≤ 0.15) trail the ship while moving, cap 10 |
-| 31 | Bubble shield + charge orb FX | `player.gd`, `fx3d.gd::bubble` | 🟢 | shield bubble pulses with shield HP; charge orb at apex w/ full-charge ring + progress arc |
-
-**Read-out:** combat content (bosses, weapon family) is done, the Fx3d depth gap is closed, and the
-post-processing gap is **mostly** closed (bullet-time grade, grain, scanlines — see §3a). What's thin:
-**wave design (#14), enemy behavior depth (#11), mods (#7), music (#26)**. Chrono is no longer shallow —
-the world genuinely slows via the scaled fixed-step accumulator; what's left is a distinct "chrono burst"
-ability and a bullet-speed multiplier separate from the global `time_scale`.
+| # | System | Files | State | Notes / planned |
+|---|---|---|---|---|
+| 27 | Autoloads (Game, Meta, **Controls**) | `project.godot` | 🟢 | Controls autoload added in R7 (2026-12-10) |
+| 28 | Headless capture test harness | `tests/` | 🟢 | re-run all suites after R6/slot-editing changes (pending) |
+| 29 | Key/mouse remapping | `controls.gd`, settings CONTROLS page | 🟢 | **R7 (2026-12-10)**: 17-action table, capture mode, conflict auto-swap, `keybinds.json`; **+ slot-based secondary-binding editing added post-R6** (TAB/wheel cycles slot, ADD NEW appends, RMB clears targeted slot; press-only capture) |
 
 ---
 
-## 2. Making it more 3-D — three paths
+## 2. Planned work
 
-**Path A — Deepen the 2.5-D hologram (RECOMMENDED).**
-The game already projects real 3-D (perspective divide in `Fx3d._project`) — it just throws the depth away.
-Fixes, all inside `fx3d.gd` so **every ship, enemy and boss benefits at once**:
-1. Use z for line width + brightness (near = thick/bright, far = thin/dim).
-2. Painter's sort: draw edges far→near.
-3. Translucent Lambert-shaded faces (triangulate, backface-cull) under the wireframe, single global light direction → true volumetric holograms.
-4. Post-processing: film grain ✅ and scanlines ✅ landed with the bullet-time grade (§3a);
-   **dynamic bloom pulse on hits is still open** (radial chromatic aberration landed 2026-12-08).
+**Work order (head of queue first):**
 
-**Path B — Depth axis on the battlefield.**
-Give enemies/shards/particles a z → parallax, scale, fade with depth; reflections on the synthwave grid; camera look-ahead + zoom pulse. The play field starts to feel like a stage with depth.
+| # | Item | C | W | Status |
+|---|---|---|---|---|
+| — | ~~R1~~ dual shields (aegis + hold-RMB deflector) | M | HIGH | ✅ 2026-12-10 |
+| — | ~~R2~~ chrono toggle + bigger pool (180/20/16) | S | MED | ✅ 2026-12-10 |
+| — | ~~R5a~~ weapon selector fix (live-player equip) | M | HIGH | ✅ 2026-12-10 |
+| 4 | **R4** essence rebalance + sinks | M | HIGH | open |
+| 5 | **R5b** boss-weapon unique fuel (table-driven) | M | HIGH | open |
+| 6 | **R8** boss overhaul + 5 new bosses | L-XL | HIGH | open — finale |
+| 7 | **M1** adaptive music intensity (normal waves) | M–L | MED–HIGH | open — biggest presentation gap |
+| — | ~~R3~~ high score derived from slots + autosave | S | HIGH | ✅ 2026-12-10 |
+| — | ~~R6~~ mouse menus + themed cursor + wheel/RMB | M | MED | ✅ 2026-12-10 |
+| — | ~~R7~~ Controls remapping + slot-based secondaries | L | HIGH | ✅ 2026-12-10 |
 
-**Path C — True 3-D (big lift, decision point after A+B).**
-Re-render the battlefield in a real 3-D scene: platonic solids are trivial to build as 3-D meshes, real `DirectionalLight3D`/`PointLight3D`, `GPUParticles3D`, tilted `Camera3D`. Keep all 2-D logic in `main.gd` (collision stays 2-D, map (x,y)→(x,0,y)); HUD stays a 2-D `CanvasLayer`. Or hybrid: a 3-D `SubViewport` environment layer behind the 2-D entities. Risk: dilutes the crisp neon identity unless styled with emission materials + glow.
+### M1 — Adaptive music intensity during normal waves · C M–L · W MED–HIGH
 
-**Recommendation: A → B now (small, safe, on-brand), then decide on C.**
+Boss themes with phase crossfades already shipped (6c). Missing piece: the region/ambient
+tracks are static during normal waves — no danger-driven intensity. Plan: layered stems per
+region (calm / combat / danger), crossfade on enemy count + player HP + boss presence; needs
+user volume control first-ish (see backlog B2) and care in `main.gd` (boundary refactor B12).
+Supersedes v5 item 7 (MIDI-style music) and v7 T2; original specs in `roadmap-old.md`.
 
----
+### ~~R1 — Shield rework~~ · ✅ SHIPPED 2026-12-10 (dual shields — supersedes Option A)
 
-## 3a. Bullet-time / chrono system (SHIPPED 2026-12-04 — previously undocumented)
+User direction turned the single-pool Option A into a **dual shield system**:
 
-The Matrix / Max Payne effect. Landed 2026-12-04 but v3 of this roadmap was written earlier the
-same day and never recorded it. Grounded in code, verified 2026-12-08.
+- **AEGIS** — the small always-on pip shield: base 3, slow trickle recharge (1 pip / 4s,
+  140f with the AEGIS mod). The old `+(level-1)` growth is gone (**F1 fixed**; LV14 stays 3).
+- **DEFLECTOR** — the powerful front shield, **HOLD RMB** (default, via Controls/R7) to
+  project a **±75° frontal arc**. Base 6 charges; each frontal hit absorbed costs 1 charge
+  (the enemy still dies, **no i-frames, combo survives** — a successful block, not a hit).
+  Hits from behind/broadside fall through to the aegis. Recharge is slow (1 charge / 5s,
+  200f with AEGIS) and runs **only while not projected** — tap-blocking beats tanking.
+- **Scaling**: HULL PLATING grows both pools (+1/rank; glass −1 / heavy +2 on both);
+  `shield_bonus` feeds both (deflector ×2). Level-up / respawn / continue refill both;
+  shield + health pickups grant +1 aegis and +2 deflector charges.
+- keybinds.json migrates **v2 → v3** (an empty shield binding claims RMB; everything else survives).
+- HUD: amber DEFLECTOR bar + "HOLD RMB" hint above the bottom-left panel (white-hot pulse while
+  projected); the ship draws a bright amber frontal arc; pip row relabeled AEGIS.
+- Verified: `tests/_test_shield.gd` 16/16 (incl. live enemy/bullet absorption and the
+  behind-you fall-through), `_test_controls.gd` + v3-migration checks, mods + chrono green.
+- **Same-day drain follow-up (see §0)**: hold-drain 0.45/s (full bar ≈ 13 s, HULL slows it),
+  burn-out drops the arc + red-flash warning, wave-wall grind fixed (1 pip + 1 cell shattered),
+  and the **int-truncation instant-empty bug fixed** (`proj_hp` is float; `mini`→`minf`).
+  Suite now 21 checks, zero flakes (dynamic-frame style).
 
-**Files:** `bullet_time.gdshader` (new), `main.gd`, `hud.gd`.
+### ~~R2 — Chrono: toggle instead of hold, bigger pool~~ · ✅ SHIPPED 2026-12-10
 
-**How it works — the two-layer split (the important idea):**
-1. The **world** (background, entities, particles, camera + bloom) is re-rendered into a
-   `SubViewport` named `BulletTimeWorld` (`main.gd::_setup_bullet_time`, render layer `BT_LAYER := 1`).
-2. A full-screen `TextureRect` (`bt_quad`) samples that viewport texture through a `ShaderMaterial`
-   running `bullet_time.gdshader`.
-3. The **HUD is drawn straight to the window, outside the viewport**, so it never gets desaturated —
-   "the Max Payne rule": the world goes cold, the UI stays crisp and readable.
+- **F = toggle**: press ON (drains), press again OFF; auto-OFF at 0 via Controls `just_pressed`.
+- **Bigger meter**: base 100 → **180**, drain **20/s**, full bar ≈ **9 s**; recharge 9 → **16/s**
+  (scaled with the pool — see session addendum). Energy pickup 40 → **72**.
+- RMB mirror **removed** (`_mouse_button` chrono branch deleted); chrono = `[F]` only, remappable.
+- keybinds.json migrated v1 → v2 (mouse entries dropped from chrono on load).
+- Verified by `tests/_test_chrono.gd` (8/8) + updated `_test_controls.gd`.
 
-**Shader** (`bullet_time.gdshader`, `canvas_item`): radial blur sampled along the center→pixel axis
-(up to 14 weighted taps, center taps count more), hard desaturation (`desat` default 0.82), cold
-silver push, blue-shifted shadows, highlight bloom. Uniforms: `intensity`, `radial`, `samples`,
-`desat`, `center`.
+### ~~R4 — Essence economy rebalance + new sinks~~ · ✅ SHIPPED 2026-12-10
 
-**Driving it** (`main.gd`):
-- `chrono_blend` (0..1) is the master fade, smoothed with `lerpf(..., 1.0 - exp(-delta * 9.0))` and
-  hard-clamped at 0 / 1 to avoid drift.
-- `_update_bullet_time()` writes `intensity`, `radial` (0.035 × blend) and `center` each frame.
-  **`center` tracks the player's position**, so the radial smear focuses on the ship.
-  Skipped entirely when `blend <= 0` — no uniform writes on normal frames.
-- `time_scale` → 0.35 while active, smoothed at `exp(-delta * 14.0)`.
-- **The slow-mo is real, not cosmetic:** `acc = minf(acc + delta * time_scale, 0.25)` feeds the
-  fixed-step `step_game()` loop, so *every* entity's motion slows. The player keeps up via
-  `player.chrono_boost = 1.75` — that's what makes it feel like bullet-time rather than lag.
-- Graceful degradation: if the shader is missing, `_setup_bullet_time` bails and `add_world()` falls
-  back to `self`, so the game renders exactly as before. No crash path.
+Original spec (kept for reference): · C M · W HIGH
 
-**HUD overlay** (`hud.gd::_draw_bullet_time`, gated on `"chrono_blend" in game`): cold grade wash
-(`b * 0.16` alpha), drifting scanlines (`b * 0.30`), **96 radial speed lines** radiating from the
-ship (`BT_SPEED_LINES`) with deterministic-but-jittered angles, and `BT_GRAIN := 220` grain.
+- **Income down** (F4: catalog fully bought ~wave 15): shard level-scaling +10%/lvl → +5%/lvl
+  (or flat); enemy payouts trimmed ~30–40%; attunement +15%/rank → +10%/rank.
+- **Costs up**: `base × (rank+1)` → `base × (rank+1)²`, bases ~1.5× → catalog ≈ 15–20k.
+- **Sinks**: ship now = boss-weapon fuel (R5b) + extended upgrade ranks (HULL 3→5, DAMAGE 4→6,
+  gated by wave/level) + essence-bought game-over continues. Follow-ups: consumables,
+  cosmetics, overclock tokens (full brainstorm in `roadmap-old.md`).
 
-**Still missing (the genuinely open part):** no *tactical* depth —
-there's no dedicated "chrono burst" ability and no separate bullet-speed multiplier distinct from
-the global `time_scale`.
+### ~~R5 — Boss weapon selector fix + unique fuel~~ · ✅ ALL SHIPPED 2026-12-10 (R5a + R5b + R5c)
 
----
+- **R5a fix first** (F5) — **DONE 2026-12-10**: live push added in `_handle_weapons_acts` (main.gd) — equip now writes `player.equipped_weapon` immediately, run-start copy unchanged; repro+verification in `tests/_test_weapons.gd` (18 checks: run-start copy, mid-run equip via the real menu path, per-weapon bullet count/type/weapon_id, default fallback). Full sweep green (`_test_driver` has a PRE-EXISTING parse error at line 27, not in the §4 list; `_test_shield` flake-watched: 1 load-induced fail, 5/5 clean reruns).
+- **R5a original spec** (F5): menu equips write `Meta.equipped_weapon` but firing reads
+  `player.equipped_weapon`, copied only at run start. Push equips into the live player
+  immediately (equip + run start), and verify at runtime that `weapon_id` actually changes
+  bullet behaviour in `projectile.gd`/fire code — runtime repro is step 1.
+- **R5b fuel** (unique per weapon): TWIN FANG → Fang Cells, NOVA BURST → Nova Charges,
+  HOMING LANCE → Lance Cores. Guaranteed drop burst from that boss's kill (+ small elite
+  chance); essence-bought shop rows; 1 fuel/volley, at 0 fall back to default blaster;
+  persisted in meta slots. HUD fuel counter by weapon name. Build **table-driven**
+  (fuel → weapon → drop source → price) so R8's 5 weapons are pure data. Balance: keep 2×
+  boss bonus; fuel makes spam costly. (D3 open: starting grant, burst size, prices.)
 
-## 3. Graphics roadmap (the focus of this session's ask)
+### R8 — Boss roster expansion: 5 new bosses + overhaul · C L-XL · W HIGH (finale)
 
-### G0 — Quick wins (S effort, biggest visual payoff — do first)
-- [x] **G0.1 Fx3d depth cues** — z-based width/alpha + painter's edge sort. 1 file, whole game upgrades. Impact: **very high**, Effort: **S** — **DONE 2026-11-28** (`fx3d.gd`: `_project_full` keeps z, `_edges_pass` sorts far→near + depth width/brightness)
-- [x] **G0.2 Fx3d face shading** — shaded translucent faces + one global light dir. Impact: **very high**, Effort: **S–M** — **DONE 2026-11-28** (`fx3d.gd`: generic `_face_data` extraction + backface-cull + Lambert `_faces_pass`; all solids incl. merkaba/star; verified via `_3d_panel_*.png` + `_3d_game.png`)
-- [x] **G0.3 Post-processing pass** — **DONE 2026-12-08** via the bullet-time system (§3a): desat + cold grade + radial smear + grain + scanlines + radial CA, plus bloom pulse on hit/boss/life-loss (`main.gd` `add_bloom_pulse` → world-viewport glow). Impact: med, Effort: **S**
-- [x] **G0.4 Consistent lighting** — **DONE 2026-12-08**: `Fx3d.LIGHT_DIR` (already the single
-  source for all four shaded paths) flipped upper-left → **upper-right** so entities agree with
-  the background's right-side sun + warm horizon. Impact: med, Effort: **S**
+Depends on R5a/R5b + R4 + R7. First step: extract a **shared boss base class** (phase /
+pattern / telegraph / drops) from the 3 existing bosses so all 8 share one brain; per-boss
+behavior scripts only. Each new boss: unique Fx3d geometry identity, 3 phases × 4 patterns,
+telegraphs, arena tint + music cue, elite form for the post-wave-15 pool, unique weapon with
+its own fuel (R5b data row), essence-buyable in hangar. Placeholder lineup: Fractal Hydra,
+Lattice Titan, Vortex Prism, Shard Choir, Monolith Null. Extend `tests/` boss determinism +
+`_cap*` capture per boss.
 
-### G1 — Depth & stage (M effort)
-- [ ] **G1.1 Depth layers** — z on enemies/shards/particles → parallax + scale + fade. Impact: **high**, Effort: M
-- [ ] **G1.2 Grid-floor reflections** — mirror entities below horizon with falloff. Impact: med–high, Effort: M
-  - **G1.2-lite DONE 2026-12-09** (`background.gd`): the side-fan grid replaced with a true perspective floor — horizon at `HORIZON_FRAC`, vanishing point under the sun, longitudinal fan to the near edge, accelerating cross rungs, smooth per-vertex fog gradient, sun-glitter column. Base gradient gets 48px overscan + end caps (stay <60px or enemy spawn pop-ins show past the letterbox bars) so camera pan/roll never exposes bare edges.
-- [x] **G1.3 Camera work** — **DONE 2026-12-09** (`main.gd` director block): eased look-ahead pan toward player travel (`cam_look`, ±16px), impact zoom-punch riding `add_shake` (`cam_zoom_pulse`, exp decay), chrono dolly-in (`cam_dolly` → 1.045), layered on the existing shake/roll. `_mouse_to_world` reads `cam.position`/`zoom` live so aim stays true. Verified: pan tracks travel, punch zoom 1.022 at impact, dolly eases 1.0→1.045.
-- [x] **G1.4 3-D trails** — **DONE 2026-12-09**: `projectile.gd` keeps a world-space flight history and draws a tapering depth ribbon (older points shrink toward arena centre + lift, so trails arc back through depth); new `atmosphere.gd` adds radial warp streaks swept from the vanishing point while SHIFT-sprinting (eased `warp`, driven by `player.is_boosting`). Impact: med, Effort: M
-- [x] **G1.5 Boss spectacle** — **DONE 2026-12-09** (`atmosphere.gd::_draw_spectacle` + `main.boss_flash` relay): 18-ray procedural god-ray fan + chromatic-ghost lens flare from the boss core, tinted per boss (gold/violet/emerald, +red in P3), eased intensity per state (0.85 entrance / 0.35 telegraph / 0.22 fight / 0.75 death throes), flash impulses on phase turns and kills; gated by the PARTICLES setting. Verified via `_cap5.gd` (`_g15_enter.png`, `_g15_phase.png`). Impact: med, Effort: S–M
-  - **Veil half of item 3 DONE 2026-12-09** (`atmosphere.gd`, z_index 6 in the graded world): two slow drifting foreground nebula veils + a vignette wash that dim the starfield behind, giving camera-side parallax separation. Boss god-rays/flare still open.
-- [x] **G1.6 Enemy/boss restyle carryover** — **DONE 2026-12-09**: new `fx3d.gd::sacred_ring` (STAR/HEXAGRAM/PENTAGRAM/FLOWER-of-life polylines, glow+core two-pass, chroma style). Bosses wear counter-rotating sigil rings — Solstice: 12-pt star + hexagram + rosette; Merkaba: twin hexagrams + rosette; Aegis: 10-pt star (icosahedron vertex count) + pentagram + rosette. Rings flare with telegraph, swell + burst outward on death. Gotcha found: `(ps as PackedVector2Array).append(...)` appends to a copy-on-write temp and vanishes — never cast Packed arrays. Verified via `_cap6.gd` (9 snaps, 0 errors). Impact: med–high, Effort: M
+### Decisions log
 
-### G2 — True 3-D conversion (the current focus — user decision 2026-12-09)
+- **D1 ✅** shield Option A: hits while projected consume 1 pip + i-frames; no can't-fire tradeoff.
+- **D1b ✅** pool = base 6, cap 9, no level scaling; difficulty `shield_bonus` kept.
+- **D4 ✅** cursor: cyan aim-crosshair motif — **shipped with R6**.
+- **D5 ✅** high score derived from slots — **shipped with R3**.
+- **D2 🔶** chrono numbers SHIPPED as proposed (180 / 20 per s / ~9 s, recharge 16) — still
+  wants a live playtest; essence cut part pending R4.
+- **D3 ⏳** fuel economy (starting grant, burst size, price/10 units) — settle when R5b is built.
 
-> **Status: DECIDED — go real 3-D.** The fake-3D line systems are **removed** (G2.0 below).
-> Godot is a first-class 3-D engine; the 2.5-D layer was an architectural choice, not a
-> capability limit. The arena is a fixed play-plane, so this is the *easy* case: gameplay
-> math stays 2-D, only the **rendering** becomes real 3-D under a `Camera3D`.
+### Code findings still live (full F1–F7 table in `roadmap-old.md`)
 
-- [x] **G2.0 Strip the fake-3-D lines** — **DONE 2026-12-09** (`background.gd`): removed the
-  perspective floor grid (`_draw_grid` + dead `grid_offset`), the background merkaba deco
-  (`_draw_structure`) and the wireframe distant props (`_draw_distant` + `_init_distant`), and
-  the star sparkle cross-lines (now halo-only). Backdrop is pure space (nebula/bokeh/stars) —
-  verified via `_cap8.gd` (`_g20_menu.png` / `_g20_play.png`), 0 parse errors, 300→286 lines.
-  *Left in place for now:* entity wireframes (player ship, enemies, aegis hex) — these are the
-  current art and get replaced by real meshes in G2.3–G2.5.
-- [ ] **G2.1 Camera3D + World3D shell** (M effort) — add a `Camera3D` looking down the fixed
-  arena plane; keep `_mouse_to_world` mapping mouse→plane through the real camera. Port the
-  G1.3 director (look-ahead pan, zoom-punch, chrono dolly) onto real camera transforms. This is
-  the foundation every later slice hangs on.
-- [ ] **G2.2 Real floor + sky** (M effort) — a textured/emissive plane mesh receding to a true
-  vanishing point + a skybox/gradient environment, replacing the 2-D floor. Fog + depth-of-field
-  come free from the 3-D renderer (no more y→scale + alpha-haze hacks).
-- [ ] **G2.3 Ship as a mesh** (M effort) — replace the player's canvas polyline with a
-  `MeshInstance3D` (real normals + material), lit by scene lights. Keeps 2-D collision/aim.
-- [ ] **G2.4 Enemies & bosses as meshes** (L effort) — icosahedron/dodecahedron/custom meshes for
-  ico_spinner, chasers, merkaba, aegis, solstice; the G1.6 sigil rings become emissive 3-D
-  geometry. Wireframes retire as meshes land.
-- [ ] **G2.5 Lighting, bloom & materials** (M effort) — real emissive materials + WorldEnvironment
-  bloom/glow (replaces fake glow rings), per-region light rigs, optional real-time shadows.
-- [ ] **G2.6 Particles, bullets & trails in 3-D** (M effort) — `GPUParticles3D` for the effect
-  pool; bullets/trails as 3-D geometry (retires the G1.4 2-D depth ribbon + `fx3d.gd` projection).
-- [ ] **G2.7 HUD/overlay reconciliation** (S–M) — canvas HUD stays on top (correct), but banner /
-  vignette / flash layers must sit above the 3-D viewport cleanly.
-
-**Sequencing rule:** each slice ships behind a verified windowed capture snap before the next
-begins (the `_cap*.gd` pattern). No big-bang rewrites. If any slice looks worse than the
-wireframe it replaces, revert that slice.
-
-- [ ] ~~**G2.1 Path C true 3-D** (or hybrid SubViewport environment)~~ — **superseded** by G2.1–G2.7 above.
+- ~~**F1** unbounded shield scaling~~ → **resolved by R1**. ~~**F2** chrono hold-only, 100 pool~~ → **resolved by R2**.
+- ~~**F4** essence income outruns ~3,840 catalog~~ → **resolved by R4** (2026-12-10). ~~**F5** equip never reaches live player~~ → **resolved by R5a**.
+- (F3 high score, F6 hardcoded keys, F7 keyboard-only menus — all resolved by R3/R7/R6.)
 
 ---
 
-## 4. Gameplay roadmap (still open)
+## 3. Open backlog (consolidated from v7 T-items / v5 / v6 — details in `roadmap-old.md`)
 
-### P0 — Quick wins
-- [x] **Combo / kill-streak** — **DONE 2026-12-08.** Chain kills inside a 2.5s window build a multiplier (2x/3x/4x/5x at 5/10/20/35 kills); taking a hit breaks the chain. Score = base × mult; SFX pitch climbs with the chain; HUD shows a color-ramping multiplier chip + draining window bar. Verified: `_test_combo.gd`, 22/22 checks, plus a real-render HUD capture. (`main.gd` + `hud.gd` + `sfx.gd`)
-- [x] **Wave archetypes** (G3.9) — director injects WALL GAUNTLET (4 breach walls + dart runners), SWARM (V formations + dart lines), NOVA STORM (vanguard barrage + golem at lvl 4) every ~18–28s of ambient drip (level 2+), no back-to-back repeats, boss appearance aborts the piece. Verified `_test_archetypes.gd` 24/24.
-- [x] **Enemy behavior depth** — DONE 2026-12-09 (G4.1): prism striker (hold-and-burst), tetra bulwark (slow tank), hex skitter (dodge) + skitter echelon in swarm, striker anchor in nova storm. `tests/_test_behaviors.gd` 17/17
+| # | Item | C | I | Notes |
+|---|---|---|---|---|
+| B1 | Powerup tiers / rarity | M | Med | 8 flat types; rarity colors ×2/×3/×5, stacking caps, epic = boss-only (v7 T4) |
+| B2 | Audio volume sliders | S | Med | Music/SFX/Master → `settings.json`; pairs with M1 (v7 T6) |
+| B3 | Enemy archetypes 8–10 | S each | Med-H | orbiter / sniper / splitter-mini / decoy — proven G4.1 harness (v7 T7) |
+| B4 | Set-piece vocabulary | S-M | Med | pincer / essence rain / duel / clockwork — `setpiece_script` rows (v7 T8) |
+| B5 | Stamina rebalance | S | L-M | drain² speed-scaled or burst-dash (v7 T9) |
+| B6 | NG+ / endless scaling | M | Med | needs B7 first (v7 T10) |
+| B7 | Save schema versioning | S | Low* | *gates B6/B8; `"ver": N` + migration chain (v7 T5) — do before either |
+| B8 | Achievements / run stats | M | L-M | needs B7 (v7 T11) |
+| B9 | Colorblind palettes | S | Low | 2–3 presets in settings (v7 T12; also v5 settings remainder) |
+| B10 | SFX variation pools | S | L-M | pitch/texture variants per boom/pickup (v7 T13) |
+| B11 | Shield system depth | S-M | Med | overshield / shield slam / last-stand — pairs with R1 + B1 (v7 T14) |
+| B12 | `main.gd` boundary refactor | M | Low | ~2,400 lines; extract `spawn_director.gd` / `music_director.gd` before M1 or accept discipline |
+| B13 | Map / progression system | M | Med | wave track vs radar — scope TBD (v5 item 8) |
+| B14 | New enemy families | M | Med | torus / stellated forms (v5 P2) |
+| B15 | Test re-runs | S | — | ~~full headless suite after R6 + slot tests~~ **DONE 2026-12-10** (R2 session): full sweep green; slot semantics covered in `_test_controls.gd` |
 
-### P1 — Depth
-- [ ] **Mods 5 → 10+** with loadout tradeoffs. Impact: med, Effort: M
-- [ ] **Powerup tiers / rarity colors** (stacking, scaling). Impact: med, Effort: M
-- [ ] **Dynamic music** — intensity layers on danger/boss state (biggest gap in audio). Impact: med–high, Effort: L
-
-### P2 — Breadth
-- [ ] Settings menu — **partial**: graphics toggles shipped 2026-12-08 (v5 item 4: bloom/nebulae/shake/particles/fps/fullscreen); still open: volumes + colorblind palettes — Effort: S
-- [ ] Achievements / run stats screen
-- [ ] New game+ / endless scaling
-- [ ] New enemy types (torus, stellated forms)
+Graphics items G0–G3 are complete or superseded by the G3 true-3-D sweep (2026-12-09);
+G1.1 depth layers / G1.2 reflections are moot now that entities render in real 3-D.
+All graphics checklists preserved in `roadmap-old.md`.
 
 ---
 
-## 5. Explicit asks, answered
-
-**Easiest to enhance (S effort):** ~~Fx3d depth cues (G0.1) · post-processing (G0.3)~~ (done) · ~~combo system~~ (done) · ~~settings menu~~ (done) · more mods.
-
-**Most impact:** Fx3d depth + face shading (G0.1/G0.2 — every entity upgrades at once) · combo (game feel) · wave archetypes (gameplay variety) · dynamic music (atmosphere).
-
-**Focus first (cheapest × highest impact, no file collisions):**
-1. ~~**G0.1 + G0.2**~~ — **DONE 2026-11-28** (`fx3d.gd`).
-2. ~~**Combo / kill-streak**~~ — **DONE 2026-12-08** (`main.gd` + `hud.gd` + `sfx.gd`).
-2a. **Wave archetypes / enemy behavior depth** — `main.gd` spawn section. **← current top pick**
-3. ~~**G0.4 + the CA half of G0.3**~~ — **DONE 2026-12-08** (CA in the bullet-time shader;
-   light dir unified upper-right across entities + background). **G0 is complete.**
-4. **Wave archetypes** — `main.gd` spawn section. **← current top pick**
-5. **G1 batch** (depth layers, reflections, camera) — unblocked, G0 is verified.
-
-Workstream note: G0.1/G0.2/G0.4 live in `fx3d.gd`; combo + wave archetypes live in `main.gd` — they can be done in parallel or interleaved without collisions.
-
-## 6. Verify (unchanged pattern)
+## 4. Verify — how testing is done (read before writing any test)
 Headless capture per `SESSION.md` (`_cap.gd` + `--script`), PNG ≈190KB+ = real render. All scripts parse clean before a capture run.
+
+**The rules (learned the hard way — every one of these cost a debugging cycle):**
+
+1. **Runner:** `"C:/tools/Godot_v4.7.2-stable_win64.exe" --headless --path . -s tests/_test_x.gd`
+   (run from the project dir; exit code 0 = pass). Tests live in `tests/`, named `_test_*.gd`,
+   `extends SceneTree`, driven by `process_frame` + a frame counter, `quit(1 if fails > 0 else 0)`.
+   `grep` does not exist on this Windows host — search with Python or Godot.
+2. **Autoloads (`Game`/`Meta`/`Sfx`) do NOT resolve as identifiers in a `-s` entry script** —
+   the script compiles before autoloads exist. Fetch at runtime: `g = root.get_node("Game")`.
+   Referencing `Meta.foo` directly in a test = compile error. `--check-only` also reports
+   autoload errors as false positives — ignore them.
+3. **Test scripts must not reference boss `class_name`s** (`is Boss`) — the `-s` loader compiles
+   static deps before autoloads exist, poisoning the whole run. Duck-type instead (`e.get("elite")`).
+4. **Never call `get_image()` under `--headless`** — it errors *and can hang* the dummy renderer.
+   Guard captures with `DisplayServer.get_name() != "headless"` (note: `OS.has_feature("headless")`
+   is **NOT** true under `--headless`). PNG ≈190KB+ = real render; ~4KB = scene failed to load.
+5. **New `class_name`s need a rescan before `-s` tests run:** one-off
+   `Godot --headless --path . --editor --quit`.
+6. **Tests that touch `user://` saves must back up and restore** every file they read or write
+   (see `tests/_test_highscore.gd` for the pattern) — never leave test state behind.
+7. **After any change, run the full sweep:** `_test_highscore`, `_test_settings`, `_test_mods`,
+   `_test_combo`, `_test_behaviors`, `_test_archetypes`, `_test_pacing`, `_test_weapons`
+   (+ `_test_nebulae`, `_test_audio` when touching those areas). All green = ship.
+
+---
+
+## 5. Session lessons (2026-12-10, R4/R5b/R5c economy session — READ BEFORE R8)
+
+**R8-critical (the boss base class will hit every one of these):**
+
+1. **`var x :=` silently poisons a whole script on ambiguous types.** Any `:=` over a
+   mixed/variant expression (autoload calls, `player.dmg_mult()` returns) fails inference
+   → "Cannot infer the type" → the ENTIRE script stops parsing → every test reports
+   "Nonexistent function 'start_game' in base 'Node2D'" and looks like a load failure,
+   not a parse failure. Symptom mapping: *many identical Node2D errors* = check parse
+   FIRST with `--check-only -s file.gd` before touching test code.
+2. **Local variable names are function-scoped but must not collide with OTHER locals in
+   the same function.** hud.gd already had `var title` in `draw_shop` — reusing `title`
+   in the new forge-row loop broke the file. Use prefixed names (`ftitle`) when unsure.
+3. **Menu-state actions are dispatched in `_unhandled_input` itself, not the sub-handlers.**
+   Pause/hangar/back routing happens per-state in the top-level dispatcher; `_handle_hangar_acts`
+   ignores acts like "pause". Tests that cancel a wind-up must inject real key events
+   (`_unhandled_input(key_event(KEY_ESCAPE, true))`), not call sub-handlers directly.
+4. **Autoloads DO resolve inside project scripts** (`main.gd` references `Meta` freely);
+   the compile error only bites `-s` ENTRY scripts (§4 rule 2). Don't chase it in game code.
+
+**Economy/design (carry into R8 balance):**
+
+5. **The cell economy is table-driven end-to-end** (FUEL_ROWS → drops → packs → FORGE →
+   charge costs) — a new R8 boss weapon is: BOSS_WEAPONS row + FUEL_ROWS row + boss script
+   with `weapon_id` + fire-match arm + starter pack comes free via `unlock_weapon`.
+   Verify each arm with one `_test_fuel` phase extension.
+6. **Piercing = boss double-dip risk.** Any piercing bullet re-hits bosses every
+   overlapping frame; it MUST go through `boss_damage_for`'s halving (floor 1) or it
+   shreds bosses. New pierce sources: hook the `or b.pierce` branch, don't reinvent it.
+7. **Starter packs interact with exact-count tests**: any test asserting exact fuel counts
+   after `unlock_weapon` must overwrite `Meta.fuel` AFTER the unlock (pattern is in
+   `_test_fuel` phase_menu). R8's 5 weapons will all get starter packs.
+8. **Balance knobs are consts in game_constants.gd** (REGEN_EVERY/REGEN_CAP/CHARGE_COST/
+   POWER_MAX/CHARGE_MAX/CONTINUE_COST) — tune there, never hardcode in main.gd.
+
+**Tooling:**
+
+9. **`echo $?` after a pipeline reports the LAST command's code** — `godot ... | grep ...`
+   gives grep's exit status, not Godot's. Use `; echo exit=$?` as the first statement, or
+   redirect to a file then grep. Same for `timeout`.
+10. **Output truncation**: keep test output greppable (one line per check, fixed columns)
+    so `cut -c1-70` survives context pressure. The fuel/economy tests follow this.
+
+
+---
+
+## 5. Things learned this session (append, 2026-12-10 — R4/R5 session)
+
+1. **`_test_driver.gd` is a SCENE runner (`extends Node`), not a `-s` SceneTree test.**
+   The "doesn't inherit from SceneTree or MainLoop" alert appears whenever it's launched via
+   `--headless -s` or the editor's Run Script. Correct entry: `res://tests/_driver_run.tscn`.
+   Not a bug — wrong entry point.
+2. **`user://` autosave state leaks between tests.** A stray `autosave_1.save` written by
+   `_test_weapons` broke `_test_highscore`'s fresh-state checks. `Meta` has no caching, so
+   clearing the saves fixes it instantly. Rule 6 in §4 stands: back up AND restore, and clean
+   up any saves you create.
+3. **`grep -E "FAIL"` matches summary LABELS.** Tests that print `FAILS: 0` read as failures
+   in sweep output. Count `**FAIL**` (the per-check marker) instead, or check exit codes —
+   and note `$?` after a pipe is the LAST command's status, not Godot's.
+4. **`--check-only -s main.gd` false-positives on autoloads** (`Identifier not found: Meta`) —
+   known §4 rule; a full headless run is the only reliable parse check for main.gd.
+5. **The python/terminal sandbox here starts in a different cwd than the Bash-style terminal
+   tool.** Always use absolute paths (`c:/wave-game/...`) in `python` tool calls.
+6. **R4 shipped as: rebalance (shard +5%/lvl, attunement +10%/rank), squared costs
+   base×(rank+1)², wave-gated extended ranks (HULL 5 @ w6, DAMAGE 6 @ w9), and the new
+   essence-continue sink** (`Game.CONTINUE_COST` 500, ×(bought+1) price, `Meta.continues_bought`
+   rides the save so reloads can't re-buy free). `_end_game` tries free continues first, then
+   the essence purchase, then game over.
+7. **Boss-weapon economy loop is now COMPLETE** (tap → charge → regen → drops → packs →
+   FORGE ranks → continue sink), which clears every dependency for **R8** — next up is the
+   boss base-class extraction + 5 new bosses as data rows on the R5b fuel table.

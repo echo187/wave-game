@@ -10,33 +10,54 @@ extends Node
 
 const SLOT_COUNT := 3
 
-# Ordered catalog. id/name/desc/max/base. Cost of the next rank = base * (rank+1).
+# Ordered catalog. id/name/desc/max/base. Cost of the next rank = base * (rank+1)^2
+# (R4 rebalance 2026-12-10: squared curve + bases ~x1.5 -> full catalog ~17.2k).
+# ext_from/ext_level: ranks at/after ext_from are gated on Meta.best_level (the
+# deepest player level ever saved) - long-term sinks for deep runs.
 const UPGRADES := [
-	{"id": "hull",       "name": "HULL PLATING", "desc": "+1 max shield",          "max": 3, "base": 30},
-	{"id": "reactor",    "name": "REACTOR",      "desc": "+25 max stamina",        "max": 4, "base": 30},
-	{"id": "overcharge", "name": "OVERCHARGE",   "desc": "+1 starting weapon lvl", "max": 2, "base": 90},
-	{"id": "damage",     "name": "DAMAGE CORE",  "desc": "+12% bullet damage",     "max": 4, "base": 40},
-	{"id": "secondwind", "name": "VITALITY",     "desc": "+1 life",                "max": 3, "base": 130},
-	{"id": "attunement", "name": "ATTUNEMENT",   "desc": "+15% essence earned",    "max": 3, "base": 50},
-	{"id": "chrono_core","name": "CHRONO CORE",  "desc": "+25 max chrono",         "max": 3, "base": 40},
-	{"id": "chrono_flow","name": "CHRONO FLOW",  "desc": "+30% chrono recharge",   "max": 3, "base": 40},
-	{"id": "chrono_drag","name": "CHRONO DRAG",  "desc": "slow-mo lasts longer",   "max": 2, "base": 60},
-	{"id": "continuum",  "name": "CONTINUUM",    "desc": "+1 continue",            "max": 2, "base": 120},
-	{"id": "gravity",    "name": "GRAVITY WELL", "desc": "drops drift to you",     "max": 2, "base": 50},
-	{"id": "harvest",    "name": "HARVEST",      "desc": "+15% enemy drop chance", "max": 3, "base": 40},
+	{"id": "hull",       "name": "HULL PLATING", "desc": "+1 max shield",          "max": 5, "base": 45, "ext_from": 3, "ext_level": 6},
+	{"id": "reactor",    "name": "REACTOR",      "desc": "+25 max stamina",        "max": 4, "base": 45},
+	{"id": "overcharge", "name": "OVERCHARGE",   "desc": "+1 starting weapon lvl", "max": 2, "base": 135},
+	{"id": "damage",     "name": "DAMAGE CORE",  "desc": "+12% bullet damage",     "max": 6, "base": 50, "ext_from": 4, "ext_level": 9},
+	{"id": "secondwind", "name": "VITALITY",     "desc": "+1 life",                "max": 3, "base": 200},
+	{"id": "attunement", "name": "ATTUNEMENT",   "desc": "+10% essence earned",    "max": 3, "base": 80},
+	{"id": "chrono_core","name": "CHRONO CORE",  "desc": "+25 max chrono",         "max": 3, "base": 60},
+	{"id": "chrono_flow","name": "CHRONO FLOW",  "desc": "+30% chrono recharge",   "max": 3, "base": 60},
+	{"id": "chrono_drag","name": "CHRONO DRAG",  "desc": "slow-mo lasts longer",   "max": 2, "base": 90},
+	{"id": "continuum",  "name": "CONTINUUM",    "desc": "+1 continue",            "max": 2, "base": 180},
+	{"id": "gravity",    "name": "GRAVITY WELL", "desc": "drops drift to you",     "max": 2, "base": 80},
+	{"id": "harvest",    "name": "HARVEST",      "desc": "+15% enemy drop chance", "max": 3, "base": 60},
 ]
 
 var essence := 0
 var ranks := {}  # id -> int
-var active_slot := 1  # last slot you manually saved to
+var best_level := 0  # deepest player level ever saved (gates extended ranks, R4)
+var active_slot := 1  # last slot you manually saved to (0 = never saved: unsaved game)
+var autosave_lane := 0  # the lane this session checkpoints into (0 = not chosen yet)
 var unlocked_weapons: Array = []
 var equipped_weapon := ""
+var fuel := {}  # R5b: wid -> cells remaining (only keys present are owned)
+var fuel_ranks := {}  # R5b: wid -> packs bought; scales pack size + price
+var weapon_up := {}  # R5c: wid -> {"power": rank, "charge": rank} (bought with cells)
+var continues_bought := 0  # R4: essence-bought continues this run (scales the price)
 
 func _ready() -> void:
 	# Fresh canvas on launch: a new game always starts at zero. Previous games
 	# live in the save slots and are restored with LOAD.
 	essence = 0
 	ranks = {}
+	# One-time migration: the old single user://autosave.save becomes lane 1.
+	var legacy := "user://autosave.save"
+	if FileAccess.file_exists(legacy) and not FileAccess.file_exists(autosave_path(1)):
+		var src := FileAccess.open(legacy, FileAccess.READ)
+		if src:
+			var txt := src.get_as_text()
+			src.close()
+			var dst := FileAccess.open(autosave_path(1), FileAccess.WRITE)
+			if dst:
+				dst.store_string(txt)
+				dst.close()
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(legacy))
 
 func rank_of(id: String) -> int:
 	return int(ranks.get(id, 0))
@@ -54,10 +75,32 @@ func _base_of(id: String) -> int:
 	return 0
 
 func cost_of(id: String) -> int:
-	return _base_of(id) * (rank_of(id) + 1)
+	var r := rank_of(id) + 1
+	return _base_of(id) * r * r  # squared curve (R4)
+
+func _ext_from_of(id: String) -> int:
+	for u in UPGRADES:
+		if u["id"] == id:
+			return int(u.get("ext_from", 0))
+	return 0
+
+func gate_of(id: String) -> int:
+	for u in UPGRADES:
+		if u["id"] == id:
+			return int(u.get("ext_level", 0))
+	return 0
+
+# True when the NEXT rank is an extended rank the player hasn't earned yet.
+func is_gated(id: String) -> bool:
+	var xf := _ext_from_of(id)
+	return xf > 0 and rank_of(id) >= xf and best_level < gate_of(id)
 
 func can_buy(id: String) -> bool:
-	return rank_of(id) < max_of(id) and essence >= cost_of(id)
+	if rank_of(id) >= max_of(id):
+		return false
+	if is_gated(id):
+		return false
+	return essence >= cost_of(id)
 
 func buy(id: String) -> bool:
 	if not can_buy(id):
@@ -70,7 +113,7 @@ func buy(id: String) -> bool:
 func refund_cost(id: String) -> int:
 	var total := 0
 	for r in rank_of(id) + 1:
-		total += _base_of(id) * r
+		total += _base_of(id) * r * r  # matches the squared spend (R4)
 	return total
 
 func refund_all() -> int:
@@ -87,12 +130,23 @@ func refund_all() -> int:
 func new_game() -> void:
 	essence = 0
 	ranks = {}
+	best_level = 0
 	unlocked_weapons = []
 	equipped_weapon = ""
+	fuel = {}
+	fuel_ranks = {}
+	weapon_up = {}
+	continues_bought = 0
+	active_slot = 0  # a brand-new game is unsaved: it checkpoints into the general lane
+	autosave_lane = 0  # the lane is re-picked at the first checkpoint
 
 func unlock_weapon(id: String) -> void:
 	if not unlocked_weapons.has(id):
 		unlocked_weapons.append(id)
+		# R5b: a fresh unlock stocks the weapon's starter pack (one base pack
+		# at the current rank) so it is usable the moment it drops — no forced
+		# hangar trip before the first shot.
+		add_fuel(id, fuel_pack(id))
 
 func equip_weapon(id: String) -> void:
 	if id == "" or unlocked_weapons.has(id):
@@ -101,12 +155,139 @@ func equip_weapon(id: String) -> void:
 func is_weapon_unlocked(id: String) -> bool:
 	return id == "" or unlocked_weapons.has(id)
 
+# --- R5b: boss-weapon fuel (table-driven, Game.FUEL_ROWS) -------------------
+# Every boss drop is a fuel cell for ITS weapon; firing a boss weapon spends
+# one cell per volley and falls back to the default blaster at zero.
+
+func fuel_count(id: String) -> int:
+	return int(fuel.get(id, 0))
+
+func add_fuel(id: String, n: int) -> void:
+	fuel[id] = maxi(0, fuel_count(id) + n)
+
+func fuel_pack(id: String) -> int:
+	for r in Game.FUEL_ROWS:
+		if str(r["id"]) == id:
+			return int(r["base"]) + fuel_rank_of(id) * int(r["step"])
+	return 0
+
+func fuel_rank_of(id: String) -> int:
+	return int(fuel_ranks.get(id, 0))
+
+func fuel_max_rank(id: String) -> int:
+	return 3
+
+func fuel_cost(id: String) -> int:
+	for r in Game.FUEL_ROWS:
+		if str(r["id"]) == id:
+			return int(r["price"]) * (fuel_rank_of(id) + 1)
+	return 0
+
+func fuel_maxed(id: String) -> bool:
+	return fuel_rank_of(id) >= fuel_max_rank(id)
+
+# --- R5c: FORGE — convert cells into per-weapon ranks ------------------------
+# POWER raises volley damage (+40% per rank); CHARGE raises the charge-shot
+# damage multiplier (3x base, +2x per rank). Both are bought with CELLS of
+# that weapon in the hangar forge — essence never touches these.
+
+func weapon_up_dict(id: String) -> Dictionary:
+	var d = weapon_up.get(id, {})
+	return d if typeof(d) == TYPE_DICTIONARY else {}
+
+func weapon_power_rank(id: String) -> int:
+	return int(weapon_up_dict(id).get("power", 0))
+
+func weapon_charge_rank(id: String) -> int:
+	return int(weapon_up_dict(id).get("charge", 0))
+
+func weapon_up_max(id: String, kind: String) -> int:
+	return Game.POWER_MAX if kind == "power" else Game.CHARGE_MAX
+
+func weapon_up_rank(id: String, kind: String) -> int:
+	return weapon_power_rank(id) if kind == "power" else weapon_charge_rank(id)
+
+func weapon_up_maxed(id: String, kind: String) -> bool:
+	return weapon_up_rank(id, kind) >= weapon_up_max(id, kind)
+
+func weapon_up_cost(id: String, kind: String) -> int:
+	# 20/40/80 cells for POWER, 25/50/100 for CHARGE (doubling per rank)
+	var c := 20 if kind == "power" else 25
+	for _i in weapon_up_rank(id, kind):
+		c *= 2
+	return c
+
+func weapon_dmg_mult(id: String) -> float:
+	return 1.0 + 0.4 * float(weapon_power_rank(id))
+
+func weapon_charge_mult(id: String) -> float:
+	return 3.0 + 2.0 * float(weapon_charge_rank(id))
+
+func buy_weapon_up(id: String, kind: String) -> bool:
+	if not Game.BOSS_WEAPONS.has(id) or not unlocked_weapons.has(id):
+		return false
+	if kind != "power" and kind != "charge":
+		return false
+	if weapon_up_maxed(id, kind):
+		return false
+	var cost := weapon_up_cost(id, kind)
+	if fuel_count(id) < cost:
+		return false
+	add_fuel(id, -cost)
+	var d := weapon_up_dict(id)
+	d[kind] = weapon_up_rank(id, kind) + 1
+	weapon_up[id] = d
+	return true
+
+func buy_fuel(id: String) -> bool:
+	if fuel_maxed(id):
+		return false
+	var cost := fuel_cost(id)
+	if essence < cost:
+		return false
+	essence -= cost
+	var pack := fuel_pack(id)  # the pack you're buying is priced at the CURRENT rank
+	fuel_ranks[id] = fuel_rank_of(id) + 1
+	add_fuel(id, pack)
+	return true
+
+func _is_fuel_row(id: String) -> bool:
+	for r in Game.FUEL_ROWS:
+		if str(r["id"]) == id:
+			return true
+	return false
+
 # --- Save slots ---
 func slot_path(slot: int) -> String:
 	return "user://save_%d.save" % maxi(1, mini(SLOT_COUNT, slot))
 
-func autosave_path() -> String:
-	return "user://autosave.save"
+# Autosave lanes: each save slot has its own autosave lane (autosave_1..3, shown
+# as a sub-entry under the slot in the save/load screen) plus a 4th GENERAL lane
+# used by games that were never saved to a slot. A session checkpoints into ONE
+# lane, picked at the first checkpoint. Automatic overwrites only happen when
+# the new checkpoint scores at least as high as what is there; a lane CAN still
+# be deleted from the save/load tree (same two-press confirm as save slots).
+const AUTOSAVE_GENERAL := SLOT_COUNT + 1
+
+func _lane(slot: int) -> int:
+	return maxi(1, mini(SLOT_COUNT + 1, slot))
+
+func autosave_path(slot: int = 0) -> String:
+	var lane: int = AUTOSAVE_GENERAL if slot == 0 else _lane(slot)
+	return "user://autosave_%d.save" % lane
+
+# The lane this session checkpoints into: the general lane for unsaved games,
+# the slot's own lane once the run belongs to a save slot.
+func current_autosave_lane() -> int:
+	if autosave_lane > 0:
+		return autosave_lane
+	return AUTOSAVE_GENERAL if active_slot == 0 else active_slot
+
+# Only true when the lane is empty or the new checkpoint scores at least as high
+# as the checkpoint already sitting in it.
+func can_overwrite_autosave(lane: int, s: int) -> bool:
+	var p := _read(autosave_path(lane))
+	return p.is_empty() or s >= int(p.get("score", 0))
 
 func _capture(game) -> Dictionary:
 	var p = game.player if game else null
@@ -123,21 +304,39 @@ func _capture(game) -> Dictionary:
 		"xp_to_next": p.xp_to_next if p else 60,
 		"unlocked_weapons": unlocked_weapons,
 		"equipped_weapon": equipped_weapon,
+		"fuel": fuel,
+		"fuel_ranks": fuel_ranks,
+		"weapon_up": weapon_up,
+		"continues_bought": continues_bought,
+		"best_level": maxi(best_level, int(p.level if p else 1)),
 		"timestamp": int(Time.get_unix_time_from_system()),
 	}
 
 func save_slot(slot: int, game) -> void:
 	active_slot = maxi(1, mini(SLOT_COUNT, slot))
+	autosave_lane = 0  # the run now belongs to the slot: its lane becomes autosave_<slot>
 	var f := FileAccess.open(slot_path(slot), FileAccess.WRITE)
 	if f:
 		f.store_string(JSON.stringify(_capture(game)))
 		f.close()
 
-func save_autosave(game) -> void:
-	var f := FileAccess.open(autosave_path(), FileAccess.WRITE)
-	if f:
-		f.store_string(JSON.stringify(_capture(game)))
-		f.close()
+# Returns true when the checkpoint was written. The lane this session uses is
+# only overwritten when the new score is at least as high as what is there; a
+# lane holding a higher score is never touched (and lanes are never deleted).
+func save_autosave(game, slot: int = 0) -> bool:
+	var cap := _capture(game)
+	var s := int(cap.get("score", 0))
+	var lane: int = current_autosave_lane() if slot == 0 else _lane(slot)
+	if not can_overwrite_autosave(lane, s):
+		return false
+	var f := FileAccess.open(autosave_path(lane), FileAccess.WRITE)
+	if not f:
+		return false
+	f.store_string(JSON.stringify(cap))
+	f.close()
+	if slot == 0:
+		autosave_lane = lane
+	return true
 
 func _read(path: String) -> Dictionary:
 	if not FileAccess.file_exists(path):
@@ -183,8 +382,54 @@ func _apply(parsed: Dictionary, game) -> void:
 				unlocked_weapons.append(w)
 	var ew = parsed.get("equipped_weapon", "")
 	equipped_weapon = str(ew)
+	# R4: extended-rank gate progress (monotonic - old saves without it keep ours)
+	var bl = parsed.get("best_level", 0)
+	if typeof(bl) == TYPE_INT or typeof(bl) == TYPE_FLOAT:
+		best_level = maxi(best_level, int(bl))
 	if equipped_weapon != "" and not unlocked_weapons.has(equipped_weapon):
 		equipped_weapon = ""
+	# R5b: fuel rides the save; junk (negatives, non-ints, unknown cells) is
+	# dropped or clamped, same discipline as the upgrade-rank restore above
+	var fl = parsed.get("fuel", {})
+	var clean_fuel := {}
+	if typeof(fl) == TYPE_DICTIONARY:
+		for k in fl:
+			var v = fl[k]
+			# JSON parses every number as FLOAT — accept both, like the ranks restore
+			if (typeof(v) == TYPE_INT or typeof(v) == TYPE_FLOAT) and v > 0 and _is_fuel_row(str(k)):
+				clean_fuel[str(k)] = int(v)
+	fuel = clean_fuel
+	var fr = parsed.get("fuel_ranks", {})
+	var clean_fr := {}
+	if typeof(fr) == TYPE_DICTIONARY:
+		for k in fr:
+			var v = fr[k]
+			if (typeof(v) == TYPE_INT or typeof(v) == TYPE_FLOAT) and v >= 0 and int(v) <= fuel_max_rank(str(k)) and _is_fuel_row(str(k)):
+				clean_fr[str(k)] = int(v)
+	fuel_ranks = clean_fr
+	# R4: bought-continue count rides the save (reload can't re-buy it free)
+	var cb = parsed.get("continues_bought", 0)
+	if typeof(cb) == TYPE_INT or typeof(cb) == TYPE_FLOAT:
+		continues_bought = maxi(0, int(cb))
+	# R5c: forge ranks ride the save with the same junk discipline — known
+	# weapons only, ints (JSON floats accepted), clamped to the rank caps
+	var wu = parsed.get("weapon_up", {})
+	var clean_wu := {}
+	if typeof(wu) == TYPE_DICTIONARY:
+		for k in wu:
+			if not _is_fuel_row(str(k)):
+				continue
+			var d = wu[k]
+			if typeof(d) != TYPE_DICTIONARY:
+				continue
+			var cd := {}
+			for kind in ["power", "charge"]:
+				var v = d.get(kind, 0)
+				if (typeof(v) == TYPE_INT or typeof(v) == TYPE_FLOAT) and v >= 0:
+					cd[kind] = mini(int(v), Game.POWER_MAX if kind == "power" else Game.CHARGE_MAX)
+			if not cd.is_empty():
+				clean_wu[str(k)] = cd
+	weapon_up = clean_wu
 	# restore run progress into a fresh player (full shield/stamina/revives)
 	game.start_game()
 	if game.player:
@@ -201,19 +446,27 @@ func _apply(parsed: Dictionary, game) -> void:
 	# boss pacing: restore the threshold + type-cycle position; a stale or
 	# missing value must never sit below the restored score (instant chain)
 	game.boss_count = maxi(0, int(parsed.get("boss_count", maxi(0, game.level - 1))))
-	game.next_boss_score = maxi(game.score + 600, int(parsed.get("next_boss_score", 0)))
+	# legacy floor: at least one full base gap ahead of live score (synced
+	# with Game.BOSS_GAP_BASE after the 2026-12-09 pacing retune)
+	game.next_boss_score = maxi(game.score + Game.BOSS_GAP_BASE, int(parsed.get("next_boss_score", 0)))
 
 func load_slot(slot: int, game) -> bool:
 	var parsed := _read(slot_path(slot))
 	if parsed.is_empty():
 		return false
+	active_slot = maxi(1, mini(SLOT_COUNT, slot))  # the run now belongs to this slot's lane
+	autosave_lane = 0  # checkpoint lane re-picked on the next checkpoint
 	_apply(parsed, game)
 	return true
 
-func load_autosave(game) -> bool:
-	var parsed := _read(autosave_path())
+func load_autosave(game, slot: int = 0) -> bool:
+	var parsed := _read(autosave_path(slot if slot > 0 else current_autosave_lane()))
 	if parsed.is_empty():
 		return false
+	# the loaded run checkpoints back into its own lane from now on
+	autosave_lane = _lane(slot) if slot > 0 else current_autosave_lane()
+	if slot > 0:
+		active_slot = 0  # loaded from an autosave lane, not a save slot
 	_apply(parsed, game)
 	return true
 
@@ -223,8 +476,8 @@ func slot_summary(slot: int) -> Dictionary:
 		return {"empty": true}
 	return _summarize(parsed)
 
-func autosave_summary() -> Dictionary:
-	var parsed := _read(autosave_path())
+func autosave_summary(slot: int = 0) -> Dictionary:
+	var parsed := _read(autosave_path(slot))
 	if parsed.is_empty():
 		return {"empty": true}
 	return _summarize(parsed)
@@ -232,13 +485,17 @@ func autosave_summary() -> Dictionary:
 func delete_slot(slot: int) -> void:
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(slot_path(slot)))
 
-func delete_autosave() -> void:
-	DirAccess.remove_absolute(ProjectSettings.globalize_path(autosave_path()))
+# Autosave lanes CAN be deleted (same as save slots, behind a confirm). Pass
+# the lane number; 0 maps to the general lane.
+func delete_autosave(slot: int = 0) -> void:
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(autosave_path(slot)))
 
 # --- Stat application (unchanged behavior) ---
 # Value of one shard, scaled by wave level (deeper waves pay more) and Attunement.
+# R4 rebalance 2026-12-10: level scaling 10%/lvl -> 5%/lvl, attunement 15% -> 10%
+# per rank (income was outrunning the ~3.8k catalog by ~wave 15).
 func shard_value(base: int, level: int) -> int:
-	var v := float(base) * (1.0 + 0.10 * (level - 1)) * (1.0 + 0.15 * rank_of("attunement"))
+	var v := float(base) * (1.0 + 0.05 * (level - 1)) * (1.0 + 0.10 * rank_of("attunement"))
 	return maxi(1, int(round(v)))
 
 # Idempotent: sets absolutes on a freshly-created player (start_game makes a new one).
@@ -253,20 +510,42 @@ func level_factor(level: int) -> float:
 # (the W-pickup count) so it never clobbers earned weapon tiers.
 func recompute(p) -> void:
 	var lf := level_factor(p.level)
-	p.shield_max = 3 + (p.level - 1) + int(round(rank_of("hull") * lf))
+	p.hull_rank = rank_of("hull")
+	# R1: holding the deflector drains it — SLOW burn (base 0.45/s ≈ 13s of
+	# open projection on a full bar). HULL PLATING slows the burn further
+	# (−12% per rank, floor −36%): a fortified ship can park the arc longer.
+	p.proj_drain = 0.45 * maxf(0.64, 1.0 - 0.12 * p.hull_rank)
+	# R1/F1: dual shields, both capped. AEGIS (always-on pips) base 3; the
+	# DEFLECTOR (hold-RMB front arc) base 6. Only HULL PLATING grows them —
+	# the old +(level-1) term is gone (F1: ~19 aegis pips by LV14).
+	p.shield_max = 3 + int(round(rank_of("hull") * lf))
+	p.proj_max = 6 + int(round(rank_of("hull") * lf))
+	# T1: loadout tradeoffs that change stat ceilings (glass/heavy)
+	if p.has_mod("glass"):
+		p.shield_max = maxi(1, p.shield_max - 1)
+		p.proj_max = maxi(2, p.proj_max - 1)
+	if p.has_mod("heavy"):
+		p.shield_max += 2
+		p.proj_max += 2
+	p.proj_hp = minf(p.proj_hp, p.proj_max)   # proj_hp is FLOAT: mini() would truncate it
 	p.stamina_max = 100.0 + 10.0 * (p.level - 1) + 25.0 * rank_of("reactor") * lf
 	p.weapon_level = 1 + rank_of("overcharge") + p.weapon_powerup
 	p.damage_mult = 1.0 + 0.12 * rank_of("damage") * lf
-	# time dilation (chrono) meter + rates
-	p.chrono_max = 100.0 + 25.0 * rank_of("chrono_core")
-	p.chrono_recharge = 9.0 * (1.0 + 0.30 * rank_of("chrono_flow"))
-	p.chrono_drain = 22.0 * (1.0 - 0.15 * rank_of("chrono_drag"))
+	# time dilation (chrono) meter + rates (R2/D2: 180 pool, 20/s drain = ~9s full bar)
+	p.chrono_max = 180.0 + 25.0 * rank_of("chrono_core")
+	p.chrono_recharge = 16.0 * (1.0 + 0.30 * rank_of("chrono_flow"))
+	p.chrono_drain = 20.0 * (1.0 - 0.15 * rank_of("chrono_drag"))
+	# T1: chronovore widens the meter but slows its recovery
+	if p.has_mod("chronovore"):
+		p.chrono_max += 50.0
+		p.chrono_recharge *= 0.7
 
 # Run start: reset pickup counters, apply stats, full heal, set revives.
 func apply_to_player(p) -> void:
 	p.weapon_powerup = 0
 	recompute(p)
 	p.shield_hp = p.shield_max
+	p.proj_hp = p.proj_max   # R1: run starts with a full deflector too
 	p.stamina = p.stamina_max
 	p.chrono = p.chrono_max  # start the run with a full chrono meter
 	p.equipped_weapon = equipped_weapon

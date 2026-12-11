@@ -9,7 +9,7 @@ var hit_flash := 0.0
 var hp := 12
 var drop_type := "health"
 var drop_chance := 0.30
-var shard_base := 6
+var shard_base := 4  # R4 trim (-33%): essence economy rebalance
 var phase := 0.0
 var base_y := 0.0
 

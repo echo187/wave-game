@@ -1,7 +1,27 @@
 extends Node
 
 const WIDTH := 1280
+# --- Boss pacing (tuned 2026-12-09: bosses appeared too early) ---
+# Score the first boss needs, the gap between bosses (grows with level), and
+# the run level where bosses start drawing escort enemies.
+# 2026-12-09 retune #2: triple shot racks score fast, so the gaps grew again
+const BOSS_FIRST := 1400
+const BOSS_GAP_BASE := 1400
+const BOSS_GAP_STEP := 150
+const BOSS_GAP_CAP := 6000
+# Boss-fight escalation (2026-12-09 playtest #2):
+#   - bosses 1-3 fight alone; escorts join from the 4th boss onward
+#   - duos (2-boss fights) start at wave BOSS_DUO_LEVEL (10); the FIRST duo
+#     is escort-free, duos after it draw escorts
+#   - from wave BOSS_ELITE_LEVEL (15) the boss archetypes also roam the
+#     standard spawn pool as elites
+const BOSS_DUO_LEVEL := 10
+const BOSS_ESCORT_COUNT := 4
+const BOSS_ELITE_LEVEL := 15
 const HEIGHT := 720
+# R3: absolute sanity cap for a run's score - makes overflow impossible and
+# bounds what the derived high score can ever show.
+const SCORE_CAP := 999999999
 const CENTER := Vector2(640, 360)
 const FOV := 800.0
 
@@ -12,6 +32,14 @@ const MOD_NAME := {
 	"aegis": "AEGIS",
 	"afterburner": "AFTERBURNER",
 	"magnet": "MAGNET",
+	# T1: tradeoff mods - every one gives up something for its edge
+	"glass": "GLASS CANNON",
+	"heavy": "HEAVY HULL",
+	"chronovore": "CHRONOVORE",
+	"berserk": "BERSERK",
+	"scavenger": "SCAVENGER",
+	"scholar": "SCHOLAR",
+	"runner": "RUNNER",
 }
 const MOD_DESC := {
 	"sharpshot": "+1 damage to every shot",
@@ -19,20 +47,36 @@ const MOD_DESC := {
 	"aegis": "shield recharges 2x faster",
 	"afterburner": "stamina drains 40% slower",
 	"magnet": "powerups drift toward you",
+	"glass": "+50% damage, max shield -1",
+	"heavy": "+2 max shield, -20% speed",
+	"chronovore": "+50 chrono meter, 30% slower recharge",
+	"berserk": "+50% damage while shield is 1 or less",
+	"scavenger": "+50% essence, -40% powerup drops",
+	"scholar": "+50% XP, -15% damage",
+	"runner": "+20% speed, stamina drains 50% faster",
 }
+# Insertion order == ascending unlock level; unlocked_mods() relies on it.
 const MOD_UNLOCK := {
 	"sharpshot": 2,
 	"aegis": 3,
 	"overdrive": 4,
 	"afterburner": 5,
 	"magnet": 6,
+	"glass": 7,
+	"heavy": 8,
+	"chronovore": 9,
+	"berserk": 10,
+	"scavenger": 11,
+	"scholar": 12,
+	"runner": 13,
 }
 
 func unlocked_mods(level: int) -> Array:
+	# Data-driven off MOD_UNLOCK (single source of truth) instead of a
+	# hardcoded id list - new mods are dict entries only.
 	var out := []
-	var ids := ["sharpshot", "aegis", "overdrive", "afterburner", "magnet"]
-	for id in ids:
-		if level >= MOD_UNLOCK[id]:
+	for id in MOD_UNLOCK:
+		if level >= int(MOD_UNLOCK[id]):
 			out.append(id)
 	return out
 
@@ -131,3 +175,28 @@ const BOSS_WEAPONS := {
 		"color": Color(0.2, 0.95, 0.6),
 	},
 }
+
+# R5b: boss-weapon fuel is table-driven, one row per cell — the same shape as
+# Meta.UPGRADES, so R8's new bosses are data rows: add the row + the drop
+# source and the shop, persistence and HUD pick it up for free.
+#   fuel_base  cells in the first (cheapest) pack
+#   fuel_step  extra cells per rank bought (rank 0/1/2/3 -> base/+1/+2/+3)
+#   fuel_price essence per rank (rank r costs base_price * (r + 1))
+const FUEL_ROWS := [
+	{"id": "twin_fang", "label": "TWIN FANG CELLS", "base": 24, "step": 8, "price": 30},
+	{"id": "nova_burst", "label": "NOVA BURST CELLS", "base": 16, "step": 6, "price": 40},
+	{"id": "homing_lance", "label": "LANCE CELLS", "base": 16, "step": 6, "price": 40},
+]
+
+# --- R5c: boss-weapon recharge + charge shot + FORGE -------------------------
+# Cells trickle back during a run (one per REGEN_EVERY seconds, up to
+# REGEN_CAP — drops and purchases stack on top). HOLDING the secondary winds
+# the charge shot (same 0.9 s as the primary, 54 fixed steps); releasing at
+# full spends CHARGE_COST cells on a heavy piercing volley. The hangar FORGE
+# converts cells into per-weapon POWER (volley damage) and CHARGE ranks.
+const REGEN_EVERY := 2.5   # seconds per recharged cell
+const REGEN_CAP := 12      # the trickle stops here; drops/packs stack above it
+const CHARGE_COST := 5     # cells per charge volley (rank does not lower it)
+const CONTINUE_COST := 500 # R4 essence sink: base price of a bought continue (doubles per buy)
+const POWER_MAX := 3       # forge ranks per weapon
+const CHARGE_MAX := 3

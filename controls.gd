@@ -1,0 +1,390 @@
+extends Node
+# ============================================================================
+# R7 — CONTROLS FOUNDATION (roadmap §0-v8 item 2)
+# One action table for every input the game reads. Replaces the ~30 hardcoded
+# Input.is_key_pressed(KEY_*) / KEY_* event sites in player.gd + main.gd.
+#
+# Design (per the roadmap):
+#   - Deliberately NOT Godot InputMap actions: settings are hand-rolled, and
+#     JSON is simpler to migrate and matches the existing persistence pattern.
+#   - Each action maps to an ORDERED LIST of bindings {"kind":"key"|"mouse",
+#     "code": int}. Index 0 is the PRIMARY (shown in the CONTROLS page and
+#     used for conflict swapping); extra entries are built-in alternates
+#     (arrows next to WASD, LMB next to SPACE, ...).
+#   - Rebinding replaces the PRIMARY only; alternates survive.
+#   - Conflicts: if another action's PRIMARY holds the new binding, the two
+#     primaries SWAP (classic rebind behavior). If this action has no primary
+#     to swap with, the rebind is REJECTED (returns false).
+#   - Changes apply live (every poll reads `binds`) and persist to
+#     user://keybinds.json immediately.
+#
+# R2 (2026-12-10): chrono is a TOGGLE on F alone — the RMB mirror is gone and
+#   RMB is reserved for R1's hold-to-project shield. keybinds.json files at
+#   ver 1 are migrated on load (mouse bindings dropped from chrono).
+# R1 (2026-12-10): the shield is now a DUAL system — a small always-on AEGIS
+#   plus a powerful frontal DEFLECTOR projected by HOLDING RMB. The shield
+#   action claims RMB by default; keybinds.json files at ver < 3 migrate on
+#   load (an empty shield binding takes the RMB default).
+# ============================================================================
+
+const BIND_PATH := "user://keybinds.json"
+const VER := 3   # v3 (R1): shield claims RMB; ver-1/2 files are migrated on load
+
+const K_KEY := "key"
+const K_MOUSE := "mouse"
+
+# Ordered action list for the CONTROLS settings page: [action, label, blurb].
+const PAGE := [
+	["move_up",    "MOVE UP",        "thrust / menu up"],
+	["move_down",  "MOVE DOWN",      "thrust / menu down"],
+	["move_left",  "MOVE LEFT",      "strafe / menu left"],
+	["move_right", "MOVE RIGHT",     "strafe / menu right"],
+	["boost",      "BOOST",          "hold while moving (SHIFT)"],
+	["fire",       "FIRE / CHARGE",  "hold to charge, release to fire"],
+	["secondary",  "SECONDARY FIRE", "tap: volley · hold: charge shot (boss weapon)"],
+	["chrono",     "CHRONO",         "toggle bullet-time"],
+	["shield",     "DEFLECTOR",      "hold: project the front shield"],
+	["pause",      "PAUSE",          "open the pause menu"],
+	["confirm",    "CONFIRM",        "menus: select / equip / buy"],
+	["back",       "BACK / CANCEL",  "menus: go back"],
+	["options",    "OPTIONS",        "open settings (from pause)"],
+	["music",      "TOGGLE MUSIC",   "mute / unmute the score"],
+	["hangar",     "HANGAR",         "open the ship bay mid-run"],
+	["retry",      "INSTANT RETRY",  "game over: skip the hangar"],
+	["delete",     "DELETE SAVE",    "save screen: delete a slot"],
+	["fullscreen", "FULLSCREEN",     "toggle window / fullscreen"],
+]
+
+# Defaults. shield (the R1 deflector) holds RMB; chrono is F-only since R2
+# (the RMB mirror was removed so R1 could claim RMB).
+var DEFAULTS := {
+	"move_up":    [{"kind": K_KEY, "code": KEY_W}, {"kind": K_KEY, "code": KEY_UP}],
+	"move_down":  [{"kind": K_KEY, "code": KEY_S}, {"kind": K_KEY, "code": KEY_DOWN}],
+	"move_left":  [{"kind": K_KEY, "code": KEY_A}, {"kind": K_KEY, "code": KEY_LEFT}],
+	"move_right": [{"kind": K_KEY, "code": KEY_D}, {"kind": K_KEY, "code": KEY_RIGHT}],
+	"boost":      [{"kind": K_KEY, "code": KEY_SHIFT}],
+	"fire":       [{"kind": K_KEY, "code": KEY_SPACE}, {"kind": K_MOUSE, "code": MOUSE_BUTTON_LEFT}],
+	# R5b: the equipped boss weapon fires here — LMB/SPACE stay the PRIMARY
+	# blaster. _load() starts from DEFAULTS, so existing keybinds.json files
+	# simply pick this up on next launch (no version bump needed).
+	"secondary":  [{"kind": K_KEY, "code": KEY_E}],
+	"chrono":     [{"kind": K_KEY, "code": KEY_F}],
+	"shield":     [{"kind": K_MOUSE, "code": MOUSE_BUTTON_RIGHT}],
+	"pause":      [{"kind": K_KEY, "code": KEY_ESCAPE}, {"kind": K_KEY, "code": KEY_P}],
+	"confirm":    [{"kind": K_KEY, "code": KEY_SPACE}, {"kind": K_KEY, "code": KEY_ENTER}],
+	"back":       [{"kind": K_KEY, "code": KEY_H}, {"kind": K_KEY, "code": KEY_ESCAPE},
+	               {"kind": K_KEY, "code": KEY_P}, {"kind": K_KEY, "code": KEY_BACKSPACE}],
+	"options":    [{"kind": K_KEY, "code": KEY_O}],
+	"music":      [{"kind": K_KEY, "code": KEY_M}],
+	"hangar":     [{"kind": K_KEY, "code": KEY_H}],
+	"retry":      [{"kind": K_KEY, "code": KEY_ENTER}],
+	"delete":     [{"kind": K_KEY, "code": KEY_X}],
+	"fullscreen": [{"kind": K_KEY, "code": KEY_F11}],
+}
+
+var binds := {}          # action -> Array[Dictionary]; live, read by every poll
+
+# per-frame snapshots for edge helpers (just_pressed / released)
+var _prev := {}
+var _cur := {}
+
+func _ready() -> void:
+	_load()
+	_prev = _snapshot()
+	_cur = _prev
+
+# --- polling helpers ----------------------------------------------------------
+
+func _held(b: Dictionary) -> bool:
+	if b.is_empty():
+		return false
+	if b.get("kind", "") == K_MOUSE:
+		return Input.is_mouse_button_pressed(int(b.get("code", -1)))
+	return Input.is_key_pressed(int(b.get("code", -1)))
+
+func pressed(action: String) -> bool:
+	for b in binds.get(action, []):
+		if _held(b):
+			return true
+	return false
+
+func _snapshot() -> Dictionary:
+	var s := {}
+	for a in binds:
+		s[a] = pressed(a)
+	return s
+
+func _process(_delta: float) -> void:
+	_prev = _cur
+	_cur = _snapshot()
+
+# Edge helpers (R2's chrono toggle builds on just_pressed). Polling-based:
+# a tap shorter than one frame is missed, same as today's is_key_pressed.
+func just_pressed(action: String) -> bool:
+	return bool(_cur.get(action, false)) and not bool(_prev.get(action, false))
+
+func released(action: String) -> bool:
+	return bool(_prev.get(action, false)) and not bool(_cur.get(action, false))
+
+# --- resolution ---------------------------------------------------------------
+
+func matches(action: String, kind: String, code: int) -> bool:
+	for b in binds.get(action, []):
+		if b.get("kind", "") == kind and int(b.get("code", -1)) == code:
+			return true
+	return false
+
+# Every action that currently binds this key / mouse button (any slot, not
+# just the primary). Handlers check membership, e.g. `if "confirm" in acts`.
+func actions_for_key(kc: int) -> Array:
+	var out: Array = []
+	for a in binds:
+		for b in binds[a]:
+			if b.get("kind", "") == K_KEY and int(b.get("code", -1)) == kc:
+				out.append(a)
+				break
+	return out
+
+func actions_for_button(btn: int) -> Array:
+	return actions_for_code(K_MOUSE, btn)
+
+func actions_for_code(kind: String, code: int) -> Array:
+	var out: Array = []
+	for a in binds:
+		for b in binds[a]:
+			if b.get("kind", "") == kind and int(b.get("code", -1)) == code:
+				out.append(a)
+				break
+	return out
+
+func is_bound(action: String) -> bool:
+	return not binds.get(action, []).is_empty()
+
+func primary(action: String) -> Dictionary:
+	var list: Array = binds.get(action, [])
+	return list[0] if not list.is_empty() else {}
+
+# --- editing ------------------------------------------------------------------
+
+static func _same(a: Dictionary, b: Dictionary) -> bool:
+	return a.get("kind", "") == b.get("kind", "") and int(a.get("code", -1)) == int(b.get("code", -1))
+
+# Replace an action's PRIMARY binding. Returns false (and changes nothing) if
+# the binding is already primary, or if it collides with another action's
+# primary and there is no primary here to swap with.
+func rebind(action: String, binding: Dictionary) -> bool:
+	if not binds.has(action):
+		return false
+	var list: Array = binds[action]
+	# already bound here? promote to primary / no-op
+	for i in list.size():
+		if _same(list[i], binding):
+			if i == 0:
+				return true
+			list.remove_at(i)
+			list.insert(0, binding)
+			_save()
+			return true
+	# conflict: another action's primary holds it -> swap primaries
+	for other in binds:
+		if other == action or binds[other].is_empty():
+			continue
+		if _same(binds[other][0], binding):
+			if list.is_empty():
+				return false   # nothing to swap with - reject
+			var old: Dictionary = list[0]
+			list[0] = binding
+			binds[other][0] = old
+			_save()
+			return true
+	# plain rebind: the old primary is FREED (alternates like the arrow keys
+	# stay bound); the new binding becomes primary
+	if not list.is_empty():
+		list.remove_at(0)
+	list.insert(0, binding)
+	_save()
+	return true
+
+# R6: bind into a specific slot. slot < size replaces that entry (replacing
+# the primary frees the old one, same as rebind()); slot == size appends a
+# NEW secondary. Rejected if the binding already exists anywhere or another
+# action's primary holds it.
+func rebind_at(action: String, slot: int, binding: Dictionary) -> bool:
+	if not binds.has(action):
+		return false
+	var list: Array = binds[action]
+	for i in list.size():
+		if _same(list[i], binding):
+			return false   # already bound to this action
+	for other in binds:
+		if other == action or binds[other].is_empty():
+			continue
+		if _same(binds[other][0], binding):
+			return false   # another action's primary holds it
+	if slot < 0:
+		slot = 0
+	if slot >= list.size():
+		list.append(binding)
+	else:
+		list[slot] = binding
+	_save()
+	return true
+
+# R6: drop ONE binding (RMB during capture clears the targeted slot).
+func remove_binding(action: String, slot: int) -> bool:
+	var list: Array = binds.get(action, [])
+	if slot < 0 or slot >= list.size():
+		return false
+	list.remove_at(slot)
+	_save()
+	return true
+
+# R6: binding count for an action; capture target slots run 0..size, where
+# `size` itself means "ADD NEW" (append a secondary).
+func binds_count(action: String) -> int:
+	return binds.get(action, []).size()
+
+# R6: display name for a capture target slot.
+func slot_name(action: String, slot: int) -> String:
+	var arr: Array = binds.get(action, [])
+	return binding_name(arr[slot]) if slot < arr.size() else "ADD NEW"
+
+# Right-click during capture: the action becomes fully unbound.
+func unbind(action: String) -> void:
+	if binds.has(action):
+		binds[action] = []
+		_save()
+
+func restore_defaults() -> void:
+	binds = _deep_copy(DEFAULTS)
+	_save()
+
+func _deep_copy(src: Dictionary) -> Dictionary:
+	var out := {}
+	for k in src:
+		var arr: Array = []
+		for b in src[k]:
+			arr.append({"kind": str(b.get("kind", "key")), "code": int(b.get("code", -1))})
+		out[k] = arr
+	return out
+
+# --- pretty names (HUD footer hints + the CONTROLS page) ----------------------
+
+const MOUSE_NAMES := {
+	MOUSE_BUTTON_LEFT: "LMB",
+	MOUSE_BUTTON_RIGHT: "RMB",
+	MOUSE_BUTTON_MIDDLE: "MMB",
+	MOUSE_BUTTON_WHEEL_UP: "WHEEL ^",
+	MOUSE_BUTTON_WHEEL_DOWN: "WHEEL v",
+}
+
+func binding_name(b: Dictionary) -> String:
+	if b.is_empty():
+		return "\u2014"
+	var code := int(b.get("code", -1))
+	if str(b.get("kind", "")) == "mouse":
+		return str(MOUSE_NAMES.get(code, "BTN %d" % code))
+	if KEY_NAMES.has(code):
+		return str(KEY_NAMES[code])
+	if code >= 65 and code <= 90:   # A-Z (ASCII-aligned in Godot)
+		return char(code)
+	if code >= 48 and code <= 57:   # 0-9
+		return char(code)
+	return "KEY %d" % code
+
+# "W / \u2191" - every binding of an action, primary first.
+func binding_names(action: String) -> String:
+	var parts: PackedStringArray = PackedStringArray()
+	for b in binds.get(action, []):
+		parts.append(binding_name(b))
+	return " / ".join(parts) if parts.size() > 0 else "\u2014"
+
+# Human-readable name for an action (second column of PAGE), e.g. "FIRE / CHARGE".
+func action_label(action: String) -> String:
+	for row in PAGE:
+		if str(row[0]) == action:
+			return str(row[1])
+	return action.replace("_", " ").to_upper()
+
+# Primary binding only - compact footers: "W/S select" etc.
+func key_label(action: String) -> String:
+	var arr: Array = binds.get(action, [])
+	return binding_name(arr[0]) if arr.size() > 0 else "\u2014"
+
+
+const KEY_NAMES := {
+	KEY_SPACE: "SPACE", KEY_ENTER: "ENTER", KEY_ESCAPE: "ESC", KEY_SHIFT: "SHIFT",
+	KEY_CTRL: "CTRL", KEY_ALT: "ALT", KEY_TAB: "TAB", KEY_BACKSPACE: "BKSP",
+	KEY_UP: "\u2191", KEY_DOWN: "\u2193", KEY_LEFT: "\u2190", KEY_RIGHT: "\u2192",
+	KEY_QUOTELEFT: "'", KEY_MINUS: "-", KEY_PERIOD: ".", KEY_SLASH: "/",
+	KEY_SEMICOLON: ";", KEY_COMMA: ",",
+}
+
+# --- persistence: user://keybinds.json ----------------------------------------
+
+func _save() -> void:
+	var out := {"ver": VER, "binds": {}}
+	for a in binds:
+		var arr: Array = []
+		for b in binds[a]:
+			arr.append({"kind": str(b.get("kind", "key")), "code": int(b.get("code", -1))})
+		out["binds"][a] = arr
+	var f := FileAccess.open(BIND_PATH, FileAccess.WRITE)
+	if f:
+		f.store_string(JSON.stringify(out))
+
+func _valid_binding(b) -> bool:
+	if not (b is Dictionary):
+		return false
+	if str(b.get("kind", "")) == K_KEY:
+		var c := int(b.get("code", -1))
+		# plain keys are ASCII (65-90 etc); special keys (ESC, ENTER, SHIFT,
+		# arrows, F11, BKSP) live at 1<<22+ - anything positive is a real keycode
+		return c > 0
+	if str(b.get("kind", "")) == K_MOUSE:
+		var c := int(b.get("code", -1))
+		return c >= MOUSE_BUTTON_LEFT and c <= MOUSE_BUTTON_WHEEL_DOWN
+	return false
+
+func _load() -> void:
+	binds = _deep_copy(DEFAULTS)
+	if not FileAccess.file_exists(BIND_PATH):
+		return
+	var f := FileAccess.open(BIND_PATH, FileAccess.READ)
+	if f == null:
+		return
+	var parsed = JSON.parse_string(f.get_as_text())
+	f.close()
+	if not (parsed is Dictionary):
+		return
+	var ver := int(parsed.get("ver", 0))
+	if ver != VER and ver != 1 and ver != 2:
+		return   # unknown / future version: keep defaults
+	var src = parsed.get("binds", {})
+	if not (src is Dictionary):
+		return
+	for a in DEFAULTS:
+		if not src.has(a):
+			continue  # absent -> default already in place
+		var arr = src[a]
+		if not (arr is Array):
+			continue
+		var clean: Array = []
+		for b in arr:
+			if _valid_binding(b):
+				clean.append({"kind": str(b.get("kind", "key")), "code": int(b.get("code", -1))})
+		binds[a] = clean
+	# v1 -> v2 migration (R2): chrono became an F-only toggle and the old RMB
+	# mirror would collide with R1's shield binding. Everything else survives.
+	if ver < 2:
+		var ch: Array = []
+		for b: Dictionary in binds.get("chrono", []):
+			if str(b.get("kind", "")) != K_MOUSE:
+				ch.append(b)
+		binds["chrono"] = ch
+	# v2 -> v3 migration (R1): the shield action existed but was deliberately
+	# unbound; it now claims RMB. Anything the player already set survives.
+	if ver < 3:
+		if binds.get("shield", []).is_empty():
+			binds["shield"] = [{"kind": K_MOUSE, "code": MOUSE_BUTTON_RIGHT}]
+	_save()   # persist the migrated file so it isn't re-migrated every load

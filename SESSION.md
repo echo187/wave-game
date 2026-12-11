@@ -1,3 +1,162 @@
+## R7 — Controls foundation: key/mouse remapping (done 2026-12-10)
+
+Roadmap item 2 (§0-v8). Everything input-related now routes through one autoload
+instead of hardcoded keys, ready to carry R1 (shield) and R2 (chrono) bindings.
+
+- **`controls.gd` autoload** (sibling of Meta/Sfx): 17-action table
+  (`binds: ACTION -> [{kind: KEY|MOUSE, code}]`), defaults = the old bindings.
+  Helpers: `pressed/just_pressed/released/matches`, `actions_for_key`,
+  `actions_for_button`, `primary`, `key_label/binding_name`. Deliberately not
+  Godot InputMap — JSON persistence matches the existing pattern.
+- **Rebind semantics:** `rebind()` promotes existing entries, plain rebind
+  FREES the old primary (alternates like arrows stay), and **conflicts
+  auto-swap primaries** (e.g. binding boost to F swaps chrono onto the old
+  boost key). `unbind()` clears fully (right-click during capture).
+  `restore_defaults()` rebuilds the table.
+- **Persistence:** `user://keybinds.json`; corrupt JSON falls back to defaults
+  (tested); keycodes validated on load (note: ESC/ENTER/etc. live above
+  0x400000 — the first validation range check was too narrow and would have
+  rejected them).
+- **Wiring:** `player.gd` — all 8 `Input.is_key_pressed` sites → `Controls.*`.
+  `main.gd` — all 6 menu handlers, game/gameover/continue branches, LMB/RMB
+  via `matches()`, F11, and capture interception in `_unhandled_input`
+  (**presses only**; a release must not re-run capture) → `_capture_key` /
+  `_capture_button`. Pause branch got a `if player:` null guard (same pattern
+  as the fire branch) — harmless in prod, needed for handler-level tests.
+- **CONTROLS page in settings:** action list, capture mode ("PRESS A KEY…",
+  RMB clears to unbound, ESC cancels), RESTORE DEFAULTS row, `ctrl_page/
+  ctrl_index/ctrl_capture/ctrl_msg` state; footers on title/hangar/pause/shop/
+  slots/weapons/loadout/gameover/continue are now dynamic via
+  `Controls.key_label()` so they track remaps live.
+
+**Gotchas (new):** (1) `_handle_pause_input` only navigates the pause MENU —
+pausing itself happens in `_unhandled_input`'s game branch; tests should feed
+real `InputEventKey`s through `_unhandled_input` (helper `press()` in
+`_test_controls.gd`) rather than call the inner handler and assert state.
+(2) P is a default *alternate* of pause, so "rebind pause to P" is a promote,
+not a swap — test rebinds should use a genuinely free key.
+(3) `tests/_test2.gd` is a pre-R7 scratch harness (`extends Node`, needs a
+`Main` node) that can't compile under `-s` — not part of the suite, ignore.
+
+**Verification:** `_test_controls.gd` → **44/44 ALL PASS** (autoload presence,
+defaults, resolution, labels, conflict-swap, unbind, persistence round-trip,
+corrupt-file fallback, capture routing, remapped/default pause paths).
+Full sweep green: `_test_archetypes/_test_behaviors/_test_boss_tune/_test_mods/
+_test_settings/_test_tree` ALL PASS · `_test_pacing` PACING PASS ·
+`_test_audio/_test_combo/_test_highscore/_test_nebulae` exit 0.
+
+## Boss escalation rework #2 + score-gap bump (done 2026-12-09)
+
+Playtest #2 reshaped the boss ladder and slowed boss cadence (triple shot racks
+score too fast — fights were chaining almost instantly):
+
+- **Cadence:** `BOSS_FIRST`/`BOSS_GAP_BASE` 1200 → **1400**, `BOSS_GAP_STEP`
+  100 → **150**, cap 5000 → **6000**. `main.gd` init/reset literals synced.
+- **Ladder:** bosses 1–3 solo (no escorts) → escorts from the **4th boss**
+  (`BOSS_ESCORT_COUNT := 4`) → duos from wave **10** (`BOSS_DUO_LEVEL`), with
+  the **first duo escort-free** (new `duo_count` var; escort gate:
+  `boss_count >= 4 and (boss2 == null or duo_count > 1)`) → duos with escorts
+  after that → boss archetypes roam the standard spawn pool as elites from
+  wave **15** (`BOSS_ELITE_LEVEL`; pool weight 4, HP `26 + level*2`, radius 42,
+  `elite = true` suppresses phase banners/music swaps).
+- **Old gate removed:** `BOSS_ESCORT_LEVEL` is gone (was a wave-based escort
+  gate; now escorts are boss-count-based).
+- **Gotcha (re-confirmed + new):** test scripts must NOT reference boss
+  `class_name`s (`is Boss`) — the `-s` loader compiles static deps before
+  autoloads exist, poisoning the boss scripts for the whole run
+  (`Identifier not found: Game`). Duck-type on `e.get("elite")` instead.
+  Also `--check-only` reports `Game`/`Meta` autoload errors as false positives.
+
+**Verification:** `_test_boss_tune` → **19/19 OK** (threshold/gaps ×4 incl. cap,
+charge halving ×5, L1 solo vacuum, first-duo no-escort, second-duo escorts,
+elites in L15 pool / none added at L10) · `_test_pacing` PACING PASS (literals
+resynced to 1400/150/6000) · sweep green (`_test_combo`/`_test_mods`/`_test_behaviors`/
+`_test_settings`/`_test_archetypes`/`_test_nebulae`: 0 fails).
+
+## Boss pacing retune — later bosses, charge-shot nerf, escorts (done 2026-12-09)
+
+Three playtest-driven changes:
+
+1. **Bosses appear later.** First boss 600 → **1200**; gap `600 + 60·lvl` →
+   `1200 + 100·lvl`, cap 3000 → **5000**. Constants now live in `game_constants.gd`
+   (`BOSS_FIRST / BOSS_GAP_BASE / BOSS_GAP_STEP / BOSS_GAP_CAP`) so save-load and tests
+   can't drift from main. Legacy-save floor in `meta.gd::_apply` synced to `BOSS_GAP_BASE`.
+2. **Charge shot −50% vs bosses.** New `main.boss_damage_for(b)`: charge-type bullets deal
+   halved (floor 1) damage to bosses only — the blast is unchanged vs everything else.
+   The pierce was the real culprit: a charge shot re-hits the boss *every overlapping frame*.
+3. **Boss escorts.** The spawn director used to be fully gated behind `boss == null` (boss
+   fights were a vacuum). From director level `Game.BOSS_ESCORT_LEVEL` (5) onward, standard
+   enemies trickle in during boss fights at 3× the ambient interval; set-pieces still pause.
+
+**Gotcha (new):** `boss_gap()` and the director read **`main.level`** (the director's level),
+not `player.level` — tests must set `main.level`. (Also re-confirmed: autoload ids don't
+resolve in `-s` tests, so the pacing test mirrors the constants as literals.)
+
+**Verification:** new `tests/_test_boss_tune.gd` → **11/11 OK** (threshold, gap formula ×3,
+charge halving incl. floor, normal/hyper untouched, L1 vacuum, L6 escorts spawn).
+Full sweep green: `_test_pacing` PACING PASS (updated to new literals) · `_test_mods` 0 ·
+`_test_combo` 0 · `_test_behaviors` ALL PASS · `_test_settings` ALL PASS.
+
+## Settings test repair — 7 failures → ALL PASS (done 2026-12-09)
+
+The stale `_test_settings.gd` failures (pre-existing, stash-verified) split into **one real
+regression + six stale expectations + one headless crash**:
+
+- **Real bug — lost `KEY_O` pause shortcut.** `main.gd`'s own comment documented "pause screen (O)"
+  but `_handle_pause_input` had no `KEY_O` branch (dropped in the pause-menu refactor). Restored:
+  `elif kc == KEY_O: open_settings("paused")`.
+- **Stale hardcoded indices.** The `nebulae` option was inserted at index 3 of `SETTINGS_OPTS`,
+  shifting fps 3→4, so every `_settings_cycle(3)` hit nebulae and `settings_value(3)` returned
+  nebulae's ON/OFF. Test now resolves indices via `SETTINGS_OPTS.find(...)` — order-independent
+  forever. Same for the hangar-options check: SETTINGS lives on the **title** menu now
+  (`title_options()`), not the hangar; test updated to match the documented intent.
+- **Headless capture crash.** `_on_frame` frames 6/10 called `get_image()` unconditionally; under
+  `--headless` it errors *and can hang* the dummy renderer. Guarded with
+  `DisplayServer.get_name() != "headless"`.
+
+**Gotchas (new):** `OS.has_feature("headless")` is **NOT true** under `--headless` — use
+`DisplayServer.get_name() == "headless"` instead. And `get_image()` under headless can hang, so
+guard *before* calling it, not null-check the result.
+
+**Verification:** `_test_settings.gd` → **25/25 OK, ALL PASS, exit 0, clean output**. Full sweep:
+`_test_mods` 0 fails · `_test_pacing` PACING PASS · `_test_combo` 0 failures · `_test_behaviors`
+ALL PASS. (Windowed run still regenerates `_set_menu.png`/`_set_settings.png` as before.)
+
+## T1: mod expansion 5 → 12 with tradeoffs (done 2026-12-09)
+
+Seven new mods, every one a real tradeoff, unlock ladder L7–13:
+
+- **glass** GLASS CANNON (L7): dmg ×1.5, max shield −1 (floor 1)
+- **heavy** HEAVY HULL (L8): max shield +2, speed ×0.8
+- **chronovore** CHRONOVORE (L9): chrono_max +50, chrono_recharge ×0.7
+- **berserk** BERSERK (L10): dmg ×1.5 while `shield_hp <= 1` (conditional)
+- **scavenger** SCAVENGER (L11): essence ×1.5, powerup drop rolls ×0.6
+- **scholar** SCHOLAR (L12): XP ×1.5, dmg ×0.85
+- **runner** RUNNER (L13): speed ×1.2, boost stamina drain ×1.5
+
+Architecture: `player.dmg_mult()/speed_mult()/essence_mult()/drop_mult()` are the single home for
+loadout math (stack multiplicatively — glass+berserk = 2.25). `Meta.recompute()` gained loadout
+deltas for ceiling stats (glass/heavy/chronovore) since it already owns shield/stamina/chrono.
+`unlocked_mods()` + `level_up()` now derive from `MOD_UNLOCK` — future mods are dict entries only.
+Effect sites wired: `add_bullet`/`fire_charge` (×`dmg_mult()`), `_collect_shard` (×essence),
+both `randf() < e.drop_chance` rolls (×drop), movement `power` (×speed), boost drain, `add_xp`.
+
+**Bug fixed en route:** `_cycle_equip` never recomputed stats — new `_apply_loadout_stats()` in
+main.gd recomputes + clamps shield/stamina/chrono after every swap (equipping glass used to leave
+`shield_hp` above the new max).
+
+**Gotcha (new):** in `--script`/`-s` test mode the entry script cannot resolve autoload identifiers
+(`Game`/`Meta`) at compile time — fetch them at runtime via `root.get_node("Game")`.
+Also: `var x := p.some_var` fails to infer when `p` is untyped — annotate explicitly in tests.
+
+**Verification:** `tests/_test_mods.gd` → **39/39 OK** (dict integrity, unlock ladder, recompute
+deltas + glass floor, all multipliers incl. conditional/stacking, absolute bullet-damage checks with
+`damage_mult=1`, sharpshot/overdrive regressions, swap-recompute+clamp, charge-shot path).
+`_test_pacing` PACING PASS · `_test_combo` 0 failures · `_test_behaviors` ALL PASS · headless scan
+exit 0. `_test_settings.gd` shows 7 failures — **reproduced identically on stashed baseline**
+(pre-existing: hangar SETTINGS row, headless fps cap, pause→settings nav); left untouched, needs
+its own pass.
+
 ## Enemy behavior depth — G4.1 (done 2026-12-09)
 
 Three new enemy archetypes, each with a real 3-D proxy:
@@ -641,3 +800,78 @@ re-evaluate with the user before starting the next. Keep going in that order.
   title-hangar, mid-run hangar, loadout sub-window, pause menu); zero script errors.
   Generator bug fixes along the way: `fill_poly` needed `global img`; dead rivet block
   removed; window uses linear depth (`wall_pt(..., lin=True)`) so it stays on screen.
+
+## 2026-12-10 — R1 dual shields (aegis + hold-RMB deflector)
+
+- **Dual shield system** (user direction, supersedes roadmap Option A single pool):
+  - **AEGIS**: existing pip shield, always on, base 3, trickle recharge (240f/pt, 140f w/
+    AEGIS mod). `+(level-1)` level scaling REMOVED — **F1 fixed** (LV14 aegis stays 3).
+  - **DEFLECTOR**: hold **RMB** (Controls `shield` action, v3 default) projects a ±75°
+    frontal arc (`PROJ_ARC = 1.309`). Base 6 charges (`proj_hp/proj_max`). Frontal hits:
+    1 charge each, enemy/bullet still destroyed, **no i-frames, combo survives**; rear/side
+    hits fall through to aegis. Recharge 300f/charge (200f w/ AEGIS), **only while NOT
+    projected** (`player.gd::try_deflect / is_frontal / deflector_up`).
+- Scaling: HULL +1/rank on both pools; glass −1 / heavy +2 on both (`meta.gd::recompute`);
+  `shield_bonus` feeds both, deflector ×2 (`main.gd` start); level-up / respawn / continue /
+  `apply_to_player` refill both; shield+health pickups give +1 aegis, +2 deflector.
+- **keybinds.json v2 → v3** (`controls.gd`): ver 1/2 accepted; empty shield binding claims
+  RMB on load, then re-saves. Options page gained a DEFLECTOR row (hold: project).
+- HUD (`hud.gd`): amber DEFLECTOR bar + "HOLD RMB" hint above the bottom-left panel
+  (white-hot pulse while projected); pip row relabeled **AEGIS**. Ship draws a pulsing
+  amber double-arc frontal wedge while projected (`player.gd::_draw`).
+- Tests: new `tests/_test_shield.gd` **16/16** (defaults, F1 cap at LV14, live chaser +
+  bullet absorption with no i-frames, behind-you fall-through to aegis, recharge pause/
+  resume, empty-arc drop). `_test_controls.gd` extended (+v3 migration checks, shield=RMB
+  default); mods + chrono suites green. Full headless compile clean.
+- Gotchas hit: test file must be written UTF-8 (cp1252 default broke Godot's loader);
+  autoload identifiers (Meta/Controls) don't resolve in `--script` entry scripts — use
+  `root.get_node("Meta")`. A perpendicular shot correctly *falls through* the ±75° cone —
+  test bullets must be placed inside the nose arc.
+
+## 2026-12-10 — R1 drain follow-up (hold-drain, wall grind, int-truncation fix)
+
+- **Hold-drain shipped**: `player.proj_drain` base **0.45/s** (full bar ≈ 13 s; HULL PLATING
+  −12%/rank, floor −36% → ≈ 21 s maxed). Ticked in `main.gd::_process` while `deflector_up()`.
+  Burn-out at 0 drops the arc even with RMB held; ship arc + HUD bar flash red < 1 charge.
+- **Wall-grind fix**: WaveWall survives deflects → was re-triggering `try_deflect` every
+  physics step (bar gone in ~0.1 s). Now a wall deflect shatters its contact cell
+  (`check_hit`) for exactly 1 pip. Frontal test also now uses the wall's real contact point
+  (`Vector2(e.x, player.y)`) — the node position sits at screen origin.
+- **The instant-empty root cause**: `proj_hp` was an **int**; GDScript TRUNCATED every drain
+  tick (5.992 → 5) = one pip per frame regardless of rate. Now float (`:= 6.0`); `mini()` →
+  `minf()` at main.gd (level-up clamp, ×2 pickup refills) + meta.gd recompute.
+- **Test suite de-flaked**: `_test_shield.gd` **21 checks, 8/8 clean runs, zero flakes**.
+  New checks: slow-drain-not-per-frame, wall one-pip + one-cell-shatter, fractional burn-out.
+  Pinned-frame checks converted to dynamic deadline windows (rear-hit, recharge-resume);
+  `check()` numeric-aware; facing/mouse_aim/invincible pinned in the combat window.
+- Roadmap bumped to v13 with a new §0 handoff (this session) + start-of-next-session
+  checklist. Next queue: R5a → R4 → R5b → R8 → M1.
+
+## 2026-12-10 — R5a weapon selector fix (live equip push)
+
+- **F5 confirmed at runtime first** (roadmap: "runtime repro is step 1"): new
+  `tests/_test_weapons.gd` — pre-fix **11/18 FAIL**: a WEAPONS-menu equip updated
+  `Meta.equipped_weapon` but the live player kept firing the OLD weapon (mid-run equips
+  only landed on the NEXT run; unequip didn't clear the live player either).
+- **Fix** (`main.gd::_handle_weapons_acts`): right after `Meta.equip_weapon(wid)`, push
+  `player.equipped_weapon = Meta.equipped_weapon` when a run is live — mirrors the shop
+  handler's live-apply precedent. Reads back from Meta (not the raw wid) so the
+  unlocked-guard inside `equip_weapon` is respected. Run-start copy
+  (`Meta.apply_to_player`) was already correct; slot loads were never affected (they call
+  `start_game()`). Stale comment on `player.gd:58` updated.
+- **Why it mattered**: WEAPONS is reachable mid-run (pause → hangar preserves the run) and
+  the boss-drop banner says "equip it in the HANGAR" — the only equip path was the broken
+  one. The HUD showed the new weapon while the ship kept firing the old one.
+- **Tests**: `_test_weapons.gd` **18/18 green, exit 0** — run-start copy; mid-run equip via
+  the REAL menu path for all 3 boss weapons; per-weapon bullet count/type/`weapon_id`
+  (twin_fang 2 · nova_burst 8 · homing_lance 2); default-blaster fallback (1× "normal",
+  empty `weapon_id`). Fully synchronous phases (shoot + inspect `main.bullets` in the same
+  frame) — no frame-timing deps; a new test style alongside `_test_shield.gd`'s
+  dynamic deadline windows.
+- Full sweep: all 7 mandatory suites green + chrono/controls/boss_tune/tree/nebulae/audio.
+- **Findings (pre-existing, NOT from this change):** (1) `_test_driver.gd` has a parse error
+  at line 27 ("standalone lambdas cannot be accessed") — NOT in the §4 mandatory list; left
+  alone, worth a look someday. (2) `_test_shield` flaked ONCE under load ("chaser destroyed
+  by deflect" — pinned frame-8 check, the known irregular-headless-delta class); 5/5 clean
+  reruns after. Candidate follow-up: convert that check to the dynamic deadline-window pattern.
+- Roadmap bumped to v14 with a new §0 handoff (this session). Next queue: R4 → R5b → R8 → M1.

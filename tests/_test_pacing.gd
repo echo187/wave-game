@@ -14,12 +14,54 @@ func check(label: String, got, want) -> void:
 		fails += 1
 	print("%-34s got %-7s want %-7s %s" % [label, got, want, "OK" if ok else "FAIL"])
 
+var backup := {}
+
+func wipe_saves() -> void:
+	# rule 6: this test runs a LIVE game (checkpoints write autosaves), so the
+	# disk is cleared at start and restored at exit - no test state left behind
+	var d := DirAccess.open("user://")
+	if d == null:
+		return
+	var names := ["highscore.save"]
+	for slot in range(1, 4):
+		names.append("save_%d.save" % slot)
+	for lane in range(1, 5):
+		names.append("autosave_%d.save" % lane)
+	for n in names:
+		if FileAccess.file_exists("user://" + n):
+			d.remove(n)
+
+func snapshot_saves() -> void:
+	backup.clear()
+	for slot in range(1, 4):
+		_backup_one("user://save_%d.save" % slot)
+	for lane in range(1, 5):
+		_backup_one("user://autosave_%d.save" % lane)
+	_backup_one("user://highscore.save")
+
+func _backup_one(p: String) -> void:
+	if FileAccess.file_exists(p):
+		var fr := FileAccess.open(p, FileAccess.READ)
+		if fr:
+			backup[p] = fr.get_as_text()
+			fr.close()
+
+func restore_saves() -> void:
+	wipe_saves()
+	for k in backup:
+		var fw := FileAccess.open(k, FileAccess.WRITE)
+		if fw:
+			fw.store_string(backup[k])
+			fw.close()
+
 func _initialize() -> void:
 	var scene = load("res://main.tscn")
 	if scene == null:
 		print("no main.tscn"); quit(1); return
 	main = scene.instantiate()
 	root.add_child(main)
+	snapshot_saves()
+	wipe_saves()
 	process_frame.connect(_on_frame)
 
 func kill_boss() -> void:
@@ -33,7 +75,7 @@ func _on_frame() -> void:
 		0:
 			main.start_game()
 			main.state = "game"
-			main.score = 600
+			main.score = 1400  # Game.BOSS_FIRST after the 2026-12-09 retune #2
 			phase = 1
 		1:
 			if main.boss != null:
@@ -47,7 +89,9 @@ func _on_frame() -> void:
 			if wait == 4:
 				kill_boss()
 			if main.boss == null and wait < 0:
-				var gap := mini(3000, 600 + 60 * main.level)
+				# literals mirror Game.BOSS_GAP_* (autoload ids don't resolve
+				# in -s script tests - see SESSION.md T1 gotchas)
+				var gap := mini(6000, 1400 + 150 * main.level)
 				check("level after boss1", main.level, 2)
 				check("threshold re-anchored", main.next_boss_score - main.score, gap)
 				phase = 3; wait = 240
@@ -97,6 +141,7 @@ func _on_frame() -> void:
 				check("load: threshold > score", main.next_boss_score > main.score, true)
 				if root.has_node("Meta"):
 					root.get_node("Meta").delete_autosave()  # test wrote none, but be safe
+				restore_saves()  # rule 6: leave the disk exactly as it was
 				if fails == 0:
 					print("PACING PASS")
 				else:

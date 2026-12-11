@@ -11,7 +11,7 @@ var hit_flash := 0.0
 var hp := 3
 var drop_type := "weapon"
 var drop_chance := 0.25
-var shard_base := 5
+var shard_base := 3  # R4 trim (-40%): essence economy rebalance
 var fire_timer := 50.0
 var phase := 0.0
 var base_y := 0.0
@@ -33,7 +33,6 @@ func entity_visual() -> Dictionary:
 	var hue := fposmod(0.13 + t * 0.05, 1.0)
 	return {"basis": Basis(Vector3.UP, t * 0.4) * Basis(Vector3.RIGHT, -0.5),
 			"col": Color.from_hsv(hue, 0.9, 1.0)}
-	fire_timer = 40.0 + randf() * 40.0
 
 func setup(lvl: int) -> void:
 	hp = 3 + (lvl - 1) / 2
