@@ -834,6 +834,15 @@ func _draw_game() -> void:
 	var xp_f := clampf(float(p.xp) / float(p.xp_to_next), 0.0, 1.0)
 	_bar(74.0, py + 58.0, 140.0, 10.0, xp_f, cyan)
 	draw_string(f, Vector2(222, py + 68), "%d/%d" % [p.xp, p.xp_to_next], HORIZONTAL_ALIGNMENT_LEFT, 110, 12, Color(0.7, 0.8, 1.0))
+	# R6: phase-shift charges — violet diamonds; the thin bar shows active time
+	var ph_on: bool = p.phase_timer > 0.0
+	var ph_lbl := Color.WHITE if ph_on else Color(0.75, 0.5, 1.0)
+	draw_string(f, Vector2(352.0, py + 68), "PHASE", HORIZONTAL_ALIGNMENT_LEFT, 70, 13, ph_lbl)
+	for i in p.phase_max:
+		var phf: bool = i < p.phase_charges
+		_pip(412.0 + i * 16.0, py + 64.0, 5.0, Color(0.25, 0.2, 0.35) if not phf else Color(0.75, 0.5, 1.0), phf)
+	if ph_on:
+		_bar(462.0, py + 59.0, 44.0, 9.0, clampf(p.phase_timer / p.PHASE_DUR, 0.0, 1.0), Color(0.75, 0.5, 1.0))
 	# --- bottom-right panel: lives / chrono / stamina (compact slab) ---
 	var qx := w - 232.0
 	draw_string(f, Vector2(qx + 6, py + 24), "LIVES", HORIZONTAL_ALIGNMENT_LEFT, 120, 13, lbl)

@@ -294,6 +294,7 @@ var _cage_cache := {}   # kind key -> edge-cage ArrayMesh (shared, read-only)
 var _sigils: Dictionary = {}    # G3.7: boss node -> sigil rig {ring1, ring2, flower}
 var _auras: Dictionary = {}     # P3: bulwark node -> shield-ring rig {ring1, ring2}
 var _shields: Dictionary = {}   # player node -> shield rig {root, bub, df, orb, mats}
+var _phantoms: Dictionary = {}  # player node -> phase-shift phantom rig {root, pa, pb, ma, mb} (R6)
 var _key_light: DirectionalLight3D   # G3.2b: plane-locked key light (facet contrast)
 var _fill_light: DirectionalLight3D  # G3.2b: dim cool fill from the opposite side
 # G3.5: the arena boundary as real 3-D geometry on the gameplay plane — a bright
@@ -745,12 +746,12 @@ func _sync_entity_proj() -> void:
 		if not is_instance_valid(n):
 			_ents.erase(n)
 			_sigils.erase(n)
-			_shields.erase(n)
+			_free_player_rigs(n)
 			continue
 		var mi: MeshInstance3D = _ents[n]
 		if not is_instance_valid(mi):
 			_ents.erase(n)
-			_shields.erase(n)
+			_free_player_rigs(n)
 			continue
 		var w := arena_to_world(n.position)
 		var kind := str(_ent_kind.get(n, {}).get("kind", "dart"))
@@ -809,6 +810,8 @@ func _sync_entity_proj() -> void:
 			_update_shield_rings(n, _auras[n])
 		if _shields.has(n):
 			_update_shield_rig(n, _shields[n])
+		if _phantoms.has(n):
+			_update_phantom_rig(n, _phantoms[n])
 
 # register/unregister a 2-D node's 3-D proxy; called from the owning node's
 # _ready / _exit_tree so spawns and frees wire themselves up automatically.
@@ -897,6 +900,9 @@ func register_entity(n: Node2D) -> void:
 	# nothing under it renders in 3-D mode - the bubble "went invisible").
 	if kind == "ship":
 		_shields[n] = _build_shield_rig()
+		# R6: the phase-shift duplicates are 3-D rig children too - the 2-D
+		# sierp draw is orphaned in floor mode exactly like the bubble was.
+		_phantoms[n] = _build_phantom_rig()
 	_ents[n] = mi
 	# _octa_span: meshes are now normalized to max-dim 2.0 at build time, so the
 	# scale denominator is constant - set once, no per-kind measurement needed.
@@ -1009,7 +1015,7 @@ func unregister_entity(n: Node2D) -> void:
 	_ents.erase(n)
 	_sigils.erase(n)
 	_auras.erase(n)
-	_shields.erase(n)
+	_free_player_rigs(n)
 
 # G3.2b: faceted mesh builder. Indexed meshes share vertices, so Godot averages
 # normals across faces and every facet of a solid shades identically -> the old
@@ -1158,6 +1164,10 @@ func _drop_mesh(t: String) -> ArrayMesh:
 			return _ship_mesh()  # sierpinski lattice
 		"stamina":
 			return _cube_mesh()
+		"phase":
+			# R6: a torus ring — the phase-shift mark, distinct from every other family
+			var td: Dictionary = _torus_data(1.0, 0.32, 36, 6)
+			return _faceted_mesh(td["verts"], td["faces"], [])
 		_:
 			return _solid_mesh_of("octa")  # weapon dart / xp gem / default
 
@@ -1343,6 +1353,69 @@ func _build_shield_rig() -> Dictionary:
 	rig.add_child(orb)
 	return {"root": rig, "bub": bub, "df": df, "orb": orb,
 			"bm": bm, "dm": dm, "om": om}
+
+# R6: PHANTOM RIG - two translucent violet ship duplicates flanking the player
+# while phase shift burns down. Same story as the shield rig: floor mode samples
+# bg3d_vp, so the player's 2-D sierp phantom draw never renders; these meshes
+# are the visible duplicates. Free-standing root (not a proxy child) because the
+# flank offsets are absolute arena positions, not ship-local ones.
+func _build_phantom_rig() -> Dictionary:
+	var rig := Node3D.new()
+	add_child(rig)
+	var out := {"root": rig}
+	for sfx in ["a", "b"]:
+		var mi := MeshInstance3D.new()
+		mi.mesh = _ship_mesh()
+		var m := _sigil_mat()
+		m.albedo_color = Color(0.72, 0.45, 1.0, 0.0)
+		m.emission = Color(0.72, 0.45, 1.0)
+		mi.material_override = m
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		rig.add_child(mi)
+		out["p" + sfx] = mi
+		out["m" + sfx] = m
+	return out
+
+func _update_phantom_rig(n: Node2D, p: Dictionary) -> void:
+	var rig: Node3D = p["root"]
+	var timer := float(n.get("phase_timer"))
+	var act: bool = timer > 0.0 and n.has_method("phantom_positions")
+	var pp: Array = n.phantom_positions() if act else []
+	act = act and pp.size() >= 2
+	rig.visible = act
+	if not act:
+		return
+	# same fade envelope + flicker the 2-D draw used, so both paths agree
+	var dur := float(n.PHASE_DUR)
+	var penv := clampf(minf((dur - timer) / 18.0, timer / 26.0), 0.0, 1.0)
+	var tms := float(Time.get_ticks_msec())
+	var rot := Basis(Vector3.UP, -float(n.facing))
+	# phantom hull runs at 0.7x the ship proxy (mirrors the 2-D 21px vs 30px)
+	var k := 42.0 * FLOOR_S / _octa_span
+	for i in 2:
+		var mi: MeshInstance3D = p["pa"] if i == 0 else p["pb"]
+		var m: StandardMaterial3D = p["ma"] if i == 0 else p["mb"]
+		# spread the flank offsets ~1.4x: at 1x the duplicates sit almost on top
+		# of the hull at floor scale and read as one messy cluster (cap26)
+		var pp2: Vector2 = n.position + (Vector2(pp[i]) - n.position) * 1.4
+		mi.global_position = arena_to_world(pp2) + Vector3.UP * FLOOR_LIFT
+		mi.basis = rot
+		mi.scale = Vector3.ONE * k
+		var fl := 0.30 + 0.12 * sin(tms * 0.03 + pp2.y * 0.2)
+		var a: float = clampf(fl * penv, 0.0, 0.6)
+		m.albedo_color = Color(0.72, 0.45, 1.0, a)
+		m.emission_energy_multiplier = 0.6 + a
+
+# Free the two free-standing player rigs (shield + phantoms) when their owner
+# goes away - their roots hang off the world node, not the freed proxy, so the
+# dictionary erase alone would strand them mid-flicker on screen.
+func _free_player_rigs(n: Node2D) -> void:
+	for d in [_shields, _phantoms]:
+		if d.has(n):
+			var root = d[n].get("root")
+			if root != null and is_instance_valid(root):
+				root.queue_free()
+			d.erase(n)
 
 # Curved wall strip: `segs` quads along an arc of half-angle `half` at radius
 # R, height H, centred on local -X, base at y=0. Per-face outward normals;

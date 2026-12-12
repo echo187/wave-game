@@ -36,6 +36,9 @@ func entity_visual() -> Dictionary:
 			b = Basis(Vector3.UP, t * 0.5) * Basis(Vector3.RIGHT, t * 0.72) * Basis(Vector3.FORWARD, t * 0.25)
 		"speed":
 			b = Basis(Vector3.UP, t * 0.42) * Basis(Vector3.RIGHT, t * 0.78)
+		"phase":
+			# R6: slow dreamy tumble — the ring rolls over its own axis
+			b = Basis(Vector3.UP, t * 0.3) * Basis(Vector3.FORWARD, t * 0.95)
 		_:
 			pass
 	return {"basis": b, "col": _color(),
@@ -72,6 +75,8 @@ func _color() -> Color:
 			return Color(0.35, 0.75, 1.0)
 		"stamina":
 			return Color(1.0, 0.62, 0.2)
+		"phase":
+			return Color(0.72, 0.45, 1.0)
 	return Color.WHITE
 
 func _label() -> String:
@@ -92,6 +97,8 @@ func _label() -> String:
 			return "EN"
 		"stamina":
 			return "ST"
+		"phase":
+			return "P"
 	return "?"
 
 func _draw() -> void:

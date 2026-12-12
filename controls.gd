@@ -43,6 +43,7 @@ const PAGE := [
 	["fire",       "FIRE / CHARGE",  "hold to charge, release to fire"],
 	["secondary",  "SECONDARY FIRE", "tap: volley · hold: charge shot (boss weapon)"],
 	["chrono",     "CHRONO",         "toggle bullet-time"],
+	["phase",      "PHASE SHIFT",    "spend a charge: phantom duplicates absorb fire"],
 	["shield",     "DEFLECTOR",      "hold: project the front shield"],
 	["pause",      "PAUSE",          "open the pause menu"],
 	["confirm",    "CONFIRM",        "menus: select / equip / buy"],
@@ -57,7 +58,7 @@ const PAGE := [
 
 # Defaults. shield (the R1 deflector) holds RMB; chrono is F-only since R2
 # (the RMB mirror was removed so R1 could claim RMB).
-var DEFAULTS := {
+const DEFAULTS := {
 	"move_up":    [{"kind": K_KEY, "code": KEY_W}, {"kind": K_KEY, "code": KEY_UP}],
 	"move_down":  [{"kind": K_KEY, "code": KEY_S}, {"kind": K_KEY, "code": KEY_DOWN}],
 	"move_left":  [{"kind": K_KEY, "code": KEY_A}, {"kind": K_KEY, "code": KEY_LEFT}],
@@ -69,6 +70,9 @@ var DEFAULTS := {
 	# simply pick this up on next launch (no version bump needed).
 	"secondary":  [{"kind": K_KEY, "code": KEY_E}],
 	"chrono":     [{"kind": K_KEY, "code": KEY_F}],
+	# R6: phase shift activation (Q). Added like "secondary" — _load() starts
+	# from DEFAULTS, so existing keybinds.json files pick this up automatically.
+	"phase":      [{"kind": K_KEY, "code": KEY_Q}],
 	"shield":     [{"kind": K_MOUSE, "code": MOUSE_BUTTON_RIGHT}],
 	"pause":      [{"kind": K_KEY, "code": KEY_ESCAPE}, {"kind": K_KEY, "code": KEY_P}],
 	"confirm":    [{"kind": K_KEY, "code": KEY_SPACE}, {"kind": K_KEY, "code": KEY_ENTER}],

@@ -39,6 +39,12 @@ var level := 1
 var xp_to_next := 60
 var trail_tick := 0
 var ghosts: Array = []
+# R6: PHASE SHIFT — charges banked from violet P drops; activating one
+# (default Q) summons phantom duplicates that soak enemy fire for PHASE_DUR.
+var phase_charges := 0
+var phase_max := 3
+var phase_timer := 0.0      # fixed-step ticks remaining while phasing
+const PHASE_DUR := 240.0    # 4 s on the 1/60 step
 
 # G3.2: 3-D proxy lifecycle (same self-registration pattern as octa_dart)
 func _ready() -> void:
@@ -87,6 +93,19 @@ func has_mod(id: String) -> bool:
 # --- R1: deflector API -------------------------------------------------------
 func deflector_up() -> bool:
 	return proj_hp > 0 and Controls.pressed("shield")
+
+# --- R6: phase-shift API -----------------------------------------------------
+# Where the two phantom duplicates hover while phase shift is active: flanking
+# the hull on the perpendicular, a touch behind, with a slow counter-wobble.
+func phantom_positions() -> Array:
+	if phase_timer <= 0.0:
+		return []
+	var ndir := Vector2.from_angle(facing)
+	var perp := ndir.orthogonal()
+	var tt := float(Time.get_ticks_msec()) * 0.001
+	var back := -ndir * 10.0
+	var wob := perp * (sin(tt * 3.0) * 5.0)
+	return [position + back + perp * 36.0 + wob, position + back - perp * 36.0 - wob]
 
 # Is a hit coming from inside the projected frontal cone?
 func is_frontal(from_pos: Vector2) -> bool:
@@ -161,6 +180,10 @@ func update() -> void:
 		invuln -= 1
 	if invincible > 0:
 		invincible -= 1
+	if phase_timer > 0.0:
+		phase_timer -= 1.0
+		if phase_timer < 0.0:
+			phase_timer = 0.0
 	if speed_boost > 0:
 		speed_boost -= 1
 	# --- shield recharge: regrow one point (Aegis makes it faster) ---
@@ -276,6 +299,14 @@ func _draw() -> void:
 		var rel: Vector2 = Vector2(g["pos"]) - position
 		var ga: float = float(g["a"])
 		Fx3d.sierp(self, rel, 16.0, spin, float(g["facing"]), hue, sat, val, 1.2, 0.0, 0.15 * ga, 0.25, 1)
+	# R6: phase-shift phantoms — violet duplicates that soak enemy fire.
+	# Fade in over 18 ticks, out over the last 26; flicker keeps them readable.
+	if phase_timer > 0.0:
+		var penv := clampf(minf((PHASE_DUR - phase_timer) / 18.0, phase_timer / 26.0), 0.0, 1.0)
+		for pp in phantom_positions():
+			var prel: Vector2 = pp - position
+			var fl := 0.30 + 0.12 * sin(Time.get_ticks_msec() * 0.03 + prel.x * 0.2)
+			Fx3d.sierp(self, prel, 21.0, spin * 1.7, facing, 0.78, 0.72, 1.0, 1.2, 0.0, fl * penv, 0.25, 1)
 	# translucent 3D bubble shield (brighter the fuller the shield is)
 	var shield_pulse := float(shield_hp) / float(maxi(1, shield_max)) * 0.6
 	Fx3d.bubble(self, off, 46.0, hue, sat, val, t * 0.4, shield_pulse)

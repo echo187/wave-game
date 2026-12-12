@@ -2507,6 +2507,15 @@ func _process(delta: float) -> void:
 	if state == "game" and player:
 		if Controls.just_pressed("chrono"):
 			chrono_on = (not chrono_on) and player.chrono > 0.5   # engage only with meter left
+		# R6: PHASE SHIFT — spend a banked charge (default Q) to summon phantom
+		# duplicates that absorb enemy fire for PHASE_DUR ticks.
+		if Controls.just_pressed("phase") and player.phase_charges > 0 and player.phase_timer <= 0.0:
+			player.phase_charges -= 1
+			player.phase_timer = player.PHASE_DUR
+			play_sound("powerup")
+			show_toast("PHASE SHIFT", Color(0.75, 0.5, 1.0), 1.2)
+			spawn_ring(player.position, Color(0.75, 0.5, 1.0), 12.0)
+			add_flash(Color(0.7, 0.5, 1.0), 0.25)
 		if chrono_on and player.chrono <= 0.5:
 			chrono_on = false   # meter empty: auto-OFF
 		if chrono_on:
@@ -2665,7 +2674,7 @@ func step_game() -> void:
 			if randf() < 0.10 or pu_drought >= 8:
 				pu_drought = 0
 				var pu := PowerUp.new()
-				var pool := ["weapon", "shield", "invincible", "speed", "xp", "health", "energy", "stamina"]
+				var pool := ["weapon", "shield", "invincible", "speed", "xp", "health", "energy", "stamina", "phase"]
 				pu.type = pool[randi() % pool.size()]
 				pu.game = self  # G3.3b
 				add_world(pu)
@@ -2822,6 +2831,9 @@ func step_game() -> void:
 					if randf() < 0.12 + 0.05 * Meta.rank_of("harvest"):
 						var rpool := ["energy", "health", "stamina"]
 						_spawn_drop(rpool[randi() % 3], e.position)
+					# R6: rare phase-shift charge from any kill
+					if randf() < 0.045:
+						_spawn_drop("phase", e.position)
 					# shockwave rings + white impact flash + colored burst
 					spawn_ring(e.position, Color(1.0, 1.0, 1.0), 8.0)
 					spawn_ring(e.position, Color(1.0, 0.0, 1.0), 14.0)
@@ -2899,6 +2911,21 @@ func step_game() -> void:
 			eb.queue_free()
 			enemy_bullets.erase(eb)
 			continue
+		# R6: phase-shift phantoms soak hostile fire — a bullet inside a
+		# phantom's radius is annihilated before it can reach the hull.
+		if player.phase_timer > 0.0:
+			var soaked := false
+			for pp in player.phantom_positions():
+				if eb.position.distance_to(pp) < 26.0:
+					soaked = true
+					break
+			if soaked:
+				eb.queue_free()
+				enemy_bullets.erase(eb)
+				play_sound("break")
+				spawn_sparks(eb.position, Color(0.75, 0.5, 1.0), 5)
+				spawn_ring(eb.position, Color(0.75, 0.5, 1.0), 5.0)
+				continue
 		if player.invuln == 0 and player.invincible == 0 and eb.position.distance_to(player.position) < 18.0:
 			if player.try_deflect(eb.position):
 				# R1: frontal shot deflected — cheaper sparks, no i-frames
@@ -3061,6 +3088,10 @@ func step_game() -> void:
 					player.chrono = minf(player.chrono_max, player.chrono + 72.0)
 				"stamina":
 					player.stamina = player.stamina_max
+				"phase":
+					# R6: bank a phase-shift charge (Q activates the duplicates)
+					player.phase_charges = mini(player.phase_max, player.phase_charges + 1)
+					show_toast("+1 PHASE  [%s]" % Controls.key_label("phase"), Color(0.75, 0.5, 1.0), 1.4)
 			pu.queue_free()
 			powerups.erase(pu)
 

@@ -1,8 +1,33 @@
 # Wave Game — Session State
-Last updated: 2026-12-12 (P8 DONE; stale "R8 boss data rows" pointer corrected — R8 already shipped).
+Last updated: 2026-12-12 (R6 phase shift shipped: powerup + 3-D phantom rig).
 Read this first after a context reset.
 
+## R6 — PHANTOM PHASE SHIFT: DONE (2026-12-12)
+- **Mechanic** (player.gd): Q (controls.DEFAULTS promoted to `const`, remapped in
+  controls.gd) burns a phase charge for PHASE_DUR=240f of intangibility; enemies
+  pass through; two violet Sierpinski duplicates flank the ship via
+  `phantom_positions()` (±39px perpendicular, facing-relative). Charges bank from
+  "phase" powerup drops (powerup.gd + main.gd `_spawn_drop("phase", …)` rare drop,
+  violet torus mesh + "P" glyph in world3d solid cache). HUD: PHASE pips ◆◆◇ +
+  drain bar (hud.gd) + toast.
+- **3-D phantom rig** (world3d.gd `_build_phantom_rig`/`_update_phantom_rig`):
+  floor mode samples bg3d_vp so the 2-D sierp draw never renders in 3-D (same
+  orphaned-layer story as the shield — see 3ff1fa4). Two free-standing rig roots
+  (absolute flank offsets, NOT proxy children), faceted ship mesh, unshaded
+  violet mats, alpha = same fade/flicker envelope as the 2-D draw, flank
+  offsets spread 1.4× (1× clustered on the hull — cap26 A/B).
+- **Leak fix**: `_free_player_rigs()` queue-frees shield+phantom roots on
+  unregister/invalid-entity (they hang off the world node; dict erase alone
+  stranded frozen rigs). NOTE: intermittent "4 ObjectDB leaked at exit" in
+  -s capture scripts reproduces on clean HEAD too — pre-existing harness flake.
+- **Harnesses**: tests/chk_phase_scene.gd/.tscn (scene boot — `-s` mode has no
+  autoloads; PASS, with early-abort net), tests/_cap25_*.gd capture A/Bs.
+  cap26 confirms violet duplicates flanking the hull on the floor.
+
 ## RESUME HERE (next session)
+1. **R6 follow-ups (queued with user)**: sigil/charge-shot FX polish → B7 save
+   versioning → ghost runs + achievements (Super Meat Boy style) → level-design
+   polish pass. Shield bubble translucency shipped in 3ff1fa4 (pre-R6).
 1. **P8 is DONE** (see §P8 below) — the whole P-phase table is complete.
 2. **R8 is ALREADY SHIPPED** (b157fbe, 2026-12-10): boss_base.gd + 5 new bosses wired
    end-to-end. The "R8 boss data rows" note in ROADMAP/SESSION was a stale pointer from a
