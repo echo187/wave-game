@@ -1,7 +1,8 @@
 # Sacred Geometry — Development Roadmap (v16 — slim, 2026-12-10)
 
 > **START HERE (next session):** §FORWARD ROADMAP at the bottom of this file +
-> SESSION.md. P1 floor + P2 combat are SHIPPED; the game plays. P3 next.
+> SESSION.md. P1–P8 all SHIPPED (3-D conversion + perf done); the content track
+> (R1–R8) is also complete. Next real item: M1 adaptive music / backlog B-items.
 
 How to read: **C** = effort (S/M/L) · **W/I** = impact (HIGH/MED/LOW) · 🟢 solid / 🟡 thin / 🔴 gap.
 **This file is the live roadmap.** Full history, completed-item specs, and the superseded
@@ -43,8 +44,11 @@ tap volley → hold-to-charge → cells trickle back → enemies drop cells → 
   appears from a wrong entry point.
 
 ### Start-of-next-session checklist
-1. Skim §0 + §2 work-order table. Next up: **R8** (boss overhaul + 5 new bosses, L-XL —
-   the finale). Dependencies R5a/R5b/R4/R7 are ALL done; the shared boss base class is step 1.
+1. Skim §0 + §2 work-order table. ~~R8 next~~ — **R8 SHIPPED 2026-12-10 (b157fbe)**:
+   boss_base.gd shared brain + 5 new bosses (hydra/titan/prism/choir/monolith), all wired
+   into main.gd spawns/patterns/weapons; `_test_r8_bosses` re-verified green 2026-12-12.
+   Remaining content-track item: **M1 adaptive music** (prefaced by backlog B2 volume
+   sliders) or a backlog B-item of choice.
 2. Read §5 lessons BEFORE writing tests or editing economy code — several cost debugging cycles.
 3. Test entry points per §4. The driver runs via its SCENE, never as a script.
 
@@ -225,7 +229,7 @@ No known bugs outstanding. R1/R2 numbers still want a live playtest sign-off (D2
 |---|---|---|---|---|
 | 11 | 7 enemy types | `triangle_chaser.gd` etc. | 🟡 | no formations/dodging — backlog |
 | 12 | Enemy bullets | `enemy_bullet.gd` | 🟢 | — |
-| 13 | 3 bosses × 3 phases × 4 patterns | `boss*.gd` | 🟢 | fuel drops from boss kills (R5b); **+5 bosses + overhaul** planned (R8, L-XL) |
+| 13 | bosses × 3 phases × 4 patterns | `boss*.gd` | 🟢 | fuel drops from boss kills (R5b); **R8 SHIPPED (b157fbe): shared `boss_base.gd` + 8 bosses** (3 legacy + hydra/titan/prism/choir/monolith) |
 | 14 | Wave / spawn director + boss cadence | `main.gd` | 🟢 | **REWORKED 2026-12-09**: escort rule (after 3rd boss), first double-boss ~stage 10, double+escort after, bosses become standard enemies after 15 hits, wider points between bosses |
 
 ### Economy & progression
@@ -266,9 +270,9 @@ No known bugs outstanding. R1/R2 numbers still want a live playtest sign-off (D2
 | — | ~~R1~~ dual shields (aegis + hold-RMB deflector) | M | HIGH | ✅ 2026-12-10 |
 | — | ~~R2~~ chrono toggle + bigger pool (180/20/16) | S | MED | ✅ 2026-12-10 |
 | — | ~~R5a~~ weapon selector fix (live-player equip) | M | HIGH | ✅ 2026-12-10 |
-| 4 | **R4** essence rebalance + sinks | M | HIGH | open |
-| 5 | **R5b** boss-weapon unique fuel (table-driven) | M | HIGH | open |
-| 6 | **R8** boss overhaul + 5 new bosses | L-XL | HIGH | open — finale |
+| 4 | ~~R4~~ essence rebalance + sinks | M | HIGH | ✅ 2026-12-10 |
+| 5 | ~~R5b~~ boss-weapon unique fuel (table-driven) | M | HIGH | ✅ 2026-12-10 (+R5c) |
+| 6 | ~~R8~~ boss overhaul + 5 new bosses | L-XL | HIGH | ✅ 2026-12-10 (b157fbe) — verified green 2026-12-12 |
 | 7 | **M1** adaptive music intensity (normal waves) | M–L | MED–HIGH | open — biggest presentation gap |
 | — | ~~R3~~ high score derived from slots + autosave | S | HIGH | ✅ 2026-12-10 |
 | — | ~~R6~~ mouse menus + themed cursor + wheel/RMB | M | MED | ✅ 2026-12-10 |
@@ -340,7 +344,12 @@ Original spec (kept for reference): · C M · W HIGH
   (fuel → weapon → drop source → price) so R8's 5 weapons are pure data. Balance: keep 2×
   boss bonus; fuel makes spam costly. (D3 open: starting grant, burst size, prices.)
 
-### R8 — Boss roster expansion: 5 new bosses + overhaul · C L-XL · W HIGH (finale)
+### ~~R8 — Boss roster expansion: 5 new bosses + overhaul~~ · ✅ SHIPPED 2026-12-10 (b157fbe)
+
+**Shipped**: `boss_base.gd` shared brain + boss_hydra/titan/prism/choir/monolith.gd; 8
+BOSS_WEAPONS ids + FUEL_ROWS rows; spawn/pattern/fire-match arms wired in main.gd;
+`tests/_test_r8_bosses.gd` (fuel-table consistency, per-boss patterns/2× identity, elite
+form, starter packs) green — re-run verified 2026-12-12. Original spec follows.
 
 Depends on R5a/R5b + R4 + R7. First step: extract a **shared boss base class** (phase /
 pattern / telegraph / drops) from the 3 existing bosses so all 8 share one brain; per-boss
@@ -602,12 +611,14 @@ lance/void 40, ebullet 36; chasers read at 68. Harness: `tests/_cap_p2_combat.gd
 | P7 | Legacy 2-D path retirement decision | S | LOW | **DONE 2026-12-12: KEPT as escape hatch** — future 2-D level may reuse it; pre-3-D backups in `G:\wave-game\`; details in SESSION.md §P7 |
 | P8 | Performance pass on 3-D | M | MED | **DONE 2026-12-12** — audit: pooling fine, stars/glow negligible; spawn churn fixed via shared solid+cage mesh cache in world3d.gd (0.25 → 0.071 ms/spawn). 720p/1440p stress: 7.4 ms avg w/ particles on, 2.6–2.9 ms off; realistic combat ~4.1–4.8 ms (200+ fps). Numbers in SESSION.md §P8, harness tests/_perf_p8.gd |
 
-Then back to the content track from the v15 list (R8 boss data rows are
-unblocked; the economy loop is complete).
+The content track is complete too (R8 shipped 2026-12-10, b157fbe — the "R8 boss data
+rows" pointer in old session notes was stale; verified green 2026-12-12). Remaining
+content-track work: **M1 adaptive music** (prefaced by backlog B2 volume sliders),
+backlog B-items, and the D2 live-playtest sign-off.
 
 **Parked ideas** (see SESSION.md): level-completion transition layer effects
 (2026-12-12, user request) + sigil types tied to boss weapon drops — pair
 naturally if the transition goes sigil-themed.
 
-**Starting point**: SESSION.md §RESUME HERE + this table. P-table complete —
-next unblocked item is R8 boss data rows (content track).
+**Starting point**: SESSION.md §RESUME HERE + this table. P-table complete AND R8 shipped
+— pick from M1 / backlog B-items / parked ideas (see SESSION.md §RESUME HERE).

@@ -53,9 +53,11 @@ func _on_frame() -> void:
 		# phase 30 set -> early return forever -> watchdog skips phase 30).
 		if not _cleanup_timer_id:
 			print("ALL OK" if fails == 0 else "FAILS: %d" % fails)
+			# create_timer() is already running - calling .start() on the
+			# SceneTreeTimer it returned was an invalid-call script error on
+			# every run (timeout still fired, so it only ever looked scary).
 			_cleanup_timer_id = create_timer(0.05, false)
 			_cleanup_timer_id.timeout.connect(_cleanup)
-			_cleanup_timer_id.start()
 		return
 	f += 1
 	if f > 6000:

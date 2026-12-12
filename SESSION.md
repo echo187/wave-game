@@ -1,10 +1,20 @@
 # Wave Game — Session State
-Last updated: 2026-12-12 (P8 DONE — P-phase table complete). Read this first after a context reset.
+Last updated: 2026-12-12 (P8 DONE; stale "R8 boss data rows" pointer corrected — R8 already shipped).
+Read this first after a context reset.
 
 ## RESUME HERE (next session)
 1. **P8 is DONE** (see §P8 below) — the whole P-phase table is complete.
-2. Next up: **R8 boss data rows** (content track, unblocked since P4).
-   Everything else on the forward roadmap is parked-idea territory.
+2. **R8 is ALREADY SHIPPED** (b157fbe, 2026-12-10): boss_base.gd + 5 new bosses wired
+   end-to-end. The "R8 boss data rows" note in ROADMAP/SESSION was a stale pointer from a
+   pre-b157fbe handoff — verified 2026-12-12: 8 boss scripts on disk, 8 BOSS_WEAPONS ids,
+   FUEL_ROWS + fire-match arms in main.gd, `tests/_test_r8_bosses.gd` exit=0 ALL OK.
+3. Real next candidates (pick with the user):
+   - **M1 adaptive music** intensity for normal waves (biggest presentation gap; wants
+     backlog **B2 volume sliders** first-ish, and mind boundary refactor B12).
+   - **Backlog B-items**: B1 powerup tiers/rarity, B3 archetypes 8–10, B4 set-pieces…
+   - **Parked ideas** (below): level-completion transition + sigil drop types — the sigil
+     one now has 8 boss weapons to attach to.
+   - **D2**: live playtest sign-off on shield/chrono numbers.
 
 ## NEW IDEA — parked 2026-12-12 (user request)
 - **Transition layer effects per level completion**: a distinct visual/audio
