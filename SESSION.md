@@ -1,5 +1,5 @@
 # Wave Game — Session State
-Last updated: 2026-12-10 EOD (post-P2 — game plays). Read this first after a context reset.
+Last updated: 2026-12-12 EOD (post-P3 — enemy mesh treatments shipped). Read this first after a context reset.
 
 ## Where we are
 Godot 4.7 game at c:\wave-game — fixed-step (1/60) arcade wave shooter.
@@ -10,9 +10,14 @@ Godot 4.7 game at c:\wave-game — fixed-step (1/60) arcade wave shooter.
 - P2: swept bolt collision (segment-sphere, hit_radius per kind), plane-locked
   particles, bullet altitude lift, homing trails redraw. Details: roadmap.md
   §P2 + §FORWARD ROADMAP (v16).
-- **Next: P3** — enemy mesh treatments (striker dive arcs, mine proximity
-  pulse, bulwark shield ring). Hard rule carried forward: entity proxies
-  ≥24px at floor cam or they're invisible (SESSION §sub-pixel).
+- P3: enemy mesh treatments SHIPPED — striker dive arcs (enter state with
+  eased altitude lift toward hold spot), merkaba mine proximity pulse
+  (PULSE_R=220, throb + warm tint), bulwark shield ring with hit flare.
+  Verified: sim diagnostics green (_cap_p3_enemies.gd prints state/lift/dist)
+  + in-play feel confirmed by user 2026-12-12. Captures: _cap_p3_{dive,
+  pulse,ring}.png. Hard rule still in force: proxies ≥24px at floor cam
+  (SESSION §sub-pixel).
+- **Next: P4** — bosses onto boss_base.
 
 Sim stays 2-D internally (arena px, Node2D positions) so the deterministic test
 harness works; rendering is all Node3D under world3d. world3d.sim_t is written by
@@ -50,8 +55,17 @@ fov 62. Chasers read fine because they're 68px. Current sizes: default/hyper 44,
 charge 52, lattice 48, lance/void 40, ebullet 36. Debug harness kept at
 tests/_cap_p2_combat.gd (saves _cap_p2_*.png; window resized to 1280x720).
 
+## P3 — DONE (2026-12-12): enemy mesh treatments
+- Striker: prism proxy enters on a dive arc — `state=enter` eases altitude
+  lift (0.15 → 0) toward hold_x, then behaves as before. prism_striker.gd.
+- Mine: merkaba wireframe pulses when player is inside PULSE_R=220
+  (scale throb + colour warms); dist diagnostics confirmed 140-155px in capture.
+- Bulwark: shield ring mesh flare on hit. merkaba_mine.gd / world3d.gd.
+- Test seam: world3d.particle_arc_lift(frac) extracted from _sync_particles
+  so _test_p2_combat can verify the spark arc law headlessly.
+
 ## Next up (from roadmap P-phases)
-P3 — enemies in 3-D · P4 — bosses onto boss_base · P5 — pickups/particles/HUD
+P4 — bosses onto boss_base · P5 — pickups/particles/HUD
 
 ## Gotchas
 - add_world() puts 2-D entities under bt_vp; add_world3d() under world3d. Meshes
@@ -60,4 +74,12 @@ P3 — enemies in 3-D · P4 — bosses onto boss_base · P5 — pickups/particle
 - `grep -E FAIL` matches summary labels ("FAILS: 0") — count `**FAIL**` markers.
 - check-only --script false-positives on autoloads (Identifier not found: Meta);
   full headless run is the only reliable parse check for main.gd.
+- **HEADLESS DISCARDS MultiMeshInstance READBACKS**: this Godot 4.7.2 build
+  returns zero transforms from get_instance_transform() after set_instance_
+  transform() when running --headless (correct values windowed). Never assert
+  on MultiMesh readback in headless tests — verify the math function directly
+  (see particle_arc_lift pattern). This was the true cause of the old P2
+  spark-arc test "failure" (it only ever passed windowed).
 - Sandbox cwd differs from terminal tool cwd — use absolute paths in python tool.
+- view_image only reads inside the chat sandbox dir: copy PNGs from c:\wave-game
+  into the conversation sandbox before viewing.
