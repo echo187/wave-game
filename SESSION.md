@@ -330,3 +330,35 @@ P4 — bosses onto boss_base · P5 — pickups/particles/HUD
   frame-trace with instance_id tagging before believing anything is broken).
 - `tests/_cap27_chargefx.gd` pattern: tag particles via `set_meta`/instance_id
   to track one across frames; `p.size` is the cheapest filter for a spawn type.
+
+## B8 — DONE (2026-12-12): run stats + achievements (the RECORD)
+- `records.gd` — new `Rec` autoload, own file `user://records.save` (profile
+  data, NOT slot data: loading/deleting slots never touches it). B7 discipline:
+  ver stamp, junk-tolerant load, newer-game file freezes BOTH directions.
+- Three explicit buckets, no mirroring: `stats` (lifetime), `peaks` (lifetime
+  bests via `peak()`), `run` (this-run, cleared by `run_start()`).
+- 15-achievement roster judged from ONE `_check()` scan; `src` picks the
+  bucket ("life"/"peak"/"run"). `drain_unlocks()` feeds main's golden toasts.
+- main.gd hooks: combo/score/wave peaks, per-type kills (`note_kill` maps
+  script basenames via KILL_KEYS), shards/phases/charges, playtime (60 fixed
+  steps = 1s), `run_start`/`run_end`, save on close/focus-out, title "record"
+  option -> menu_mode dispatch with back handling.
+- hud.gd: RECORD screen (achievement ladder + 11-row service record),
+  game-over delta line `KILLS/WAVE/BEST CHAIN + ★N NEW`.
+- Layout fixes found by capture: progress cells k-compacted past 10k
+  (`_fmt_prog`); `* NEW HIGH SCORE *` moved 460->392 (collided with the
+  essence rows) and PRESS-to-hangar restored outside the `if new_record` block.
+- Tests: `tests/_test_records.gd` (50 checks, FAILS: 0 — unlock-once, run
+  isolation, peak dual-write, round-trip, junk tolerance, freeze, kill_key);
+  `_test_save_ver` + `_test_highscore` re-run green (they instantiate main.tscn
+  so they double as the main.gd parse check). Captures: `_cap28_record.gd`,
+  `_cap29_gameover.gd` (snapshots/restores user://*.save — _game_over writes
+  the autosave).
+- Gotchas re-confirmed: `-s` scripts can't resolve autoload identifiers at
+  compile time — `root.get_node("Rec")`; game-over capture harness spams
+  `player.invincible` nil errors because start_game was never called (harness
+  artifact, not a game bug).
+
+## B8 next-up
+Ghost REPLAY (SMB-style ghost ships) needs a deterministic sim — B9 territory.
+Queue: level polish pass, then whatever the roadmap says after B8.

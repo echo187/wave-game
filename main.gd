@@ -144,6 +144,7 @@ var toast_col := Color.WHITE
 var toast_t := 0.0
 var toast_dur := 2.0
 var time_scale := 1.0
+var play_tick := 0   # B8: fixed-step second counter feeding Rec playtime
 var lives := 3
 var continues := 3
 var chrono_active := false
@@ -187,6 +188,9 @@ func register_kill(base_points: int, at: Vector2, col: Color) -> void:
 	combo_pop = 1.0
 	combo_max = maxi(combo_max, combo)
 	score += base_points * combo_mult()
+	# B8: chains and score peaks feed the RECORD's achievements live
+	Rec.peak("combo_peak", combo)
+	Rec.peak("score_peak", score)
 	# R3: sanity-clamp so score can never overflow or run away
 	score = mini(score, Game.SCORE_CAP)
 	# pitch climbs with the chain so escalation is audible, not just numeric
@@ -289,6 +293,7 @@ func _notification(what: int) -> void:
 	# live. Closing from the title/hangar menu must never clobber the autosave
 	# (e.g. a fresh NEW GAME's zero state must not erase the last run).
 	if what == NOTIFICATION_WM_CLOSE_REQUEST:
+		Rec.save_records()   # B8: cheap insurance for pending unlocks
 		if (state == "game" or state == "paused") and player:
 			Meta.save_autosave(self)
 	elif what == NOTIFICATION_APPLICATION_FOCUS_OUT:
@@ -298,6 +303,7 @@ func _notification(what: int) -> void:
 			player.charging = false
 			player.charge = 0.0
 			_cancel_sec_charge()  # R5c: a wound secondary never fires post-alt-tab
+			Rec.save_records()   # B8
 			Meta.save_autosave(self)
 			state = "paused"
 
@@ -748,6 +754,7 @@ func _game_over(play_crash: bool) -> void:
 		if world3d != null and player:
 			world3d.flash_light(player.position, Color(1.0, 0.42, 0.3), 0.4, 0.7, 1.6)
 	last_essence_earned = run_essence
+	Rec.run_end()   # B8: run tally + persistence (give-up counts as a finished run)
 	Meta.save_autosave(self)  # safety net: keep the last state recoverable
 	# R3: the run autosaves just above, so refresh the derived high score from
 	# the save slots + autosave; beating the previous saved best flags the record.
@@ -1226,7 +1233,7 @@ func _apply_loadout_stats() -> void:
 # Title-screen options: entering a run + global settings. The hangar (ship
 # systems) is reached via the HANGAR entry, not mixed in here.
 func title_options() -> Array:
-	return ["new_game", "load", "hangar", "difficulty", "mode", "overclock", "settings"]
+	return ["new_game", "load", "hangar", "record", "difficulty", "mode", "overclock", "settings"]
 
 # Hangar options: ship-side management only. Mid-run (state "hangar") you can
 # also resume + save the live run; EQUIPMENT only exists while a run is live
@@ -1250,6 +1257,13 @@ func _handle_hangar_input(kc: int) -> void:
 
 # R6: acts core (see _handle_pause_acts)
 func _handle_hangar_acts(acts: Array) -> void:
+	if menu_mode == "record":
+		# B8: the RECORD screen is read-only - any of back/confirm leaves it
+		if acts.has("back") or acts.has("confirm"):
+			menu_mode = "main"
+			confirm_opt = ""
+			play_sound("pickup")
+		return
 	if menu_mode == "shop":
 		_handle_shop_acts(acts)
 		return
@@ -1352,6 +1366,11 @@ func _select_option(opt: String) -> void:
 		"settings":
 			confirm_opt = ""
 			open_settings(state)
+		"record":
+			# B8: the RECORD screen rides the title's menu_mode dispatch
+			confirm_opt = ""
+			menu_mode = "record"
+			play_sound("pickup")
 		"save":
 			confirm_opt = ""
 			menu_mode = "save"
@@ -1888,6 +1907,8 @@ func start_game() -> void:
 	pu_drought = 0
 	run_essence = 0
 	last_continue_cost = 0
+	play_tick = 0
+	Rec.run_start()   # B8: fresh run counters for the game-over deltas
 	lives = int(Game.total_mult("lives")) + Meta.rank_of("secondwind")
 	continues = int(Game.total_mult("continues")) + Meta.rank_of("continuum")
 	var sb := int(Game.total_mult("shield_bonus"))
@@ -1962,6 +1983,8 @@ func fire_secondary_charge() -> void:
 		show_toast("%s CHARGE NEEDS %d CELLS — HAVE %d" % [Game.BOSS_WEAPONS[wid]["name"], cost, Meta.fuel_count(wid)], Color(1.0, 0.55, 0.35), 1.6)
 		return
 	Meta.add_fuel(wid, -cost)
+	Rec.note("charges")
+	Rec.note_run("charges_run")
 	play_sound("charge_shot")
 	var a: float = player.facing
 	var muzzle: Vector2 = player.position + Vector2.from_angle(a) * 26.0
@@ -2383,6 +2406,11 @@ func _collect_shard(s) -> void:
 	var val := int(float(s.value) * Game.total_mult("essence") * (player.essence_mult() if player else 1.0))
 	Meta.essence += val
 	run_essence += val
+	# B8: shard + essence feed the RECORD (lifetime totals + run counters)
+	Rec.note("essence_total", val)
+	Rec.note("shards_total")
+	Rec.note_run("shards")
+	Rec.note_run("essence_run", val)
 	play_sound("essence")
 	# celebratory burst: expanding ring + cyan sparks + white core flash
 	spawn_ring(s.position, Color(0.5, 0.9, 1.0), 6.0)
@@ -2567,6 +2595,8 @@ func _process(delta: float) -> void:
 		if Controls.just_pressed("phase") and player.phase_charges > 0 and player.phase_timer <= 0.0:
 			player.phase_charges -= 1
 			player.phase_timer = player.PHASE_DUR
+			Rec.note("phases")
+			Rec.note_run("phases_run")
 			play_sound("powerup")
 			show_toast("PHASE SHIFT", Color(0.75, 0.5, 1.0), 1.2)
 			spawn_ring(player.position, Color(0.75, 0.5, 1.0), 12.0)
@@ -2690,6 +2720,17 @@ func step_game() -> void:
 	# time, not wall time) while the 3-D floor mode is on.
 	if world3d != null and world3d.mode_3d:
 		world3d.sim_t += STEP
+
+	# B8: playtime (the sim is fixed-step, so 60 steps = exactly one second)
+	play_tick += 1
+	if play_tick >= 60:
+		play_tick = 0
+		Rec.note("play_seconds")
+	# B8: achievement unlocks answer with a golden toast (SMB's "you got it!"
+	# moment) - drained once per step so an unlock mid-firefight still lands
+	for ach in Rec.drain_unlocks():
+		show_toast("★ %s" % String(ach["name"]).to_upper(), Color(1.0, 0.85, 0.3), 2.4)
+		play_sound("level_up")
 
 	# mouse aim: recompute the world point under the cursor every step so it stays
 	# true through camera shake/roll; keyboard facing takes over when the mouse idles
@@ -2860,6 +2901,7 @@ func step_game() -> void:
 						add_world(m)
 						enemies.append(m)
 				if not e.active and not (e is WaveWall):
+					Rec.note_kill(e)   # B8: a real death, by this enemy's type
 					e.queue_free()
 					enemies.erase(e)
 					play_sound("boom")
@@ -2946,6 +2988,7 @@ func step_game() -> void:
 					e.check_hit(player.position)
 					spawn_sparks(hp, Color(1.0, 0.6, 0.5), 6)
 				else:
+					Rec.note_kill(e)   # B8: the deflector's kill counts too
 					e.queue_free()
 					enemies.erase(e)
 			elif player.shield_hp > 0:
@@ -3018,7 +3061,9 @@ func step_game() -> void:
 			boss.queue_free()
 			boss = null
 			register_kill(1000, boss_pos, Color(1.0, 0.9, 0.4))
+			Rec.note("boss_kills")
 			level += 1
+			Rec.peak("level_peak", level)   # B8
 			# R5b: every boss kill drops a guaranteed burst of ITS OWN fuel —
 			# the table is the only source, so R8 bosses need no new code here
 			spawn_fuel_drop(boss_pos, boss_weapon, 12)
@@ -3088,7 +3133,9 @@ func step_game() -> void:
 			boss2.queue_free()
 			boss2 = null
 			register_kill(1000, b2_pos, Color(1.0, 0.9, 0.4))
+			Rec.note("boss_kills")
 			level += 1
+			Rec.peak("level_peak", level)   # B8
 			next_boss_score = score + boss_gap()
 			Meta.save_autosave(self)
 			play_sound("level_up")

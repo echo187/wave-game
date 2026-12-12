@@ -163,6 +163,9 @@ func _draw() -> void:
 			if game.menu_mode == "load" or game.menu_mode == "save":
 				_draw_title_bg()
 				_draw_menu_slots(game.menu_mode == "load")
+			elif game.menu_mode == "record":
+				# B8: the RECORD screen hangs off the title's menu_mode dispatch
+				_draw_record()
 			else:
 				_draw_title_screen()
 		"hangar":
@@ -391,6 +394,7 @@ func _draw_title_screen() -> void:
 		"new_game": ["NEW GAME", "start fresh  -  0 essence, 0 upgrades"],
 		"load": ["LOAD GAME", "restore a saved run"],
 		"hangar": ["HANGAR", "ship bay: equipment / weapons / upgrades"],
+		"record": ["RECORD", "achievements + lifetime service record"],
 		"difficulty": ["DIFFICULTY", "cycle: easy / normal / hard"],
 		"mode": ["MODE", "cycle: standard / hyper"],
 		"overclock": ["OVERCLOCK", "hyper only: push the speed further"],
@@ -445,6 +449,71 @@ func _draw_option_rows(opts: Array, labels: Dictionary, y0: float, row_h: float,
 			desc = "PRESS AGAIN TO CONFIRM"
 		draw_string(f, Vector2(192.0, y + 15.0), desc, HORIZONTAL_ALIGNMENT_LEFT, 320, 13, Color(0.6, 0.7, 0.85))
 		y += row_h
+
+# progress cell: k-compacted past 10k so "25000/25000" doesn't clip the column
+func _fmt_prog(cur: int, goal: int) -> String:
+	if goal >= 10000:
+		return "%dk/%dk" % [cur / 1000, goal / 1000]
+	return "%d/%d" % [cur, goal]
+
+func _draw_record() -> void:
+	# B8: ACHIEVEMENTS + SERVICE RECORD (title -> RECORD). Read-only; BACK
+	# returns to the title. Achievement state lives in Rec (user://records.save)
+	# and survives NEW GAME — it is a profile record, not a slot record.
+	_draw_title_bg()
+	var f := ThemeDB.fallback_font
+	var cx := float(Game.WIDTH) / 2.0
+	var pulse := 0.6 + 0.4 * sin(Time.get_ticks_msec() * 0.003)
+	var tc := Color(1.0, 1.0, 1.0)
+	tc.a = pulse
+	_center(f, cx, 92.0, "R E C O R D", 38, tc)
+	_center(f, cx, 122.0, "achievements are permanent — they outlive new games and save slots", 14, Color(0.7, 0.75, 1.0))
+	var got := 0
+	for a in Rec.ACH:
+		if bool(Rec.progress(a)["have"]):
+			got += 1
+	_center(f, cx, 146.0, "%d / %d unlocked" % [got, Rec.ACH.size()], 15, Color(1.0, 0.85, 0.35))
+	# left column: the achievement ladder
+	draw_string(f, Vector2(120.0, 190.0), "ACHIEVEMENTS", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(0.0, 1.0, 1.0))
+	var y := 218.0
+	for a in Rec.ACH:
+		var pr: Dictionary = Rec.progress(a)
+		var have: bool = bool(pr["have"])
+		var nc := Color(1.0, 0.85, 0.3) if have else Color(0.62, 0.68, 0.8)
+		draw_string(f, Vector2(140.0, y), ("★ " if have else "◇ ") + String(a["name"]), HORIZONTAL_ALIGNMENT_LEFT, 320, 15, nc)
+		draw_string(f, Vector2(158.0, y + 15.0), String(a["desc"]), HORIZONTAL_ALIGNMENT_LEFT, 300, 12, Color(0.5, 0.58, 0.72))
+		var pc := Color(0.55, 0.9, 0.6) if have else Color(0.6, 0.68, 0.82)
+		draw_string(f, Vector2(480.0, y), _fmt_prog(int(pr["cur"]), int(pr["goal"])), HORIZONTAL_ALIGNMENT_RIGHT, 90, 14, pc)
+		y += 32.0
+	# right column: the lifetime service record
+	var sx := 640.0
+	draw_string(f, Vector2(sx, 190.0), "SERVICE RECORD", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(0.0, 1.0, 1.0))
+	var pk: Dictionary = Rec.peaks
+	var mins := int(Rec.stat_of("play_seconds")) / 60
+	var secs := int(Rec.stat_of("play_seconds")) % 60
+	var rows := [
+		["enemies destroyed", str(Rec.stat_of("kills"))],
+		["bosses destroyed", str(Rec.stat_of("boss_kills"))],
+		["best chain", str(int(pk.get("combo_peak", 0)))],
+		["best score", "%d" % int(pk.get("score_peak", 0))],
+		["best wave reached", str(int(pk.get("level_peak", 0)))],
+		["essence earned", str(Rec.stat_of("essence_total"))],
+		["shards recovered", str(Rec.stat_of("shards_total"))],
+		["runs flown", str(Rec.stat_of("runs"))],
+		["playtime", "%dm %02ds" % [mins, secs]],
+		["phase shifts used", str(Rec.stat_of("phases"))],
+		["charge shots fired", str(Rec.stat_of("charges"))],
+	]
+	var ry := 218.0
+	for r in rows:
+		draw_string(f, Vector2(sx + 20.0, ry), String(r[0]), HORIZONTAL_ALIGNMENT_LEFT, 260, 14, Color(0.62, 0.7, 0.85))
+		draw_string(f, Vector2(sx + 420.0, ry), String(r[1]), HORIZONTAL_ALIGNMENT_RIGHT, 100, 14, Color(0.9, 0.95, 1.0))
+		ry += 26.0
+	if Rec.frozen and Rec.last_load_error != "":
+		_center(f, cx, 640.0, "records file from a newer build — achievements paused until you update", 13, Color(1.0, 0.6, 0.4))
+	var ic := Color(1.0, 1.0, 1.0)
+	ic.a = pulse
+	_center(f, cx, 686.0, "%s  BACK  TO  TITLE" % Controls.key_label("back").to_upper(), 16, ic)
 
 func _draw_menu_main() -> void:
 	# the ship bay: procedurally generated hangar interior with a docked ship
@@ -1076,11 +1145,22 @@ func _draw_gameover() -> void:
 	var ec := Color(0.5, 0.85, 1.0)
 	_center(f, cx, 452.0, "+%d ESSENCE" % game.last_essence_earned, 18, ec)
 	_center(f, cx, 476.0, "TOTAL ESSENCE  %d" % Meta.essence, 14, Color(0.6, 0.7, 0.85))
+	# B8: this run's deltas + how many achievements it just unlocked
+	var nnew := Rec.run_unlocked.size()
+	var sum := "KILLS %d   WAVE %d   BEST CHAIN %d" % [int(Rec.run.get("kills_run", 0)), int(Rec.run.get("level_peak", 0)), int(Rec.run.get("combo_peak", 0))]
+	if nnew > 0:
+		var gold := Color(1.0, 0.85, 0.3)
+		gold.a = 0.6 + 0.4 * sin(Time.get_ticks_msec() * 0.006)
+		sum += "   \u2605 %d NEW" % nnew
+		_center(f, cx, 500.0, sum, 15, gold)
+	else:
+		_center(f, cx, 500.0, sum, 15, Color(0.7, 0.85, 1.0))
 	if new_record:
+		# banner sits ABOVE the score line - 460 collided with the essence rows
 		var r := Color(1.0, 0.85, 0.0)
 		r.a = 0.6 + 0.4 * sin(Time.get_ticks_msec() * 0.006)
-		_center(f, cx, 460.0, "* NEW HIGH SCORE *", 20, r)
-		_center(f, cx, 520.0, "PRESS  %s  TO  RETURN  TO  HANGAR" % Controls.key_label("confirm").to_upper(), 20, Color(0.8, 0.8, 1.0))
+		_center(f, cx, 392.0, "* NEW HIGH SCORE *", 20, r)
+	_center(f, cx, 520.0, "PRESS  %s  TO  RETURN  TO  HANGAR" % Controls.key_label("confirm").to_upper(), 20, Color(0.8, 0.8, 1.0))
 	_center(f, cx, 548.0, "%s  for  instant  retry" % Controls.key_label("retry").to_upper(), 15, Color(0.6, 0.7, 0.85))
 	_center(f, cx, 576.0, "run  autosaved  -  recover  it  from  LOAD  GAME", 13, Color(0.55, 0.65, 0.8))
 	# R6: mouse buttons mirroring the two keyboard exits (confirm -> hangar,
