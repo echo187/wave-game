@@ -262,6 +262,14 @@ tests/_cap_p2_combat.gd (saves _cap_p2_*.png; window resized to 1280x720).
 ## Next up (from roadmap P-phases)
 P4 — bosses onto boss_base · P5 — pickups/particles/HUD
 
+## R6.5 — DONE (2026-12-12): charge-shot FX
+- Wind-up tell: `spawn_converge` motes stream into the nose orb every 4 ticks,
+  whitening with charge; `flash_light` floor hum past 40%; pulse ring at full.
+- Fire frame: `spawn_sparks_dir` directional cone (Particle.aim_dir; INF = unset)
+  + white launch ring + gold cone projectile. Verified in captures.
+- `tests/_cap27_chargefx.gd` — wind-up/fire capture harness (frame-traced).
+- Commit 63f4107.
+
 ## Gotchas
 - add_world() puts 2-D entities under bt_vp; add_world3d() under world3d. Meshes
   are proxies registered with world3d — do NOT move meshes; sim reads .position.
@@ -278,3 +286,11 @@ P4 — bosses onto boss_base · P5 — pickups/particles/HUD
 - Sandbox cwd differs from terminal tool cwd — use absolute paths in python tool.
 - view_image only reads inside the chat sandbox dir: copy PNGs from c:\wave-game
   into the conversation sandbox before viewing.
+- Particle tuning for floor mode: default `decay=8` shreds any `life_override`
+  particle (20-life mote died in 3 ticks); disc `size` scales by FLOOR_S, so
+  floor-plane motes need size ≈4, not 2.
+- Motes converge on the CHARGE ORB (nose +26px ahead), not hull centre — don't
+  misread their end positions as "not moving" (cost an hour of misdiagnosis;
+  frame-trace with instance_id tagging before believing anything is broken).
+- `tests/_cap27_chargefx.gd` pattern: tag particles via `set_meta`/instance_id
+  to track one across frames; `p.size` is the cheapest filter for a spawn type.
