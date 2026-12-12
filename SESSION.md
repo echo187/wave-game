@@ -36,6 +36,22 @@ P4 remainder: none blocking — proxy sizing already >=80px (boss_base uses
 radius*1.2, radii 120-160) and sigils verified at floor cam via
 _cap_p4_boss.png. Next: P5 (pickups/drops in 3-D, shards are the >=24px risk).
 
+## The Sigil System (named 2026-12-12 — part of the boss system)
+Every boss wears a **sigil rig**: a Node3D parented to its proxy carrying
+three orbiting solids — ring1 (beaded torus, boss colour), ring2 (beaded
+torus, complement hue, counter-rotating), and the **flower of life**.
+It is state-driven, not decorative-only: `boss_visual()` feeds it the hp-ramp
+-> telegraph -> hit-flash -> death colour language, glow, die progress, and
+accumulated spins (s1/s2/sf — telegraph swells can never teleport the rings).
+P4b: the flower's plane precesses about world Y (~16 s/rev) so the whole
+assembly tumbles in readable 3-D; without that precession the flower looked
+static because in-plane spin of a 7-fold-symmetric pattern is invisible.
+Code: SIGIL SYSTEM banner + `_build_sigils`/`_update_sigils` in world3d.gd,
+`boss_visual()` in boss_base.gd, spin accumulators in boss_base.
+Extension hooks if asked for more: per-boss sigil variations = add keys to
+the boss_visual() dict and read them in _update_sigils; the rig rides the
+proxy transform for free (children).
+
 ## Where we are
 Godot 4.7 game at c:\wave-game — fixed-step (1/60) arcade wave shooter.
 **P1 (3-D floor) + P2 (3-D combat) are SHIPPED — the game plays.**

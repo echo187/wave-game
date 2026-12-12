@@ -1074,6 +1074,17 @@ func _merkaba_mesh() -> ArrayMesh:
 			faces.append({"idx": [base + int(f["idx"][0]), base + int(f["idx"][1]), base + int(f["idx"][2])]})
 	return _faceted_mesh(verts, faces, [])
 
+# ============================================================
+# SIGIL SYSTEM (part of the boss system, named 2026-12-12)
+# The boss's aura apparatus: a Node3D rig parented to the boss proxy
+# carrying three orbiting solids — two beaded rings (r1 boss-colour,
+# r2 complement hue) and the flower-of-life. Driven every frame by the
+# boss's boss_visual() dict: col (hp-ramp -> telegraph -> hit-flash ->
+# death white-out), glow, die, and the accumulated spins s1/s2/sf so
+# telegraph swells can never teleport the rings. P4b gave the flower a
+# world-Y precession (~16 s/rev) so the assembly tumbles in readable 3-D.
+# Entry points: _build_sigils / _update_sigils; state lives in _sigils.
+# ============================================================
 # G3.7: boss sigil rig — real 3-D geometry replacing the retired 2-D line rings.
 # Parametric torus on the XY plane (normal +Z), faceted like every other solid.
 # Local units match the proxy convention: the core solid's diameter is 2.0.
