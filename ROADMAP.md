@@ -595,15 +595,19 @@ lance/void 40, ebullet 36; chasers read at 68. Harness: `tests/_cap_p2_combat.gd
 
 | # | Item | C | W/I | Notes |
 |---|------|---|-----|-------|
-| P3 | Enemies get real 3-D reads | M | HIGH | Proxies exist for all kinds already; P3 is *distinct mesh treatments* (striker dive arcs, mine proximity pulse, bulwark shield ring) + enemies respecting the floor layer (no z-fighting, shadows off stays intentional) |
-| P4 | Bosses onto the P1 floor | M | HIGH | boss_base already reparents under world3d when mode_3d (P1 note); needs boss-scale proxy sizing (≥80px per the sub-pixel rule) + sigil rigs verified at floor cam |
-| P5 | Pickups/drops in 3-D | S | MED | drops register as entities; remember the ≥24px rule — shards are the risk case |
-| P6 | Floor-camera juice pass | S | MED | camera lean on dash, hit-stop pulse (fov kick already wired), rim glow reacts to kills |
+| P3 | Enemies get real 3-D reads | M | HIGH | **DONE 2026-12-12** — distinct mesh treatments shipped; enemies respect the floor layer |
+| P4 | Bosses onto the P1 floor | M | HIGH | **DONE 2026-12-12** — boss-scale proxy sizing + sigil rigs verified at floor cam; sub-pixel rule re-derived in SCREEN px during P5 |
+| P5 | Pickups/drops in 3-D | S | MED | **DONE 2026-12-12** (d67a92a) — sizes re-derived in SCREEN px (0.61 screen/reg), hover hierarchy via lift |
+| P6 | Floor-camera juice pass | S | MED | **DONE 2026-12-12** (4215b42) — camera lean on dash, hit-stop fov kick, kill-driven rim glow; test 8/8 |
 | P7 | Legacy 2-D path retirement decision | S | LOW | **DONE 2026-12-12: KEPT as escape hatch** — future 2-D level may reuse it; pre-3-D backups in `G:\wave-game\`; details in SESSION.md §P7 |
-| P8 | Performance pass on 3-D | M | MED | MultiMesh pooling audit, star count vs glow cost at 1440p, frame-time budget |
+| P8 | Performance pass on 3-D | M | MED | **NEXT** — MultiMesh pooling audit, star count vs glow cost at 1440p, frame-time budget. Glow cost now worth measuring (P6 added kill-driven rim heat) |
 
 Then back to the content track from the v15 list (R8 boss data rows are
 unblocked; the economy loop is complete).
 
-**Tomorrow's starting point**: SESSION.md §P2 + this table. P3 first —
-striker + mine are the two most visible wins.
+**Parked ideas** (see SESSION.md): level-completion transition layer effects
+(2026-12-12, user request) + sigil types tied to boss weapon drops — pair
+naturally if the transition goes sigil-themed.
+
+**Starting point**: SESSION.md §RESUME HERE + this table. P8 next —
+performance pass on 3-D.
