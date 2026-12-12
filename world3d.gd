@@ -293,6 +293,7 @@ var _mesh_cache := {}   # kind key -> solid ArrayMesh (shared, read-only)
 var _cage_cache := {}   # kind key -> edge-cage ArrayMesh (shared, read-only)
 var _sigils: Dictionary = {}    # G3.7: boss node -> sigil rig {ring1, ring2, flower}
 var _auras: Dictionary = {}     # P3: bulwark node -> shield-ring rig {ring1, ring2}
+var _shields: Dictionary = {}   # player node -> shield rig {root, bub, df, orb, mats}
 var _key_light: DirectionalLight3D   # G3.2b: plane-locked key light (facet contrast)
 var _fill_light: DirectionalLight3D  # G3.2b: dim cool fill from the opposite side
 # G3.5: the arena boundary as real 3-D geometry on the gameplay plane — a bright
@@ -744,10 +745,12 @@ func _sync_entity_proj() -> void:
 		if not is_instance_valid(n):
 			_ents.erase(n)
 			_sigils.erase(n)
+			_shields.erase(n)
 			continue
 		var mi: MeshInstance3D = _ents[n]
 		if not is_instance_valid(mi):
 			_ents.erase(n)
+			_shields.erase(n)
 			continue
 		var w := arena_to_world(n.position)
 		var kind := str(_ent_kind.get(n, {}).get("kind", "dart"))
@@ -804,6 +807,8 @@ func _sync_entity_proj() -> void:
 			_update_sigils(n, _sigils[n])
 		if _auras.has(n):
 			_update_shield_rings(n, _auras[n])
+		if _shields.has(n):
+			_update_shield_rig(n, _shields[n])
 
 # register/unregister a 2-D node's 3-D proxy; called from the owning node's
 # _ready / _exit_tree so spawns and frees wire themselves up automatically.
@@ -887,6 +892,11 @@ func register_entity(n: Node2D) -> void:
 	# the tank so its soak-threshold identity reads at a glance from the cam.
 	if kind == "bulwark":
 		_auras[n] = _build_shield_rings(mi)
+	# SHIELD RIG: 3-D replacement for the player's orphaned 2-D bubble/deflector/
+	# charge-orb draws (add_world still parents 2-D into the retired bt_vp, so
+	# nothing under it renders in 3-D mode - the bubble "went invisible").
+	if kind == "ship":
+		_shields[n] = _build_shield_rig()
 	_ents[n] = mi
 	# _octa_span: meshes are now normalized to max-dim 2.0 at build time, so the
 	# scale denominator is constant - set once, no per-kind measurement needed.
@@ -999,6 +1009,7 @@ func unregister_entity(n: Node2D) -> void:
 	_ents.erase(n)
 	_sigils.erase(n)
 	_auras.erase(n)
+	_shields.erase(n)
 
 # G3.2b: faceted mesh builder. Indexed meshes share vertices, so Godot averages
 # normals across faces and every facet of a solid shades identically -> the old
@@ -1292,6 +1303,113 @@ func _sigil_mat() -> StandardMaterial3D:
 	mat.emission_enabled = true
 	mat.emission = Color(1.0, 0.85, 0.3)
 	return mat
+
+# --- player shield rig (aegis bubble + deflector wall + charge orb) ----------
+# One root Node3D placed on the ship every frame; yaw driven straight from
+# player.facing (the deflector wall needs a clean floor-plane frame, not the
+# ship's bank/roll proxy basis). Geometry is centred on local -X; with
+# basis = Basis(UP, -facing), local -X maps to the facing direction because
+# arena +x -> world -x and arena +y(down) -> world -z (see arena_to_world).
+const PROJ_ARC_3D := 1.309   # mirror of player.PROJ_ARC (const, not cross-script)
+
+func _build_shield_rig() -> Dictionary:
+	var rig := Node3D.new()
+	add_child(rig)
+	# aegis bubble: translucent unshaded dodeca shell, alpha tracks shield_hp
+	var bub := MeshInstance3D.new()
+	bub.mesh = _solid_mesh_of("dodeca")
+	var bm := _sigil_mat()
+	bub.material_override = bm
+	bub.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	rig.add_child(bub)
+	# deflector: curved wall on the floor plane, ±75° frontal arc (hold-RMB)
+	var df := MeshInstance3D.new()
+	df.mesh = _arc_wall_mesh(0.56, 0.34, PROJ_ARC_3D)
+	var dm := _sigil_mat()
+	df.material_override = dm
+	df.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	rig.add_child(df)
+	# charge orb: unit-diameter sphere parked at the nose, grows with charge
+	var orb := MeshInstance3D.new()
+	var sm := SphereMesh.new()
+	sm.radius = 0.5
+	sm.height = 1.0
+	sm.radial_segments = 12
+	sm.rings = 8
+	orb.mesh = sm
+	var om := _sigil_mat()
+	orb.material_override = om
+	orb.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	rig.add_child(orb)
+	return {"root": rig, "bub": bub, "df": df, "orb": orb,
+			"bm": bm, "dm": dm, "om": om}
+
+# Curved wall strip: `segs` quads along an arc of half-angle `half` at radius
+# R, height H, centred on local -X, base at y=0. Per-face outward normals;
+# the material is cull-disabled so it reads from either side.
+func _arc_wall_mesh(R: float, H: float, half: float, segs: int = 24) -> ArrayMesh:
+	var verts := PackedVector3Array()
+	var norms := PackedVector3Array()
+	for i in segs:
+		var a0 := PI - half + 2.0 * half * float(i) / float(segs)
+		var a1 := PI - half + 2.0 * half * float(i + 1) / float(segs)
+		var p0 := Vector3(cos(a0) * R, 0.0, sin(a0) * R)
+		var p1 := Vector3(cos(a1) * R, 0.0, sin(a1) * R)
+		var q0 := p0 + Vector3(0.0, H, 0.0)
+		var q1 := p1 + Vector3(0.0, H, 0.0)
+		var n0 := Vector3(cos(a0), 0.0, sin(a0))
+		var n1 := Vector3(cos(a1), 0.0, sin(a1))
+		verts.append_array([p0, p1, q1, p0, q1, q0])
+		norms.append_array([n0, n1, n1, n0, n1, n0])
+	var arr := []
+	arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX] = verts
+	arr[Mesh.ARRAY_NORMAL] = norms
+	var am := ArrayMesh.new()
+	am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	return am
+
+func _update_shield_rig(n: Node2D, s: Dictionary) -> void:
+	var t := float(Time.get_ticks_msec()) * 0.001
+	var rig: Node3D = s["root"]
+	rig.global_position = arena_to_world(n.position) + Vector3.UP * FLOOR_LIFT
+	rig.basis = Basis(Vector3.UP, -float(n.facing))
+	# aegis bubble: visible while AEGIS charge remains; slow breath + flicker
+	var bub: MeshInstance3D = s["bub"]
+	var shf := float(n.shield_hp) / float(maxi(1, n.shield_max))
+	bub.visible = shf > 0.0
+	if bub.visible:
+		bub.scale = Vector3.ONE * (0.46 * (1.0 + 0.05 * sin(t * 2.2)))
+		var bc: Color = n.ship_color() if n.has_method("ship_color") else Color(0.4, 0.85, 1.0)
+		bc = bc.lerp(Color.WHITE, 0.35)  # the floor is cyan too: a pure ship-hue
+		var bm: StandardMaterial3D = s["bm"]
+		# shell reads double (cull disabled -> front+back faces both blend), so
+		# keep albedo modest but push the emission for a visible rim
+		bm.albedo_color = Color(bc.r, bc.g, bc.b, clampf(0.16 + 0.30 * shf + 0.06 * sin(t * 3.0), 0.0, 0.7))
+		bm.emission = bc
+	# deflector: hold-RMB frontal wall; amber -> flashing red as it empties
+	var df: MeshInstance3D = s["df"]
+	var act: bool = n.has_method("deflector_up") and bool(n.deflector_up())
+	df.visible = act
+	if act:
+		var pf := float(n.proj_hp) / float(maxi(1, n.proj_max))
+		var dc := Color(1.0, 0.78, 0.3)
+		if pf < 0.25:
+			dc = dc.lerp(Color(1.0, 0.25, 0.2), 0.5 + 0.5 * sin(t * 22.0))
+		var dm: StandardMaterial3D = s["dm"]
+		dm.albedo_color = Color(dc.r, dc.g, dc.b, 0.18 + 0.25 * pf)
+		dm.emission = dm.albedo_color
+	# charge orb: grows at the nose while the secondary charge builds
+	var orb: MeshInstance3D = s["orb"]
+	var ch: bool = bool(n.get("charging")) and float(n.get("charge")) > 0.02
+	orb.visible = ch
+	if ch:
+		var c := float(n.charge)
+		orb.scale = Vector3.ONE * (0.06 + 0.26 * c)
+		orb.position = Vector3(-0.30, 0.12, 0.0)
+		var om: StandardMaterial3D = s["om"]
+		om.albedo_color = Color(1.0, 1.0, 1.0, 0.35 + 0.4 * c)
+		om.emission = om.albedo_color
 
 # G3.7b: one sigil rig for all three bosses, rebuilt after the first pass got
 # flagged as "a stuck-on neon hat + dull bright hoops":
