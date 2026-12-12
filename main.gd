@@ -2949,6 +2949,11 @@ func step_game() -> void:
 			dof_pulse = 0.85
 			if world3d != null:
 				world3d.flash_light(boss_pos, Color(1.0, 0.85, 0.5), 0.9, 1.0, 2.4)
+				# S9: the wave-clear ceremony is sigil-themed — the dead boss's
+				# sigil unfolds huge at the kill site in its weapon's hue.
+				var wc: Color = Game.BOSS_WEAPONS[boss_weapon]["color"] \
+						if Game.BOSS_WEAPONS.has(boss_weapon) else Color(1.0, 0.85, 0.5)
+				world3d.sigil_bloom(boss_pos, wc, boss_weapon)
 			var banner_text := "WAVE %d" % level
 			var banner_sub := "ENEMIES GROW STRONGER"
 			var banner_col := Color(0.4, 1.0, 1.0)
@@ -3007,6 +3012,10 @@ func step_game() -> void:
 				stop_boss_music()
 			spawn_shards(b2_pos, 6, 8, 70.0)
 			spawn_fuel_drop(b2_pos, b2_weapon, 8)  # R5b: duo boss pays in kind
+			if world3d != null:  # S9: the secondary boss gets its own bloom
+				var w2c: Color = Game.BOSS_WEAPONS[b2_weapon]["color"] \
+						if Game.BOSS_WEAPONS.has(b2_weapon) else Color(1.0, 0.85, 0.5)
+				world3d.sigil_bloom(b2_pos, w2c, b2_weapon)
 			if not Meta.is_weapon_unlocked(b2_weapon):
 				Meta.unlock_weapon(b2_weapon)
 		elif player.invuln == 0 and player.invincible == 0 and boss2.check_col(player.position):

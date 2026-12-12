@@ -56,6 +56,11 @@ Read this first after a context reset.
 - **Harness caveats to remember**: `--headless` discards MultiMesh readbacks
   (old note, still true); replenish timing makes pass-0 ent counts lag
   (~46 target); ObjectDB leak warnings at exit are pre-existing harness noise.
+- **Full-sweep note (2026-12-12)**: the 14-test sweep finishes in <1 min, no
+  need for long waits. Two gotchas fixed/learned: `_test_fuel.gd` still
+  asserted 3 boss weapons (pre-R8) — updated to 8, now exit=0;
+  `_test_driver.gd` is NOT a `-s` test — run it via the scene runner
+  `--headless --path . res://tests/_driver_run.tscn` (exit=0, T1-T6 ALL DONE).
 
 ## THIS SESSION'S STATE (2026-12-12, all committed, tree clean)
 - P5 done (d67a92a): pickup sizes re-derived in SCREEN px, hover hierarchy.

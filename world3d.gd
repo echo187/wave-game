@@ -253,6 +253,7 @@ func _process(delta: float) -> void:
 	_sync_entity_proj()
 	_sync_flash_lights(delta)
 	_sync_particles()
+	_sync_ceremonies(delta)   # S9: sigil-bloom wave-clear ceremonies
 	# region crossfade: dip alpha out, swap the photo, dip back in
 	if pending >= 0:
 		xfade = maxf(xfade - delta / 0.7, 0.0)
@@ -879,7 +880,9 @@ func register_entity(n: Node2D) -> void:
 	# the core + a flower-of-life rosette floating in front. Real 3-D geometry,
 	# driven per-frame from the boss's boss_visual() (accumulated spin, no lines).
 	if kind in ["boss", "aegis", "merkaba", "hydra", "titan", "prism", "choir", "monolith"]:
-		_sigils[n] = _build_sigils(mi)
+		# S9: the boss's weapon_id (set in its _init, stable from spawn) picks
+		# the sigil motif — a farmable tell of what the kill will drop.
+		_sigils[n] = _build_sigils(mi, str(n.get("weapon_id")))
 	# P3: the bulwark gets a shield-ring rig - two tilted wire rings orbiting
 	# the tank so its soak-threshold identity reads at a glance from the cam.
 	if kind == "bulwark":
@@ -1227,17 +1230,19 @@ func _torus_data(R: float, r: float, nseg: int = 56, ntube: int = 8) -> Dictiona
 			faces.append({"idx": [v0, v2, v3]})
 	return {"verts": verts, "faces": faces}
 
-# G3.7: flower of life as SOLID geometry — the classic 7+1 rosette (centre
-# circle + six petals + bounding rim), every circle a real torus. No lines.
-func _flower_data(radius: float, tube: float) -> Dictionary:
+# G3.7: flower of life as SOLID geometry — the classic rosette (centre
+# circle + N petals + bounding rim), every circle a real torus. No lines.
+# S9: petal count is parametric — the sigil weapon-tells use 5/6/7-petal
+# variants (petals=0 = rim-only "hollow", the null_void tell).
+func _flower_data(radius: float, tube: float, petals: int = 6) -> Dictionary:
 	var verts: Array = []
 	var faces: Array = []
 	var pr := radius * 0.5
-	for i in 7:
+	for i in petals + 1:
 		var cx := 0.0
 		var cy := 0.0
 		if i > 0:
-			var ang := TAU * float(i - 1) / 6.0
+			var ang := TAU * float(i - 1) / float(petals)
 			cx = cos(ang) * pr
 			cy = sin(ang) * pr
 		var td := _torus_data(pr, tube, 32, 6)
@@ -1300,30 +1305,96 @@ func _sigil_mat() -> StandardMaterial3D:
 #  - everything is dimmer (alpha ~0.5, gentle emission) so bloom no longer
 #    washes the whole assembly out.
 #  - a shared rig yaw turns the entire system as one coherent mechanism.
-func _build_sigils(mi: MeshInstance3D) -> Dictionary:
+# S9: SIGIL WEAPON-TELLS — every boss rig's silhouette announces which
+# weapon it drops, readable from the floor cam BEFORE the kill (the farmable
+# tell). Silhouette first, colour second: ring counts, bead counts, spiral /
+# elongation / stretch / hollow-petal variants are all shape differences, and
+# the flower is tinted with the weapon's hue (Game.BOSS_WEAPONS) on top.
+# Ring spec: [R, tube, beads, bead_r, tilt_deg, aspect_x, stretch?]
+# Helix spec: [r0, r1, zamp, beads, bead_r]; "petals": 0 = rim-only flower.
+const SIGIL_MOTIFS := {
+	# twin parallel rings — the twin fangs
+	"twin_fang": {"rings": [[1.18, 0.016, 12, 0.075, 63.0, 1.0],
+			[1.34, 0.016, 12, 0.075, 63.0, 1.0]], "petals": 6},
+	# one wide ring, EIGHT fat beads — the 8-way burst
+	"nova_burst": {"rings": [[1.30, 0.018, 8, 0.115, 63.0, 1.0]], "petals": 7},
+	# elongated concentric ellipses — the lance
+	"homing_lance": {"rings": [[1.20, 0.014, 10, 0.06, 45.0, 1.6],
+			[0.96, 0.012, 6, 0.05, 45.0, 1.6]], "petals": 6},
+	# one ring, FIVE chunky beads — the volley
+	"hydra_volley": {"rings": [[1.16, 0.020, 5, 0.105, 63.0, 1.0]], "petals": 5},
+	# three concentric thin rails — the lattice
+	"lattice_beam": {"rings": [[1.05, 0.011, 4, 0.05, 63.0, 1.0],
+			[1.20, 0.011, 4, 0.05, 63.0, 1.0],
+			[1.35, 0.011, 4, 0.05, 63.0, 1.0]], "petals": 6},
+	# spiral bead vortex — the refraction
+	"prism_spiral": {"helix": [1.02, 1.34, 0.34, 22, 0.055], "petals": 6},
+	# ring of radially-stretched shards — the chorus
+	"shard_chorus": {"rings": [[1.18, 0.012, 8, 0.05, 63.0, 1.0, 2.4]], "petals": 7},
+	# one thin small ring + HOLLOW flower — the void
+	"null_void": {"rings": [[0.90, 0.010, 8, 0.045, 63.0, 1.0]], "petals": 0},
+}
+
+# One beaded ring added to the rig; returns the MeshInstance3D.
+func _sigil_ring(rig: Node3D, R: float, tube: float, beads: int, bead_r: float,
+		stretch: float = 1.0) -> MeshInstance3D:
+	var r := MeshInstance3D.new()
+	r.mesh = _raw_faceted_mesh(_beaded_ring_data(R, tube, beads, bead_r, stretch))
+	r.material_override = _sigil_mat()
+	r.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	rig.add_child(r)
+	return r
+
+func _build_sigils(mi: MeshInstance3D, wid: String = "") -> Dictionary:
 	var rig := Node3D.new()
 	mi.add_child(rig)
-	var r1 := MeshInstance3D.new()
-	r1.mesh = _raw_faceted_mesh(_beaded_ring_data(1.18, 0.016, 12, 0.075))
-	r1.material_override = _sigil_mat()
-	r1.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	rig.add_child(r1)
-	var r2 := MeshInstance3D.new()
-	r2.mesh = _raw_faceted_mesh(_beaded_ring_data(1.02, 0.013, 8, 0.06))
-	r2.material_override = _sigil_mat()
-	r2.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	rig.add_child(r2)
+	var rings: Array = []
+	var tilts: Array = []
+	var aspects: Array = []
+	var motif: Dictionary = SIGIL_MOTIFS.get(wid, {})
+	if motif.is_empty():
+		# fallback: the original G3.7b two-ring look (unknown / no weapon id)
+		rings.append(_sigil_ring(rig, 1.18, 0.016, 12, 0.075))
+		rings.append(_sigil_ring(rig, 1.02, 0.013, 8, 0.06))
+		tilts = [1.05, -0.85]
+		aspects = [1.0, 1.0]
+	elif motif.has("helix"):
+		var h: Array = motif["helix"]
+		var hx := MeshInstance3D.new()
+		hx.mesh = _raw_faceted_mesh(_spiral_beads_data(
+				float(h[0]), float(h[1]), float(h[2]), int(h[3]), float(h[4])))
+		hx.material_override = _sigil_mat()
+		hx.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		rig.add_child(hx)
+		rings.append(hx)
+		tilts = [1.05]
+		aspects = [1.0]
+	else:
+		for spec in motif["rings"]:
+			var st := float(spec[6]) if spec.size() > 6 else 1.0
+			rings.append(_sigil_ring(rig, float(spec[0]), float(spec[1]),
+					int(spec[2]), float(spec[3]), st))
+			tilts.append(deg_to_rad(float(spec[4])))
+			aspects.append(float(spec[5]))
 	var fl := MeshInstance3D.new()
-	fl.mesh = _raw_faceted_mesh(_flower_data(0.8, 0.016))
+	fl.mesh = _raw_faceted_mesh(_flower_data(0.8, 0.016, int(motif.get("petals", 6))))
 	fl.material_override = _sigil_mat()
 	fl.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	rig.add_child(fl)
-	return {"rig": rig, "ring1": r1, "ring2": r2, "flower": fl}
+	# the weapon hue rides the flower (kept OUT of ring1 so the hp-ramp colour
+	# language stays the boss's own; the flower is the weapon tell)
+	var wcol: Color = Color(1.0, 0.85, 0.3)
+	if Game.BOSS_WEAPONS.has(wid):
+		wcol = Game.BOSS_WEAPONS[wid]["color"]
+	return {"rig": rig, "rings": rings, "flower": fl,
+			"tilts": tilts, "aspects": aspects, "wcol": wcol}
 
 # G3.7b: beaded orbital ring — a thin torus with fused octahedron beads at
 # evenly spaced angles. Bead size is scale-agnostic: the solid's verts are
 # normalised against their own max length before placement.
-func _beaded_ring_data(R: float, tube: float, beads: int, bead_r: float) -> Dictionary:
+# S9: `stretch` pulls each bead out along its own radius (spike/shard look) —
+# the shard_chorus tell stretches its beads 2.4x.
+func _beaded_ring_data(R: float, tube: float, beads: int, bead_r: float, stretch: float = 1.0) -> Dictionary:
 	var d: Dictionary = _torus_data(R, tube, 72, 6)
 	var verts: Array = d["verts"]
 	var faces: Array = d["faces"]
@@ -1335,6 +1406,33 @@ func _beaded_ring_data(R: float, tube: float, beads: int, bead_r: float) -> Dict
 	for i in beads:
 		var ang := TAU * float(i) / float(beads)
 		var c := Vector3(cos(ang) * R, sin(ang) * R, 0.0)
+		var rad := Vector3(cos(ang), sin(ang), 0.0)
+		var base := verts.size()
+		for v in octa["verts"]:
+			var vv: Vector3 = v as Vector3
+			# decompose into radial + perpendicular; stretch the radial part
+			var rv := vv.dot(rad)
+			verts.append(c + (rad * rv * stretch + (vv - rad * rv)) * bs)
+		for f in octa["faces"]:
+			faces.append({"idx": [base + int(f["idx"][0]), base + int(f["idx"][1]), base + int(f["idx"][2])]})
+	return {"verts": verts, "faces": faces}
+
+# S9: spiral bead string (the prism_spiral tell) — beads marching along a
+# helix: the angle winds `turns` times while the radius climbs r0 -> r1 and z
+# weaves +-zamp. A string-of-pearls vortex, unmistakable in silhouette.
+func _spiral_beads_data(r0: float, r1: float, zamp: float, beads: int, bead_r: float, turns: float = 1.5) -> Dictionary:
+	var verts: Array = []
+	var faces: Array = []
+	var octa: Dictionary = Fx3d.solid_data("octa")
+	var om := 0.0
+	for v in octa["verts"]:
+		om = maxf(om, (v as Vector3).length())
+	var bs := bead_r / maxf(om, 0.001)
+	for i in beads:
+		var u := float(i) / float(beads)
+		var ang := TAU * turns * u
+		var R := lerpf(r0, r1, u)
+		var c := Vector3(cos(ang) * R, sin(ang) * R, sin(u * TAU) * zamp)
 		var base := verts.size()
 		for v in octa["verts"]:
 			verts.append(c + (v as Vector3) * bs)
@@ -1355,16 +1453,21 @@ func _update_sigils(n: Node2D, s: Dictionary) -> void:
 	var t := float(Time.get_ticks_msec()) * 0.001
 	var burst := 1.0 + die * 0.9
 	var rig: Node3D = s["rig"]
-	var r1: MeshInstance3D = s["ring1"]
-	var r2: MeshInstance3D = s["ring2"]
+	var rings: Array = s["rings"]
+	var tilts: Array = s["tilts"]
+	var aspects: Array = s["aspects"]
 	var fl: MeshInstance3D = s["flower"]
 	# the whole assembly turns slowly as ONE mechanism ...
 	rig.basis = Basis(Vector3(0.0, 1.0, 0.0), t * 0.06)
-	# ... while each part keeps its own tilted plane + accumulated spin
-	r1.basis = Basis(Vector3.RIGHT, 1.05 + 0.12 * sin(t * 0.23)) * Basis(Vector3(0, 0, 1), float(v.get("s1", 0.0)))
-	r1.scale = Vector3.ONE * burst
-	r2.basis = Basis(Vector3.RIGHT, -0.85 + 0.10 * cos(t * 0.19)) * Basis(Vector3(0, 0, 1), float(v.get("s2", 0.0)))
-	r2.scale = Vector3.ONE * burst
+	# ... while each ring keeps its motif tilt + accumulated spin. S9: one
+	# shared tilt wobble for ALL rings, so the twin_fang parallel pair stays
+	# parallel; alternate rings ride s1/s2 so multi-ring motifs counter-rotate.
+	var wob := 0.10 * sin(t * 0.21)
+	for i in rings.size():
+		var r: MeshInstance3D = rings[i]
+		var spin: float = float(v.get("s1", 0.0)) if i % 2 == 0 else float(v.get("s2", 0.0))
+		r.basis = Basis(Vector3.RIGHT, float(tilts[i]) + wob) * Basis(Vector3(0, 0, 1), spin)
+		r.scale = Vector3(float(aspects[i]), 1.0, 1.0) * burst
 	# the flower rides its OWN tilted orbital plane through the core centre:
 	# the opaque core occludes its far half (never blots out the boss), and the
 	# tilt + precession + spin read as a real 3-D orbit, not a stuck-on hat.
@@ -1376,23 +1479,97 @@ func _update_sigils(n: Node2D, s: Dictionary) -> void:
 			* Basis(Vector3.RIGHT, 0.62 + 0.3 * sin(t * 0.17)) \
 			* Basis(Vector3(0, 0, 1), float(v.get("sf", 0.0)))
 	fl.scale = Vector3.ONE * (1.0 + die * 0.4)
-	# colour language: ring1 = boss colour, ring2 = complement, flower = pale.
-	# G3.7b: all dimmed — the first pass washed the boss out completely.
+	# colour language: first ring = boss colour, the rest = complement, flower
+	# = the WEAPON hue (S9 tell). G3.7b: all dimmed — the first pass washed the
+	# boss out completely.
 	var col2 := Color.from_hsv(fposmod(Fx3d.color_hue(col) + 0.45, 1.0), 0.75, 1.0)
-	var colf := col.lerp(Color.WHITE, 0.4)
+	var wcol: Color = s.get("wcol", Color(1.0, 0.85, 0.3))
+	var colf := wcol.lerp(Color.WHITE, 0.3)
 	var a := clampf(1.0 - die, 0.0, 1.0)
-	var m1: StandardMaterial3D = r1.material_override
-	m1.albedo_color = Color(col.r, col.g, col.b, 0.55 * a)
-	m1.emission = col
-	m1.emission_energy_multiplier = (0.3 + glow * 0.9) * a
-	var m2: StandardMaterial3D = r2.material_override
-	m2.albedo_color = Color(col2.r, col2.g, col2.b, 0.45 * a)
-	m2.emission = col2
-	m2.emission_energy_multiplier = (0.25 + glow * 0.8) * a
+	for i in rings.size():
+		var rc: Color = col if i == 0 else col2
+		var m: StandardMaterial3D = rings[i].material_override
+		m.albedo_color = Color(rc.r, rc.g, rc.b, (0.55 if i == 0 else 0.45) * a)
+		m.emission = rc
+		m.emission_energy_multiplier = ((0.3 if i == 0 else 0.25) + glow * 0.9) * a
 	var mf: StandardMaterial3D = fl.material_override
 	mf.albedo_color = Color(colf.r, colf.g, colf.b, 0.5 * a)
 	mf.emission = colf
 	mf.emission_energy_multiplier = (0.35 + glow * 1.0) * a
+
+# ============================================================
+# S9: SIGIL-BLOOM LEVEL-CLEAR CEREMONY — when a boss dies the wave does not
+# just banner over: a giant sigil rig (flower + twin beaded rings, motif
+# petals for the dead boss's weapon) unfolds at the kill site in the weapon's
+# hue, spins down and dissolves over CER_DUR. "Dissolve-to-sigil", the parked
+# transition idea — same parametric geometry as the boss rigs, so the boss's
+# aura language and the level-clear moment are ONE visual family.
+# Real-time driven from _process (presentation, not sim).
+# ============================================================
+const CER_DUR := 1.8
+const CER_MAX := 3           # concurrent cap: duo bosses + a fast re-kill
+var _ceremonies: Array = []  # {"rig", "mats", "tilt", "ang", "t"}
+
+func sigil_bloom(pos: Vector2, col: Color, wid: String = "") -> void:
+	if _ceremonies.size() >= CER_MAX:
+		return
+	var rig := Node3D.new()
+	var mats: Array = []
+	var motif: Dictionary = SIGIL_MOTIFS.get(wid, {})
+	var petals: int = int(motif.get("petals", 6))
+	var fl := MeshInstance3D.new()
+	fl.mesh = _raw_faceted_mesh(_flower_data(1.0, 0.02, petals))
+	var fm := _sigil_mat()
+	fl.material_override = fm
+	fl.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	rig.add_child(fl)
+	mats.append(fm)
+	for spec in [[1.15, 0.02, 12, 0.05], [1.32, 0.02, 8, 0.045]]:
+		var r := MeshInstance3D.new()
+		r.mesh = _raw_faceted_mesh(_beaded_ring_data(
+				float(spec[0]), float(spec[1]), int(spec[2]), float(spec[3])))
+		var rm := _sigil_mat()
+		r.material_override = rm
+		r.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		rig.add_child(r)
+		mats.append(rm)
+	add_child(rig)
+	var w: Vector3 = arena_to_world(pos)
+	rig.global_position = w + Vector3.UP * 1.1
+	# leaned back ~58deg so the floor cam reads the mandala face-on
+	var tilt := Basis(Vector3.RIGHT, deg_to_rad(-58.0))
+	rig.basis = tilt
+	for m in mats:
+		(m as StandardMaterial3D).albedo_color = Color(col.r, col.g, col.b, 0.0)
+		(m as StandardMaterial3D).emission = col
+	_ceremonies.append({"rig": rig, "mats": mats, "tilt": tilt, "ang": 0.0, "t": 0.0})
+
+func _sync_ceremonies(delta: float) -> void:
+	var i := _ceremonies.size() - 1
+	while i >= 0:
+		var c: Dictionary = _ceremonies[i]
+		var rig: Node3D = c["rig"]
+		if not is_instance_valid(rig):
+			_ceremonies.remove_at(i)
+			i -= 1
+			continue
+		c["t"] = float(c["t"]) + delta
+		var k := clampf(float(c["t"]) / CER_DUR, 0.0, 1.0)
+		# unfold: fast ease-out scale-up + spin that winds down as it dissolves
+		var ease := 1.0 - pow(1.0 - k, 3.0)
+		rig.scale = Vector3.ONE * lerpf(0.15, 2.4, ease)
+		c["ang"] = float(c["ang"]) + delta * (2.6 - 1.8 * k)
+		rig.basis = Basis(Vector3.UP, float(c["ang"])) * (c["tilt"] as Basis)
+		# alpha in fast (first 15%), out over the back half
+		var a := minf(k / 0.15, 1.0) * clampf(1.0 - (k - 0.5) / 0.5, 0.0, 1.0)
+		for m in c["mats"]:
+			var sm: StandardMaterial3D = m
+			sm.albedo_color.a = 0.85 * a
+			sm.emission_energy_multiplier = 1.4 * a
+		if k >= 1.0:
+			rig.queue_free()
+			_ceremonies.remove_at(i)
+		i -= 1
 
 # P3: bulwark shield-ring rig — two tilted wire rings orbiting the tank. The
 # circles are built once (48 segments, radius 1.0 -> normalized to the same

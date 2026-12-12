@@ -284,7 +284,8 @@ func boss_visual() -> Dictionary:
 	if state == "dying":
 		die = clampf(1.0 - float(dying_timer) / 60.0, 0.0, 1.0)
 	return {"col": boss_col(), "glow": glow, "die": die,
-			"s1": ring1_spin, "s2": ring2_spin, "sf": flower_spin}
+			"s1": ring1_spin, "s2": ring2_spin, "sf": flower_spin,
+			"wid": weapon_id}   # S9: weapon tell channel (motif is build-time)
 
 func _draw() -> void:
 	var t := float(Time.get_ticks_msec()) * 0.001

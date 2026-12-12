@@ -287,8 +287,8 @@ func run_tests() -> void:
 # 1. the fuel table is complete + boss drop sources are unique
 func phase_table() -> void:
 	var bw: Dictionary = Game.BOSS_WEAPONS
-	check("3 boss weapons tabled", bw.size(), 3)
-	check("3 fuel rows tabled", Game.FUEL_ROWS.size(), 3)
+	check("8 boss weapons tabled", bw.size(), 8)   # R8 finale: 3 -> 8 (ba9fb25 sweep 2026-12-12)
+	check("8 fuel rows tabled", Game.FUEL_ROWS.size(), 8)
 	for row in Game.FUEL_ROWS:
 		var id: String = str(row["id"])
 		check("%s: row has boss weapon" % id, bw.has(id), true)
@@ -297,15 +297,22 @@ func phase_table() -> void:
 		check("%s: numbers sane" % id, int(row["base"]) > 0 and int(row["step"]) >= 0 and int(row["price"]) > 0, true)
 	# drop sources: each boss script maps to exactly one fuel
 	var src := {}
-	for bscript in ["res://boss.gd", "res://boss_merkaba.gd", "res://boss_aegis.gd"]:
+	for bscript in ["res://boss.gd", "res://boss_merkaba.gd", "res://boss_aegis.gd",
+			"res://boss_hydra.gd", "res://boss_titan.gd", "res://boss_prism.gd",
+			"res://boss_choir.gd", "res://boss_monolith.gd"]:
 		var sc = load(bscript)
 		var probe = sc.new()
 		src[str(probe.weapon_id)] = bscript.get_file()
 		probe.free()
-	check("drop sources unique per fuel", src.size(), 3)
+	check("drop sources unique per fuel", src.size(), 8)
 	check("twin_fang drops from boss.gd", src.get("twin_fang", ""), "boss.gd")
 	check("nova_burst drops from boss_merkaba.gd", src.get("nova_burst", ""), "boss_merkaba.gd")
 	check("homing_lance drops from boss_aegis.gd", src.get("homing_lance", ""), "boss_aegis.gd")
+	check("hydra_volley drops from boss_hydra.gd", src.get("hydra_volley", ""), "boss_hydra.gd")
+	check("lattice_beam drops from boss_titan.gd", src.get("lattice_beam", ""), "boss_titan.gd")
+	check("prism_spiral drops from boss_prism.gd", src.get("prism_spiral", ""), "boss_prism.gd")
+	check("shard_chorus drops from boss_choir.gd", src.get("shard_chorus", ""), "boss_choir.gd")
+	check("null_void drops from boss_monolith.gd", src.get("null_void", ""), "boss_monolith.gd")
 
 # 2. drops: bursts spawn cells; collecting banks fuel, never essence
 func phase_drops() -> void:
