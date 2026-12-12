@@ -41,6 +41,13 @@ var fuel_ranks := {}  # R5b: wid -> packs bought; scales pack size + price
 var weapon_up := {}  # R5c: wid -> {"power": rank, "charge": rank} (bought with cells)
 var continues_bought := 0  # R4: essence-bought continues this run (scales the price)
 
+# B7: save schema versioning. Every write stamps "ver": SAVE_VER; loads run the
+# migration chain (_migrate) and REFUSE saves from a newer game than this one
+# (last_load_error gets a friendly line the menu can toast). Save files written
+# before B7 carry no ver field and are read as ver 0.
+const SAVE_VER := 1
+var last_load_error := ""  # set by the load path when a save can't be used
+
 func _ready() -> void:
 	# Fresh canvas on launch: a new game always starts at zero. Previous games
 	# live in the save slots and are restored with LOAD.
@@ -287,7 +294,12 @@ func current_autosave_lane() -> int:
 # as the checkpoint already sitting in it.
 func can_overwrite_autosave(lane: int, s: int) -> bool:
 	var p := _read(autosave_path(lane))
-	return p.is_empty() or s >= int(p.get("score", 0))
+	if p.is_empty():
+		return true
+	# never clobber a checkpoint this game can't even read (B7 refusal guard)
+	if _ver_of(p) > SAVE_VER:
+		return false
+	return s >= int(p.get("score", 0))
 
 func _capture(game) -> Dictionary:
 	var p = game.player if game else null
@@ -310,6 +322,7 @@ func _capture(game) -> Dictionary:
 		"continues_bought": continues_bought,
 		"best_level": maxi(best_level, int(p.level if p else 1)),
 		"timestamp": int(Time.get_unix_time_from_system()),
+		"ver": SAVE_VER,
 	}
 
 func save_slot(slot: int, game) -> void:
@@ -354,13 +367,49 @@ func _read(path: String) -> Dictionary:
 	return parsed
 
 func _summarize(parsed: Dictionary) -> Dictionary:
+	var v := _ver_of(parsed)
 	return {
 		"empty": false,
 		"essence": int(parsed.get("essence", 0)),
 		"level": int(parsed.get("level", 1)),
 		"score": int(parsed.get("score", 0)),
 		"timestamp": int(parsed.get("timestamp", 0)),
+		"ver": v,
+		"too_new": v > SAVE_VER,  # B7: written by a future game — menu may flag it
 	}
+
+# Version of a save: missing/garbage ver means ver 0 (pre-B7 writes).
+func _ver_of(parsed: Dictionary) -> int:
+	var v = parsed.get("ver", 0)
+	return int(v) if (typeof(v) == TYPE_INT or typeof(v) == TYPE_FLOAT) else 0
+
+# Migration chain (B7): walks a save up one schema step at a time until it is
+# at SAVE_VER. Returns {} when the save is NEWER than this game — callers treat
+# that as refuse-to-load. Each future schema bump adds a step below; keep them
+# pure dict transforms so the chain stays testable.
+func _migrate(parsed: Dictionary) -> Dictionary:
+	var v := _ver_of(parsed)
+	if v > SAVE_VER:
+		return {}
+	while v < SAVE_VER:
+		# step v -> v+1. v0->v1: pre-versioning saves; every field already
+		# restores leniently in _apply (defaults + junk guards), so the only
+		# required transform is tagging it. Future steps live here.
+		parsed["ver"] = v + 1
+		v += 1
+	return parsed
+
+# Shared load gate: returns the migrated save, or {} when unusable (unreadable,
+# corrupt, or newer than this game). Sets last_load_error on refusal.
+func _usable(parsed: Dictionary) -> Dictionary:
+	last_load_error = ""
+	if parsed.is_empty():
+		return {}
+	var v := _ver_of(parsed)
+	if v > SAVE_VER:
+		last_load_error = "SAVE FROM A NEWER GAME (v%d) - THIS BUILD READS UP TO v%d" % [v, SAVE_VER]
+		return {}
+	return _migrate(parsed)
 
 func _apply(parsed: Dictionary, game) -> void:
 	# restore meta state (essence + ranks)
@@ -453,8 +502,11 @@ func _apply(parsed: Dictionary, game) -> void:
 	game.next_boss_score = maxi(game.score + Game.BOSS_GAP_BASE, int(parsed.get("next_boss_score", 0)))
 
 func load_slot(slot: int, game) -> bool:
-	var parsed := _read(slot_path(slot))
+	var path := slot_path(slot)
+	var parsed := _usable(_read(path))
 	if parsed.is_empty():
+		if last_load_error == "" and FileAccess.file_exists(path):
+			last_load_error = "SAVE FILE IS CORRUPTED - CANNOT BE READ"
 		return false
 	active_slot = maxi(1, mini(SLOT_COUNT, slot))  # the run now belongs to this slot's lane
 	autosave_lane = 0  # checkpoint lane re-picked on the next checkpoint
@@ -462,8 +514,11 @@ func load_slot(slot: int, game) -> bool:
 	return true
 
 func load_autosave(game, slot: int = 0) -> bool:
-	var parsed := _read(autosave_path(slot if slot > 0 else current_autosave_lane()))
+	var path := autosave_path(slot if slot > 0 else current_autosave_lane())
+	var parsed := _usable(_read(path))
 	if parsed.is_empty():
+		if last_load_error == "" and FileAccess.file_exists(path):
+			last_load_error = "AUTOSAVE IS CORRUPTED - CANNOT BE READ"
 		return false
 	# the loaded run checkpoints back into its own lane from now on
 	autosave_lane = _lane(slot) if slot > 0 else current_autosave_lane()

@@ -1,6 +1,41 @@
 # Wave Game — Session State
-Last updated: 2026-12-12 (R6 phase shift shipped: powerup + 3-D phantom rig).
+Last updated: 2026-12-12 (B7 save versioning shipped; R6.5 charge FX shipped).
 Read this first after a context reset.
+
+## B7 — SAVE SCHEMA VERSIONING: DONE (2026-12-12)
+- **meta.gd**: `const SAVE_VER := 1`; every write stamps `"ver": SAVE_VER` in
+  `_capture`. `_ver_of()` reads missing/garbage ver as 0 (pre-B7 saves).
+  `_migrate()` is the version→current chain (pure dict transforms; v0→v1 just
+  tags — `_apply` already restores leniently). `_usable()` is the shared load
+  gate: returns {} and sets `last_load_error` when a save is from a NEWER game
+  (friendly line the menu toasts) — never half-loads. `can_overwrite_autosave()`
+  refuses to clobber a too-new lane. `load_slot`/`load_autosave` gate + report
+  "SAVE FILE IS CORRUPTED" for corrupt-but-present files (missing stays silent).
+  `_summarize()` carries `ver` + `too_new` for the menu.
+- **main.gd**: slot-load denial now toasts `Meta.last_load_error` instead of a
+  bare denied beep.
+- **Tests**: `tests/_test_save_ver.gd` (stamp, legacy migration, too-new
+  refusal incl. no-half-load + disk-untouched, score-guard protection, corrupt/
+  missing messaging, summary flags) — exit 0.
+
+### Test-harness gotchas (2026-12-12)
+- `_test_highscore.gd` backup/delete was a silent no-op: guards used bare names
+  (`FileAccess.file_exists("save_1.save")`) which do NOT resolve against
+  `user://` → always false → nothing ever deleted/backed up. It only passed on
+  a clean `user://`. Fixed: guard via the `DirAccess` itself. Keep every test
+  doing exact-state restore (drop what it created, put back only real backups).
+- **Pre-existing flake**: `_test_shield` "chaser destroyed by deflect" fails
+  ~40% of runs on clean HEAD too (bisected via stash — NOT the B7 changes).
+  `try_deflect` only spends a pip; chaser death must ride another path.
+  Natural next investigation for suite determinism.
+- Charge-shot FX "motes not converging" was a misdiagnosis (R6.5): convergence
+  target is the charge orb 26px ahead of the hull, and the headless harness
+  ticks ~0.41×/frame so two-frame probes look frozen. Frame-trace before
+  believing a particle system is broken.
+
+## R6.5 — CHARGE-SHOT FX: DONE (63f4107)
+- Converge motes on the charge nose, directional muzzle sparks (`Particle.aim_dir`),
+  charge hum, capture harness `tests/_cap27_chargefx.gd`.
 
 ## R6 — PHANTOM PHASE SHIFT: DONE (2026-12-12)
 - **Mechanic** (player.gd): Q (controls.DEFAULTS promoted to `const`, remapped in
@@ -25,9 +60,10 @@ Read this first after a context reset.
   cap26 confirms violet duplicates flanking the hull on the floor.
 
 ## RESUME HERE (next session)
-1. **R6 follow-ups (queued with user)**: sigil/charge-shot FX polish → B7 save
-   versioning → ghost runs + achievements (Super Meat Boy style) → level-design
-   polish pass. Shield bubble translucency shipped in 3ff1fa4 (pre-R6).
+1. **R6 follow-ups status**: shield translucency 3ff1fa4 ✓ · R6.5 charge FX ✓ ·
+   B7 save versioning ✓ (this commit) → NEXT UP: **B8 ghost runs + achievements
+   (Super Meat Boy style)** → level-design polish pass. B7's `_migrate()` chain
+   is open for whatever schema B8 adds.
 1. **P8 is DONE** (see §P8 below) — the whole P-phase table is complete.
 2. **R8 is ALREADY SHIPPED** (b157fbe, 2026-12-10): boss_base.gd + 5 new bosses wired
    end-to-end. The "R8 boss data rows" note in ROADMAP/SESSION was a stale pointer from a

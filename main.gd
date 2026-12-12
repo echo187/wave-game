@@ -1506,6 +1506,10 @@ func _handle_slot_acts(acts: Array) -> void:
 					sync_region(true)
 				else:
 					play_sound("denied")
+					# B7: say WHY (newer-version refusal, corrupt file, ...) if Meta has a line for it
+					if Meta.last_load_error != "":
+						show_toast(Meta.last_load_error, Color(1.0, 0.45, 0.35), 3.0)
+						Meta.last_load_error = ""
 			else:
 				confirm_opt = "load"
 				play_sound("pickup")

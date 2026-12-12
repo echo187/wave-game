@@ -55,15 +55,20 @@ func _initialize() -> void:
 	# remove everything so we start from a true fresh state
 	var d := DirAccess.open("user://")
 	if d:
-		if FileAccess.file_exists(hs):
+		if d.file_exists(hs):
 			d.remove("highscore.save")
+		# GOTCHA (found 2026-12-12): these guards used bare relative names
+		# ("save_1.save") with FileAccess.file_exists, which does NOT resolve
+		# against user:// - the check was always false and NOTHING was ever
+		# deleted or backed up. Guard via the DirAccess itself (its cwd IS
+		# user://), which is also what remove() resolves against.
 		for slot in range(1, 4):
 			var p := "save_%d.save" % slot
-			if FileAccess.file_exists(p):
+			if d.file_exists(p):
 				d.remove(p)
 		for lane in range(1, 5):
 			var ap := "autosave_%d.save" % lane
-			if FileAccess.file_exists(ap):
+			if d.file_exists(ap):
 				d.remove(ap)
 	var scene = load("res://main.tscn")
 	if scene == null:
