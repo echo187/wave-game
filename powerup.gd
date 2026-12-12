@@ -15,7 +15,9 @@ func _ready() -> void:
 	position = Vector2(Game.WIDTH + 40.0, randf_range(90.0, Game.HEIGHT - 90.0))
 	# G3.3b: 3-D handoff - each drop type becomes its own real solid
 	if game != null and game.world3d != null:
-		game.world3d.register_entity_as(self, "drop", 26.0)
+		# P5: 30 reg -> ~24 screen px at the floor cam (0.61 screen/reg), the
+		# minimum of the pickup hierarchy (shard < fuel < powerup reads by size)
+		game.world3d.register_entity_as(self, "drop", 30.0)
 
 func _exit_tree() -> void:
 	if game != null and game.world3d != null:
@@ -37,7 +39,10 @@ func entity_visual() -> Dictionary:
 		_:
 			pass
 	return {"basis": b, "col": _color(),
-			"off": Vector3(0.0, sin(t) * 5.0, 0.0)}  # px
+			"off": Vector3(0.0, sin(t) * 5.0, 0.0),  # px
+			# P5: powerups hover a touch higher than fuel cells - the pickup
+			# hierarchy reads vertically (shard < fuel < powerup).
+			"lift": 0.06 + 0.04 * sin(t * 1.7)}
 
 func _process(_delta: float) -> void:
 	queue_redraw()

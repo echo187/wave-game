@@ -1,5 +1,24 @@
 # Wave Game — Session State
-Last updated: 2026-12-12 late (post-P4-start — floor orientation flip + boss lift + r8 harness fix). Read this first after a context reset.
+Last updated: 2026-12-12 late (post-P5 — pickups read at floor cam; sub-pixel rule re-derived in SCREEN px). Read this first after a context reset.
+
+## P5 — DONE (2026-12-12): pickups/drops read at the floor cam
+- Sizes (registered px): shard 16->66, fuel 14->38, powerup 26->30, with a
+  hover hierarchy via the `lift` channel in entity_visual(): shard hugs the
+  floor, fuel cells breathe just above it, powerups ride higher.
+- **RULE RE-DERIVED IN SCREEN PX**: the old ">=24px" was registered px, but
+  the chaser (68 reg) measures only ~41 screen px at the floor cam — the
+  factor is ~0.61 screen/reg there. Measuring via _cap_p5_drops.gd (AABB
+  corners through cam.unproject_position) all drops now span >=24 screen px.
+  NEW RULE: check SCREEN px via the capture harness, not the reg number.
+- The reg-px values are floor-cam specific (PLANE_DIST 2.0 / fov 62); they
+  encode the 0.61 factor implicitly.
+- Harness: tests/_cap_p5_drops.gd (windowed, spawns chaser ref + the three
+  drops, prints reg vs screen spans, saves _cap_p5_drops.png) +
+  tests/_test_p5_drops_sim.gd (headless: step/expire/proxy checks, all PASS).
+- Gotcha confirmed: a `-s` harness that fails to PARSE leaves Godot sitting
+  in an empty window forever (that was the user's "frozen game" screenshot).
+  Statically referencing game classes with autoload deps from a SceneTree
+  script breaks parsing; use load("res://...") at runtime instead.
 
 ## P4 STARTED (2026-12-12) — orientation flip + boss lift + test fix
 User playtest feedback drove three fixes (all verified, all committed together):
@@ -76,7 +95,8 @@ Godot 4.7 game at c:\wave-game — fixed-step (1/60) arcade wave shooter.
   + in-play feel confirmed by user 2026-12-12. Captures: _cap_p3_{dive,
   pulse,ring}.png. Hard rule still in force: proxies ≥24px at floor cam
   (SESSION §sub-pixel).
-- **Next: P4** — bosses onto boss_base.
+- P4: SHIPPED (boss lift + sigil precession; see P4 section below).
+- P5: SHIPPED (see P5 section above). **Next: P6** — floor-cam juice pass.
 
 Sim stays 2-D internally (arena px, Node2D positions) so the deterministic test
 harness works; rendering is all Node3D under world3d. world3d.sim_t is written by
