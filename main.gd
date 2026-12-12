@@ -191,6 +191,9 @@ func register_kill(base_points: int, at: Vector2, col: Color) -> void:
 	score = mini(score, Game.SCORE_CAP)
 	# pitch climbs with the chain so escalation is audible, not just numeric
 	play_sound("combo", lerpf(0.85, 1.6, clampf(float(combo) / 35.0, 0.0, 1.0)))
+	# P6: the arena rim answers every kill - small fry a flick, bosses a flare
+	if world3d != null:
+		world3d.rim_flash(clampf(0.18 + float(base_points) / 3000.0, 0.0, 1.2))
 	spawn_ring(at, col, 6.0 + float(combo_mult()) * 2.0)
 
 # Chain broken by taking a hit. Returns true if a chain was actually lost.
@@ -529,6 +532,9 @@ func show_toast(text: String, col: Color, dur: float = 2.0) -> void:
 
 func add_hit_stop(n: int) -> void:
 	hit_stop_frames = maxi(hit_stop_frames, n)
+	# P6: hit-stop is felt by the floor cam too - bigger stops punch harder
+	if world3d != null and world3d.mode_3d:
+		world3d.impact_kick(minf(1.0, 0.3 + float(n) / 8.0))
 
 func spawn_trail(x: Vector2, col: Color, sz: float = 1.6, lf: int = 35) -> void:
 	if not set_particles:
@@ -2534,6 +2540,8 @@ func _process(delta: float) -> void:
 	if world3d != null:
 		world3d.set_mood(player.vel if player else Vector2.ZERO, boss != null or boss2 != null,
 				maxf(chrono_blend, 1.0 if (player and player.is_boosting) else 0.0))
+		# P6: sprint drives the camera lean/fov-widen channel
+		world3d.set_dash(player != null and player.is_boosting)
 	_update_bullet_time()
 	# G3.4: focus pull. Pausing softly defocuses the 3-D world (the camera leans
 	# away from the frozen action); a boss death gives a short pulse. The shader

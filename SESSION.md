@@ -1,5 +1,17 @@
 # Wave Game — Session State
-Last updated: 2026-12-12 late (post-P5 — pickups read at floor cam; sub-pixel rule re-derived in SCREEN px). Read this first after a context reset.
+Last updated: 2026-12-12 late (post-P6 — floor-cam juice pass landed; tests 8/8). Read this first after a context reset.
+
+## P6 — DONE (2026-12-12): floor-cam juice pass
+- Camera lean on dash (set_dash channel -> world3d), hit-stop fov kick that
+  decays to rest, rim glow heat that rises on kills (boss-scale kills flare
+  harder) and cools back. All channels are driven from main.gd into world3d
+  each frame; main._process recomputes dash_t from player.is_boosting.
+- Test: tests/_test_p6_juice.gd — 8/8 PASS. GOTCHA: main._process stomps
+  dash_t every frame, so the test calls main.set_process(false) and drives
+  w.set_dash() directly instead of the player flag.
+- GOTCHA (debug rig): a -s script that parse-fails leaves an empty window
+  open forever — that was the frozen "game" seen in a P5 screenshot, not a
+  game bug. Check the console output of -s runs.
 
 ## P5 — DONE (2026-12-12): pickups/drops read at the floor cam
 - Sizes (registered px): shard 16->66, fuel 14->38, powerup 26->30, with a

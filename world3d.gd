@@ -29,6 +29,11 @@ var focus := 0.0             # 0..1 boss-approach dim/pull-in (eased)
 var warp := 0.0              # 0..1 chrono/boost streak intensity (eased)
 var sway := Vector2.ZERO     # eased parallax lean
 var pulse := 0.0             # wave-transition pulse (decays)
+# P6 juice channels (all eased/decayed in _process, written by main's hooks)
+var kick := 0.0              # impact kick: hit-stop punches the fov in + dips the cam
+var rim_heat := 0.0          # kill heat: the arena rim brightens on kills, cools slowly
+var dash_t := 0.0            # 0..1 target while the player sprints
+var dash_k := 0.0            # eased dash lean/fov-widen (eases toward dash_t)
 var _focus_t := 0.0          # eased targets, set by set_mood()
 var _warp_t := 0.0
 
@@ -190,6 +195,16 @@ func set_mood(ship_vel: Vector2, is_boss: bool, warp_t: float) -> void:
 func pulse_stars(amt: float = 1.0) -> void:
 	pulse = amt
 
+# P6: camera juice hooks, all called from main (hit-stop, kills, sprint).
+func impact_kick(amt: float) -> void:
+	kick = maxf(kick, amt)
+
+func rim_flash(amt: float) -> void:
+	rim_heat = minf(2.0, rim_heat + amt)
+
+func set_dash(on: bool) -> void:
+	dash_t = 1.0 if on else 0.0
+
 func _process(delta: float) -> void:
 	t += delta
 	# P1: while mode_3d is on, the sim clock is main's fixed-step accumulator
@@ -204,9 +219,18 @@ func _process(delta: float) -> void:
 	if mode_3d:
 		# P1: fixed angled camera over the arena floor - breathing + a touch of
 		# velocity lean, no plane-lock drift (the floor is the reference now).
-		cam.position = CAM_P1 + Vector3(sway.x * 0.3, sin(t * 0.3) * 0.05, 0.0)
-		cam.fov = 62.0 - warp * 6.0 + focus * 3.0 + pulse * 4.0
-		cam.look_at(CAM_P1_AT + Vector3(vel.x * 0.0012, 0.0, 0.0), Vector3.UP)
+		# P6: three juice channels ride the same camera -
+		#  - dash: sprint widens fov (+4) and leans harder into the velocity
+		#  - kick: hit-stop punches fov IN and dips the cam a hair (impact weight)
+		#  - everything eases/decays, nothing snaps (floor stays readable)
+		dash_k = lerpf(dash_k, dash_t, delta * 6.0)
+		kick = maxf(kick - delta * 4.0, 0.0)
+		rim_heat = maxf(rim_heat - delta * 1.1, 0.0)
+		cam.position = CAM_P1 + Vector3(sway.x * (0.3 + dash_k * 0.45),
+				sin(t * 0.3) * 0.05 - kick * 0.05, 0.0)
+		cam.fov = 62.0 - warp * 6.0 + focus * 3.0 + pulse * 4.0 \
+				+ dash_k * 4.0 - kick * 5.0
+		cam.look_at(CAM_P1_AT + Vector3(vel.x * (0.0012 + dash_k * 0.0025), 0.0, 0.0), Vector3.UP)
 	else:
 		# camera: drift + reactive lean + warp FOV kick + boss pull-in + pulse
 		cam.position = Vector3(sin(t * 0.05) * 7.0 + sway.x, cos(t * 0.041) * 5.0 + sway.y,
@@ -607,12 +631,14 @@ func _update_arena_rim() -> void:
 				Basis(Vector3.RIGHT, -Vector3.FORWARD, Vector3.UP).scaled(Vector3.ONE * FLOOR_S),
 				Vector3(0.0, 0.02, 0.0))
 		if _glow_mat != null:
-			_glow_mat.set_shader_parameter("pulse", 0.5 + 0.5 * sin(t * 1.7))
+			# P6: kill heat rides on top of the idle breathing (shader maps
+			# 0.42 + 0.16*pulse; >1 = the rim visibly flares, then cools)
+			_glow_mat.set_shader_parameter("pulse", clampf(0.5 + 0.5 * sin(t * 1.7) + rim_heat * 1.6, 0.0, 4.0))
 		return
 	_arena_rim.global_transform = Transform3D(
 			cam.basis.scaled(Vector3(s, s, s)), arena_to_world(c))
 	if _glow_mat != null:
-		_glow_mat.set_shader_parameter("pulse", 0.5 + 0.5 * sin(t * 1.7))
+		_glow_mat.set_shader_parameter("pulse", clampf(0.5 + 0.5 * sin(t * 1.7) + rim_heat * 1.6, 0.0, 4.0))
 
 # --- G3.4: dynamic explosion lights ------------------------------------------
 # A pooled OmniLight3D (this build has no PointLight3D) that briefly lights the
