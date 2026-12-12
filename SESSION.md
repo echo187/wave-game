@@ -51,6 +51,14 @@ Code: SIGIL SYSTEM banner + `_build_sigils`/`_update_sigils` in world3d.gd,
 Extension hooks if asked for more: per-boss sigil variations = add keys to
 the boss_visual() dict and read them in _update_sigils; the rig rides the
 proxy transform for free (children).
+FUTURE (user idea, 2026-12-12): **sigil types tied to boss weapon drops** —
+different sigil geometries signal which weapon a boss drops, so the rig
+becomes a farmable tell before the kill. Fits existing machinery:
+sigil parts are parametric (_beaded_ring_data/_flower_data), boss_visual()
+is the state channel, weapon hues exist in the fuel table (Game.BOSS_WEAPONS).
+Design sketch: boss.weapon_id -> sigil motif mapping (ring count/shape/
+flower petals), tint from the weapon's hue; keep it legible at 144-192px
+proxies — silhouette differences, not colour alone.
 
 ## Where we are
 Godot 4.7 game at c:\wave-game — fixed-step (1/60) arcade wave shooter.
