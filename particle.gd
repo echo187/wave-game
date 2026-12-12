@@ -12,6 +12,8 @@ var as_ring := false
 var as_spark := false
 var life_override := 0
 var game: Node = null   # set by main at spawn; gates the 2-D fallback draw
+var aim_dir := Vector2.INF  # R6.5: directional cone for sparks (charge-shot muzzles);
+# sparks/defaults otherwise fan out on a random angle in _ready. Vector2.INF = unset.
                         # (G4a: world3d packs particles into its 3-D pools)
 
 func _ready() -> void:
@@ -21,14 +23,20 @@ func _ready() -> void:
 		life = 26
 		decay = 1
 	elif as_spark:
-		vel = Vector2.from_angle(a) * randf_range(7.0, 13.0)
+		if aim_dir != Vector2.INF:
+			vel = aim_dir.rotated(randf_range(-0.42, 0.42)) * randf_range(9.0, 17.0)
+		else:
+			vel = Vector2.from_angle(a) * randf_range(7.0, 13.0)
 		life = 16
 		decay = 1
 	elif as_trail:
 		vel = Vector2.from_angle(a) * randf_range(0.2, 1.1)
 		life = 35
 	else:
-		vel = Vector2.from_angle(a) * randf_range(2.0, 6.0)
+		if aim_dir != Vector2.INF:
+			vel = aim_dir * randf_range(2.8, 4.2)
+		else:
+			vel = Vector2.from_angle(a) * randf_range(2.0, 6.0)
 		life = 255
 	if life_override > 0:
 		life = life_override

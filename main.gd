@@ -573,6 +573,46 @@ func spawn_sparks(x: Vector2, col: Color, n: int = 4) -> void:
 		add_world(p)
 		particles.append(p)
 
+# R6.5: charge-shot FX helpers (presentation only — pooled particles + the
+# pooled world3d flash lights; no gameplay numbers touched).
+# Directional spark cone: `dir` is the aim axis, each spark fans ±0.42 rad.
+func spawn_sparks_dir(x: Vector2, col: Color, n: int, dir: Vector2) -> void:
+	if not set_particles:
+		return
+	for _i in n:
+		var p := Particle.new()
+		p.as_spark = true
+		p.col = col
+		p.aim_dir = dir
+		p.position = x
+		p.game = self
+		add_world(p)
+		particles.append(p)
+
+# Implosion motes: `n` motes on a ring of `radius` around `center`, each
+# flying inward — the wind-up tell for a held charge shot.
+func spawn_converge(center: Vector2, col: Color, n: int = 6, radius: float = 30.0) -> void:
+	if not set_particles:
+		return
+	for _i in n:
+		var a := randf() * TAU
+		var pos := center + Vector2.from_angle(a) * radius
+		var p := Particle.new()
+		p.col = col
+		# 4.0 not 2.2: floor discs scale by FLOOR_S, so the old size landed at
+		# ~9px and read as a faint speck on the arena plane (cap27)
+		p.size = 4.0
+		p.life_override = 20
+		# decay 8 (the Particle default) killed a 20-life mote in 3 ticks — it
+		# died before ever crossing half the gap to the nose. decay 1 = full
+		# 20-tick convergence arc (cap27 debug)
+		p.decay = 1
+		p.position = pos
+		p.aim_dir = (center - pos).normalized()
+		p.game = self
+		add_world(p)
+		particles.append(p)
+
 func play_sound(n: String, pitch: float = 1.0) -> void:
 	if sfx.has(n):
 		var p := sfx[n] as AudioStreamPlayer
@@ -1921,9 +1961,15 @@ func fire_secondary_charge() -> void:
 	play_sound("charge_shot")
 	var a: float = player.facing
 	var muzzle: Vector2 = player.position + Vector2.from_angle(a) * 26.0
-	spawn_ring(muzzle, Color(1.0, 0.95, 0.8), 8.0)
-	spawn_sparks(muzzle, Color(1.0, 0.9, 0.6), 10)
-	add_shake(4.0)
+	# R6.5: the secondary announces itself in the weapon's own hue (S9 tell,
+	# inverted: now the SHOT carries the sigil's colour)
+	var wc: Color = Game.BOSS_WEAPONS[wid].get("color", Color(1.0, 0.95, 0.8))
+	spawn_ring(muzzle, wc.lerp(Color.WHITE, 0.35), 9.0)
+	spawn_ring(muzzle, wc, 15.0)
+	spawn_sparks_dir(muzzle, wc.lerp(Color.WHITE, 0.2), 8, Vector2.from_angle(a))
+	spawn_sparks(muzzle, wc, 6)
+	world3d.flash_light(muzzle, wc, 0.6, 0.45, 1.2)
+	add_shake(5.0)
 	# POWER (volley rank) and CHARGE (this volley's rank) stack, then the usual
 	# player multipliers ride on top
 	var dm: float = Meta.weapon_dmg_mult(wid) * Meta.weapon_charge_mult(wid) * float(player.damage_mult) * float(player.dmg_mult())
@@ -2087,10 +2133,15 @@ func fire_charge() -> void:
 	b.life = 90
 	add_world(b)
 	bullets.append(b)
-	# launch flash
-	spawn_ring(nose, Color(1.0, 0.95, 0.8), 6.0)
-	spawn_sparks(nose, Color(1.0, 0.9, 0.6), 8)
-	add_shake(4.0)
+	# R6.5: launch flash — twin shockwave + forward cone + omnidirectional
+	# scatter + a warm floor light so the shot punches through the bloom floor
+	var fwd := Vector2.from_angle(a)
+	spawn_ring(nose, Color(1.0, 0.95, 0.8), 10.0)
+	spawn_ring(nose, Color(1.0, 0.8, 0.5), 16.0)
+	spawn_sparks_dir(nose, Color(1.0, 0.9, 0.6), 10, fwd)
+	spawn_sparks(nose, Color(1.0, 0.9, 0.6), 6)
+	world3d.flash_light(nose, Color(1.0, 0.92, 0.7), 0.55, 0.4, 1.0)
+	add_shake(6.0)
 
 func add_bullet(x: Vector2, ang: float, t: String) -> void:
 	var b := Projectile.new()
@@ -2789,8 +2840,12 @@ func step_game() -> void:
 					if randf() < e.drop_chance * (player.drop_mult() if player else 1.0):
 						_spawn_drop(e.drop_type, b.position)
 				if b.type == "charge" or b.pierce:
-					# piercing: damage and keep flying
+					# piercing: damage and keep flying — R6.5: bite flash in the
+					# bolt's own colour + a brief floor light (no shake: pierce
+					# bolts can tick several enemies per frame)
 					spawn_ring(e.position, Color(1.0, 0.95, 0.7), 10.0)
+					spawn_sparks(hp_at, b.color(), 4)
+					world3d.flash_light(hp_at, b.color(), 0.14, 0.3, 0.7)
 				else:
 					hit = true
 				if e is MerkabaMine and (e as MerkabaMine).generation == 0:

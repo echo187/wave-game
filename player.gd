@@ -56,6 +56,7 @@ func _exit_tree() -> void:
 		game.world3d.unregister_entity(self)
 var charging := false
 var charge := 0.0
+var fx_tick := 0  # R6.5: wind-up FX cadence counter (motes + full-charge pulse)
 var mouse_aim := false         # set by main while the cursor is the aiming source
 var aim_point := Vector2.ZERO  # world-space point the ship faces while mouse_aim
 var damage_mult := 1.0   # set from Meta upgrades at run start
@@ -225,6 +226,22 @@ func update() -> void:
 			var g = game
 			if g and g.has_method("play_sound"):
 				g.play_sound("charge_ready")
+		# R6.5: wind-up FX — motes converge on the nose and whiten as the charge
+		# builds; once full, a pulse ring pings at the orb's flicker cadence.
+		# Presentation only: gameplay numbers untouched.
+		fx_tick += 1
+		var g2 = game
+		if g2 and g2.has_method("spawn_converge"):
+			var nose_pt: Vector2 = position + Vector2.from_angle(facing) * 26.0
+			if charge > 0.12 and fx_tick % 4 == 0:
+				var cc := ship_color().lerp(Color.WHITE, 0.25 + 0.45 * charge)
+				g2.spawn_converge(nose_pt, cc, 6, 24.0 + 14.0 * charge)
+				# faint floor-light hum grows with the charge — the arena itself
+				# starts to feel the build-up, not just the ship
+				if charge > 0.4 and fx_tick % 8 == 0 and g2.world3d:
+					g2.world3d.flash_light(nose_pt, cc, 0.10 * charge, 0.3, 0.8)
+			if charge >= 1.0 and fx_tick % 14 == 0:
+				g2.spawn_ring(nose_pt, Color(1.0, 1.0, 1.0), 7.0)
 
 	# --- direct 2D movement (scroller) ---
 	var acc := 0.85
