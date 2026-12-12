@@ -600,7 +600,7 @@ lance/void 40, ebullet 36; chasers read at 68. Harness: `tests/_cap_p2_combat.gd
 | P5 | Pickups/drops in 3-D | S | MED | **DONE 2026-12-12** (d67a92a) — sizes re-derived in SCREEN px (0.61 screen/reg), hover hierarchy via lift |
 | P6 | Floor-camera juice pass | S | MED | **DONE 2026-12-12** (4215b42) — camera lean on dash, hit-stop fov kick, kill-driven rim glow; test 8/8 |
 | P7 | Legacy 2-D path retirement decision | S | LOW | **DONE 2026-12-12: KEPT as escape hatch** — future 2-D level may reuse it; pre-3-D backups in `G:\wave-game\`; details in SESSION.md §P7 |
-| P8 | Performance pass on 3-D | M | MED | **NEXT** — MultiMesh pooling audit, star count vs glow cost at 1440p, frame-time budget. Glow cost now worth measuring (P6 added kill-driven rim heat) |
+| P8 | Performance pass on 3-D | M | MED | **DONE 2026-12-12** — audit: pooling fine, stars/glow negligible; spawn churn fixed via shared solid+cage mesh cache in world3d.gd (0.25 → 0.071 ms/spawn). 720p/1440p stress: 7.4 ms avg w/ particles on, 2.6–2.9 ms off; realistic combat ~4.1–4.8 ms (200+ fps). Numbers in SESSION.md §P8, harness tests/_perf_p8.gd |
 
 Then back to the content track from the v15 list (R8 boss data rows are
 unblocked; the economy loop is complete).
@@ -609,5 +609,5 @@ unblocked; the economy loop is complete).
 (2026-12-12, user request) + sigil types tied to boss weapon drops — pair
 naturally if the transition goes sigil-themed.
 
-**Starting point**: SESSION.md §RESUME HERE + this table. P8 next —
-performance pass on 3-D.
+**Starting point**: SESSION.md §RESUME HERE + this table. P-table complete —
+next unblocked item is R8 boss data rows (content track).

@@ -82,6 +82,9 @@ func _build_stars() -> void:
 		qm.size = Vector2.ONE
 		mm.mesh = qm
 		var mmi := MultiMeshInstance3D.new()
+		# P8: named so the perf harness (tests/_perf_p8.gd) can toggle star
+		# fields for the star-vs-glow cost measurement; also friendlier in-editor.
+		mmi.name = "Stars%d" % ci
 		mmi.multimesh = mm
 		mmi.material_override = mat
 		add_child(mmi)
@@ -278,6 +281,15 @@ func _process(delta: float) -> void:
 # is identity, so cam.position/cam.basis ARE the camera's world transform.)
 var _ents: Dictionary = {}      # Node2D -> MeshInstance3D (one proxy per entity)
 var _ent_kind: Dictionary = {}  # node -> proxy mesh kind ('octa'/'ship'/'merkaba'/'dodeca')
+# P8: shared mesh cache. ArrayMesh objects are immutable once built, and many
+# MeshInstance3D nodes may safely reference the same mesh resource. Before P8
+# every register_entity rebuilt a solid mesh AND an edge-cage mesh from the
+# cached Fx3d vertex data - two ArrayMesh builds + surface uploads per spawn
+# (bullets, shards, every enemy). Now only the first spawn of each kind pays;
+# all later spawns share. Per-entity state lives on the material (_ent_mat),
+# never on the mesh, so sharing is safe. Measured by tests/_perf_p8.gd churn.
+var _mesh_cache := {}   # kind key -> solid ArrayMesh (shared, read-only)
+var _cage_cache := {}   # kind key -> edge-cage ArrayMesh (shared, read-only)
 var _sigils: Dictionary = {}    # G3.7: boss node -> sigil rig {ring1, ring2, flower}
 var _auras: Dictionary = {}     # P3: bulwark node -> shield-ring rig {ring1, ring2}
 var _key_light: DirectionalLight3D   # G3.2b: plane-locked key light (facet contrast)
@@ -391,6 +403,19 @@ func despawn_entity(n: Node2D) -> void:
 	_ent_kind.erase(n)
 
 func _solid_mesh(kind: String, n: Node2D = null) -> ArrayMesh:
+	# P8: cache wrapper (see _mesh_cache). Keyed by kind; "drop" also keys by
+	# drop type since each type maps to a different solid family.
+	var key := kind
+	if kind == "drop":
+		var dtp = n.get("type") if n != null else null
+		key = "drop:" + str(dtp) if dtp != null else "drop:xp"
+	if _mesh_cache.has(key):
+		return _mesh_cache[key]
+	var m := _solid_mesh_build(kind, n)
+	_mesh_cache[key] = m
+	return m
+
+func _solid_mesh_build(kind: String, n: Node2D = null) -> ArrayMesh:
 	match kind:
 		"ship":
 			return _ship_mesh()
@@ -845,41 +870,9 @@ func register_entity(n: Node2D) -> void:
 		elif kind == "monolith":
 			cage_cols = Color(0.55, 0.3, 0.9)
 		var cage := MeshInstance3D.new()
-		if kind in ["merkaba", "mine"]:
-			var verts: Array = []
-			var edges: Array = []
-			for sname in ["tetra", "tetra_down"]:
-				var d: Dictionary = Fx3d.solid_data(sname)
-				var base := verts.size()
-				for v in d["verts"]:
-					verts.append(Vector3(v.x, v.y, v.z))
-				for e in d["edges"]:
-					edges.append([base + int(e[0]), base + int(e[1])])
-			cage.mesh = _edge_cage(verts, edges, cage_cols if kind == "mine" else Color(0.8, 0.55, 1.0))
-		elif kind in ["nova", "choir"]:
-			var sd: Dictionary = _star_data()
-			cage.mesh = _edge_cage(sd["verts"], sd["edges"], Color(1.0, 0.8, 0.25) if kind == "nova" else Color(0.8, 0.7, 1.0))
-		elif kind == "drop":
-			# G3.3b: the cage matches the drop's own solid family, tinted with
-			# the type colour so it reads like the old 2-D glyph's wire outline
-			var dt0 = n.get("type")
-			var dt := str(dt0) if dt0 != null else "xp"
-			var dcage := Color(1.0, 1.0, 1.0)
-			if n.has_method("_color"):
-				dcage = n._color()
-			var cage_d: Dictionary = {}
-			if dt == "speed":
-				cage_d = _star_data()
-			elif dt == "shield":
-				cage_d = Fx3d.solid_data("ico")
-			elif dt == "health":
-				cage_d = Fx3d.solid_data("tetra")
-			else:
-				cage_d = Fx3d.solid_data("octa")
-			cage.mesh = _edge_cage(cage_d["verts"], cage_d["edges"], dcage)
-		else:
-			var d: Dictionary = Fx3d.solid_data(solid)
-			cage.mesh = _edge_cage(d["verts"], d["edges"], cage_cols)
+		# P8: cage construction moved to _cage_mesh() - cached per kind (+ drop
+		# type), so repeat spawns share one ArrayMesh instead of rebuilding.
+		cage.mesh = _cage_mesh(kind, n)
 		cage.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		mi.add_child(cage)
 	# G3.7: all three bosses share ONE sigil rig — two solid torus rings hugging
@@ -896,6 +889,105 @@ func register_entity(n: Node2D) -> void:
 	# scale denominator is constant - set once, no per-kind measurement needed.
 	if _octa_span <= 0.0:
 		_octa_span = 2.0
+
+# P8: edge-cage mesh builder, cached per kind (was inline in register_entity).
+# Cage tint is a per-kind constant (drop cages tint per type), so every entity
+# of a kind can share ONE ArrayMesh - built on first spawn, reused after.
+func _cage_mesh(kind: String, n: Node2D) -> ArrayMesh:
+	var key := kind
+	if kind == "drop":
+		var dt0 = n.get("type")
+		key = "drop:" + (str(dt0) if dt0 != null else "xp")
+	if _cage_cache.has(key):
+		return _cage_cache[key]
+	var mesh: ArrayMesh
+	var solid := "octa"
+	if kind in ["dodeca", "boss"]:
+		solid = "dodeca"
+	elif kind in ["merkaba", "mine"]:
+		solid = "tetra"  # cage both tets: merged below
+	elif kind == "aegis":
+		solid = "ico"
+	elif kind == "chaser":
+		solid = "tetra"
+	elif kind == "spinner":
+		solid = "ico"
+	elif kind == "striker":
+		solid = "tetra_down"
+	elif kind == "bulwark":
+		solid = "dodeca"
+	elif kind == "skitter" or kind == "hydra":
+		solid = "hexa"
+	elif kind == "titan":
+		solid = "tetra_down"
+	elif kind == "prism":
+		solid = "octa"
+	elif kind == "monolith":
+		solid = "tetra"
+	# cage tint follows the enemy's 2-D identity hue
+	var cage_cols := Color(1.0, 0.85, 0.3)
+	if kind == "chaser":
+		cage_cols = Color(1.0, 0.55, 0.2)
+	elif kind == "spinner":
+		cage_cols = Color(0.75, 0.5, 1.0)
+	elif kind == "mine":
+		cage_cols = Color(1.0, 0.35, 0.4)
+	elif kind == "striker":
+		cage_cols = Color(0.4, 0.9, 1.0)
+	elif kind == "skitter":
+		cage_cols = Color(0.5, 1.0, 0.6)
+	elif kind == "bulwark":
+		cage_cols = Color(0.65, 0.8, 1.0)
+	elif kind == "aegis":
+		cage_cols = Color(0.45, 0.85, 1.0)  # shield-blue cage for the dome
+	# R8 bosses: cage tint follows each boss's identity hue
+	elif kind == "hydra":
+		cage_cols = Color(0.7, 0.95, 0.25)
+	elif kind == "titan":
+		cage_cols = Color(0.6, 0.78, 1.0)
+	elif kind == "prism":
+		cage_cols = Color(1.0, 0.35, 0.85)
+	elif kind == "choir":
+		cage_cols = Color(0.8, 0.7, 1.0)
+	elif kind == "monolith":
+		cage_cols = Color(0.55, 0.3, 0.9)
+	if kind in ["merkaba", "mine"]:
+		var verts: Array = []
+		var edges: Array = []
+		for sname in ["tetra", "tetra_down"]:
+			var d: Dictionary = Fx3d.solid_data(sname)
+			var base := verts.size()
+			for v in d["verts"]:
+				verts.append(Vector3(v.x, v.y, v.z))
+			for e in d["edges"]:
+				edges.append([base + int(e[0]), base + int(e[1])])
+		mesh = _edge_cage(verts, edges, cage_cols if kind == "mine" else Color(0.8, 0.55, 1.0))
+	elif kind in ["nova", "choir"]:
+		var sd: Dictionary = _star_data()
+		mesh = _edge_cage(sd["verts"], sd["edges"], Color(1.0, 0.8, 0.25) if kind == "nova" else Color(0.8, 0.7, 1.0))
+	elif kind == "drop":
+		# G3.3b: the cage matches the drop's own solid family, tinted with
+		# the type colour so it reads like the old 2-D glyph's wire outline
+		var dt1 = n.get("type")
+		var dt := str(dt1) if dt1 != null else "xp"
+		var dcage := Color(1.0, 1.0, 1.0)
+		if n.has_method("_color"):
+			dcage = n._color()
+		var cage_d: Dictionary = {}
+		if dt == "speed":
+			cage_d = _star_data()
+		elif dt == "shield":
+			cage_d = Fx3d.solid_data("ico")
+		elif dt == "health":
+			cage_d = Fx3d.solid_data("tetra")
+		else:
+			cage_d = Fx3d.solid_data("octa")
+		mesh = _edge_cage(cage_d["verts"], cage_d["edges"], dcage)
+	else:
+		var d2: Dictionary = Fx3d.solid_data(solid)
+		mesh = _edge_cage(d2["verts"], d2["edges"], cage_cols)
+	_cage_cache[key] = mesh
+	return mesh
 
 func unregister_entity(n: Node2D) -> void:
 	var mi: MeshInstance3D = _ents.get(n)

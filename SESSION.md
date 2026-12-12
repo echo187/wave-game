@@ -1,13 +1,10 @@
 # Wave Game — Session State
-Last updated: 2026-12-12 late (END OF SESSION — P5/P6/P7 done, context reset planned). Read this first after a context reset.
+Last updated: 2026-12-12 (P8 DONE — P-phase table complete). Read this first after a context reset.
 
 ## RESUME HERE (next session)
-1. **P8 — performance pass on 3-D** is the only item left on the P-phase
-   table (ROADMAP.md, forward-roadmap): MultiMesh pooling audit, star count
-   vs glow cost at 1440p, frame-time budget. M effort — this is the next
-   thing to start. P6's kill-driven rim glow means glow cost is now worth
-   measuring, not just estimating.
-2. After P8: back to the content track — R8 boss data rows are unblocked.
+1. **P8 is DONE** (see §P8 below) — the whole P-phase table is complete.
+2. Next up: **R8 boss data rows** (content track, unblocked since P4).
+   Everything else on the forward roadmap is parked-idea territory.
 
 ## NEW IDEA — parked 2026-12-12 (user request)
 - **Transition layer effects per level completion**: a distinct visual/audio
@@ -16,6 +13,39 @@ Last updated: 2026-12-12 late (END OF SESSION — P5/P6/P7 done, context reset p
   wave-complete flow in main.gd or becomes its own transition state/mode.
 - Related parked idea (a5f230d): sigil types tied to boss weapon drops —
   natural fit if the completion transition is sigil-themed.
+
+## P8 — DONE (2026-12-12): 3-D performance pass
+- **Audit findings**: particle pools (PM_DISC_MAX 2048 / PM_RING_MAX 160) and
+  flash lights already pooled; stars are built ONCE (STAR_N=160 x 5 palettes,
+  now named `Stars%d` for testability). The one real cost: every
+  `register_entity` rebuilt a solid ArrayMesh AND an edge-cage ArrayMesh from
+  Fx3d vertex data — two builds + surface uploads per spawn.
+- **Fix**: shared mesh cache in world3d.gd — `_solid_mesh()` (cache wrapper,
+  keyed by kind; drops also key by drop type) over `_solid_mesh_build()`, and
+  cage construction extracted into `_cage_mesh(kind, n)` with `_cage_cache`.
+  Safe because per-entity look rides `material_override` + `mi.scale` (both
+  per-MeshInstance); cage tint is a per-kind constant; the only per-entity
+  material mutation (bulwark shield-ring flare) rides the UNcached
+  `_edge_cage` path, one mesh+material per bulwark.
+- **Numbers** (harness tests/_perf_p8.gd, round-robin 3-pass, RTX 3090,
+  full output tests/out/perf_p8_meshcache.txt):
+  - Spawn churn: **0.25 → 0.071 ms/spawn** (~3.5x; a 10-enemy wave was a
+    ~2.5 ms one-time spike, now ~0.7 ms).
+  - 720p stress (46 ents + ~1400-1850 parts): 7.41 ms avg (135 fps);
+    1440p: 7.39 ms — resolution scaling flat.
+  - Particles-off: 2.87 / 2.56 ms → particles are the only scaling wall
+    (per-particle Node2D + GDScript loop is CPU-bound; GPU nearly idle).
+    Data-oriented particle refactor NOT worth it at current counts (hundreds).
+  - Realistic combat level (~700 parts): 4.77 / 4.10 ms = 200-250 fps.
+  - Glow-off / stars-off: within noise of baseline — P6's rim glow and the
+    starfield cost nothing measurable, even at 1440p.
+- **Verification**: 8-test headless sweep (highscore, settings, mods, combo,
+  behaviors, archetypes, pacing, weapons) all exit=0, zero FAIL lines
+  (tests/out/sweep_p8/). Windowed captures _cap_p3_{dive,pulse,ring}.png
+  re-taken — entities/cages render identically with shared meshes.
+- **Harness caveats to remember**: `--headless` discards MultiMesh readbacks
+  (old note, still true); replenish timing makes pass-0 ent counts lag
+  (~46 target); ObjectDB leak warnings at exit are pre-existing harness noise.
 
 ## THIS SESSION'S STATE (2026-12-12, all committed, tree clean)
 - P5 done (d67a92a): pickup sizes re-derived in SCREEN px, hover hierarchy.
