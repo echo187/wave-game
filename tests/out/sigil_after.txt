@@ -1,0 +1,74 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+world3d exists                                 got true     want true     OK
+weapon count                                   got 8        want 8        OK
+motif count                                    got 8        want 8        OK
+motif for twin_fang                            got true     want true     OK
+motif for nova_burst                           got true     want true     OK
+motif for homing_lance                         got true     want true     OK
+motif for hydra_volley                         got true     want true     OK
+motif for lattice_beam                         got true     want true     OK
+motif for prism_spiral                         got true     want true     OK
+motif for shard_chorus                         got true     want true     OK
+motif for null_void                            got true     want true     OK
+weapon for motif twin_fang                     got true     want true     OK
+weapon for motif nova_burst                    got true     want true     OK
+weapon for motif homing_lance                  got true     want true     OK
+weapon for motif hydra_volley                  got true     want true     OK
+weapon for motif lattice_beam                  got true     want true     OK
+weapon for motif prism_spiral                  got true     want true     OK
+weapon for motif shard_chorus                  got true     want true     OK
+weapon for motif null_void                     got true     want true     OK
+flower(5) verts                                got 1536     want 1536     OK
+flower(6) verts                                got 1728     want 1728     OK
+flower(7) verts                                got 1920     want 1920     OK
+flower default petals                          got 1728     want 1728     OK
+spiral has verts                               got true     want true     OK
+stretched ring has verts                       got true     want true     OK
+twin_fang wid channel                          got twin_fang want twin_fang OK
+twin_fang has motif                            got false    want false    OK
+twin_fang ring count                           got 2        want 2        OK
+twin_fang wcol == hue                          got (0.3, 0.8, 1.0, 1.0) want (0.3, 0.8, 1.0, 1.0) OK
+twin_fang flower built                         got true     want true     OK
+homing_lance wid channel                       got homing_lance want homing_lance OK
+homing_lance has motif                         got false    want false    OK
+homing_lance ring count                        got 2        want 2        OK
+homing_lance wcol == hue                       got (0.2, 0.95, 0.6, 1.0) want (0.2, 0.95, 0.6, 1.0) OK
+homing_lance flower built                      got true     want true     OK
+nova_burst wid channel                         got nova_burst want nova_burst OK
+nova_burst has motif                           got false    want false    OK
+nova_burst ring count                          got 1        want 1        OK
+nova_burst wcol == hue                         got (0.7, 0.3, 1.0, 1.0) want (0.7, 0.3, 1.0, 1.0) OK
+nova_burst flower built                        got true     want true     OK
+hydra_volley wid channel                       got hydra_volley want hydra_volley OK
+hydra_volley has motif                         got false    want false    OK
+hydra_volley ring count                        got 1        want 1        OK
+hydra_volley wcol == hue                       got (0.7, 0.95, 0.25, 1.0) want (0.7, 0.95, 0.25, 1.0) OK
+hydra_volley flower built                      got true     want true     OK
+lattice_beam wid channel                       got lattice_beam want lattice_beam OK
+lattice_beam has motif                         got false    want false    OK
+lattice_beam ring count                        got 3        want 3        OK
+lattice_beam wcol == hue                       got (0.6, 0.78, 1.0, 1.0) want (0.6, 0.78, 1.0, 1.0) OK
+lattice_beam flower built                      got true     want true     OK
+prism_spiral wid channel                       got prism_spiral want prism_spiral OK
+prism_spiral has motif                         got false    want false    OK
+prism_spiral ring count                        got 1        want 1        OK
+prism_spiral wcol == hue                       got (1.0, 0.35, 0.85, 1.0) want (1.0, 0.35, 0.85, 1.0) OK
+prism_spiral flower built                      got true     want true     OK
+shard_chorus wid channel                       got shard_chorus want shard_chorus OK
+shard_chorus has motif                         got false    want false    OK
+shard_chorus ring count                        got 1        want 1        OK
+shard_chorus wcol == hue                       got (0.8, 0.7, 1.0, 1.0) want (0.8, 0.7, 1.0, 1.0) OK
+shard_chorus flower built                      got true     want true     OK
+null_void wid channel                          got null_void want null_void OK
+null_void has motif                            got false    want false    OK
+null_void ring count                           got 1        want 1        OK
+null_void wcol == hue                          got (0.55, 0.3, 0.9, 1.0) want (0.55, 0.3, 0.9, 1.0) OK
+null_void flower built                         got true     want true     OK
+fallback rings                                 got 2        want 2        OK
+bloom spawns                                   got 1        want 1        OK
+bloom cap holds                                got 3        want 3        OK
+ceremonies retired                             got 0        want 0        OK
+ALL OK
+WARNING: 2 ObjectDB instances were leaked at exit (run with `--verbose` for details).
+   at: cleanup (core/object/object.cpp:2536)
