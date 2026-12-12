@@ -1,5 +1,28 @@
 # Wave Game — Session State
-Last updated: 2026-12-12 late (post-P7 decision — 2-D path KEPT as escape hatch). Read this first after a context reset.
+Last updated: 2026-12-12 late (END OF SESSION — P5/P6/P7 done, context reset planned). Read this first after a context reset.
+
+## RESUME HERE (next session)
+1. **P8 — performance pass on 3-D** is the only item left on the P-phase
+   table (ROADMAP.md, forward-roadmap): MultiMesh pooling audit, star count
+   vs glow cost at 1440p, frame-time budget. M effort — this is the next
+   thing to start. P6's kill-driven rim glow means glow cost is now worth
+   measuring, not just estimating.
+2. After P8: back to the content track — R8 boss data rows are unblocked.
+
+## NEW IDEA — parked 2026-12-12 (user request)
+- **Transition layer effects per level completion**: a distinct visual/audio
+  transition when a level/wave completes (e.g. iris wipe, dissolve-to-sigil,
+  or geometry unfold). Scope TBD — decide whether it hooks the existing
+  wave-complete flow in main.gd or becomes its own transition state/mode.
+- Related parked idea (a5f230d): sigil types tied to boss weapon drops —
+  natural fit if the completion transition is sigil-themed.
+
+## THIS SESSION'S STATE (2026-12-12, all committed, tree clean)
+- P5 done (d67a92a): pickup sizes re-derived in SCREEN px, hover hierarchy.
+- P6 done (4215b42): floor-cam juice pass — dash lean, hit-stop fov kick,
+  kill-driven rim heat; tests/_test_p6_juice.gd 8/8 PASS.
+- P7 decided (d9b08b6): 2-D path KEPT as escape hatch; G:\ backups untouched.
+- Full headless suite last swept green after P4; P6 test green since.
 
 ## P7 — DECIDED (2026-12-12): 2-D path stays, as a deliberate escape hatch
 - `p1_3d` toggle (main.gd:100) is KEPT, not deleted. Rationale: a future
