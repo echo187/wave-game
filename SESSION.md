@@ -1,7 +1,18 @@
 # Wave Game — Session State
-Last updated: 2026-12-12 late (post-P6 — floor-cam juice pass landed; tests 8/8). Read this first after a context reset.
+Last updated: 2026-12-12 late (post-P7 decision — 2-D path KEPT as escape hatch). Read this first after a context reset.
 
-## P6 — DONE (2026-12-12): floor-cam juice pass
+## P7 — DECIDED (2026-12-12): 2-D path stays, as a deliberate escape hatch
+- `p1_3d` toggle (main.gd:100) is KEPT, not deleted. Rationale: a future
+  level design may genuinely be 2-D (or at least one 2-D level in the game),
+  and the branch is tiny — only two touch points: bt_quad texture selection
+  (main.gd:455, main.gd:1774) + world3d.mode_3d.
+- Pre-3-D-conversion backups live in `G:\wave-game\` — leave that alone, it
+  is the reference for resurrecting/augmenting the 2-D path later.
+- If a 2-D level is ever scoped: run it as a per-level mode_3d=false instead
+  of a global flag, and expect the bt_vp (background 2-D viewport) path to
+  need re-testing — it hasn't been exercised since the P1 conversion.
+
+## P6 — DONE (2026-12-12): floor-cam juice pass (committed 4215b42, test 8/8)
 - Camera lean on dash (set_dash channel -> world3d), hit-stop fov kick that
   decays to rest, rim glow heat that rises on kills (boss-scale kills flare
   harder) and cools back. All channels are driven from main.gd into world3d

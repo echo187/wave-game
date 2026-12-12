@@ -599,7 +599,7 @@ lance/void 40, ebullet 36; chasers read at 68. Harness: `tests/_cap_p2_combat.gd
 | P4 | Bosses onto the P1 floor | M | HIGH | boss_base already reparents under world3d when mode_3d (P1 note); needs boss-scale proxy sizing (≥80px per the sub-pixel rule) + sigil rigs verified at floor cam |
 | P5 | Pickups/drops in 3-D | S | MED | drops register as entities; remember the ≥24px rule — shards are the risk case |
 | P6 | Floor-camera juice pass | S | MED | camera lean on dash, hit-stop pulse (fov kick already wired), rim glow reacts to kills |
-| P7 | Legacy 2-D path retirement decision | S | LOW | `p1_3d` toggle has been on all session; decide flip-and-delete or keep as escape hatch |
+| P7 | Legacy 2-D path retirement decision | S | LOW | **DONE 2026-12-12: KEPT as escape hatch** — future 2-D level may reuse it; pre-3-D backups in `G:\wave-game\`; details in SESSION.md §P7 |
 | P8 | Performance pass on 3-D | M | MED | MultiMesh pooling audit, star count vs glow cost at 1440p, frame-time budget |
 
 Then back to the content track from the v15 list (R8 boss data rows are
