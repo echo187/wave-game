@@ -300,9 +300,11 @@ const ENTITY_PX := 40.0         # on-screen width parity with the old 2-D chroma
 # +y-down, the camera is +y-up); -z is "in front of" the camera.
 func arena_to_world(p: Vector2) -> Vector3:
 	if mode_3d:
-		# P1: real arena FLOOR. x right, arena-down -> world -Z (near the
-		# camera); depth comes from perspective, not a camera-locked plane.
-		return Vector3((p.x - float(Game.WIDTH) * 0.5) * FLOOR_S, 0.0,
+		# P1: real arena FLOOR. arena-down -> world -Z (near the camera); depth
+		# comes from perspective, not a camera-locked plane. The camera sits at
+		# -Z looking toward +Z, so world +X projects to screen LEFT: arena +x
+		# maps to world -x to keep A/D and spawn sides reading correctly.
+		return Vector3(-(p.x - float(Game.WIDTH) * 0.5) * FLOOR_S, 0.0,
 				(float(Game.HEIGHT) * 0.5 - p.y) * FLOOR_S)
 	# anchor on the 2-D camera's live view centre (position + shake offset, the
 	# same convention main.gd uses) so darts track the 2-D world through pans
@@ -327,7 +329,7 @@ func screen_to_arena(screen: Vector2) -> Vector2:
 	if tt < 0.0:
 		return Game.CENTER
 	var wp: Vector3 = ro + rd * tt
-	return Vector2(wp.x / FLOOR_S + float(Game.WIDTH) * 0.5,
+	return Vector2(float(Game.WIDTH) * 0.5 - wp.x / FLOOR_S,
 			float(Game.HEIGHT) * 0.5 - wp.z / FLOOR_S)
 
 # re-derive the plane's px->unit scale each frame from the LIVE cameras so the
@@ -729,6 +731,13 @@ func _sync_entity_proj() -> void:
 			mat.albedo_color = Color.from_hsv(fposmod(0.25 + float(Time.get_ticks_msec()) / 1000.0 * 0.05, 1.0), 0.9 * (1.0 - hitf), 1.0)
 			mat.emission = mat.albedo_color
 		var lift := FLOOR_LIFT + vlift
+		# P4: bosses are huge proxies - the shared 0.10 floor lift leaves them
+		# ~90% buried (reads as "bosses sit too low"). Scale the hover with the
+		# mesh size so the bulk rides above the floor while the bottom stays
+		# just embedded, matching the small enemies' dome-on-floor look.
+		if mode_3d and kind in ["boss", "aegis", "merkaba", "hydra", "titan",
+				"prism", "choir", "monolith"]:
+			lift = maxf(lift, k * 0.8)
 		# P2: shots fly ABOVE the ground layer - player bolts higher than hostile
 		# orbs, both above enemy hulls - so combat reads in depth instead of as
 		# a flat exchange of stickers on the floor.
@@ -1370,7 +1379,8 @@ func _sync_particles() -> void:
 				var len_px: float = vl * 0.55 + 1.6
 				if mode_3d:
 					# streak lies flat on the floor, pointed along the flight dir
-					var d3 := Vector3(dir.x, 0.0, -dir.y).normalized()
+					# (x flipped to match the mirrored arena->world floor mapping)
+					var d3 := Vector3(-dir.x, 0.0, -dir.y).normalized()
 					var side := Vector3.UP.cross(d3).normalized()
 					xd.basis = Basis(d3 * (len_px * u), side * (2.4 * u),
 							Vector3.UP * u)

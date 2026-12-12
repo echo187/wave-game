@@ -1,5 +1,27 @@
 # Wave Game — Session State
-Last updated: 2026-12-12 EOD (post-P3 — enemy mesh treatments shipped). Read this first after a context reset.
+Last updated: 2026-12-12 late (post-P4-start — floor orientation flip + boss lift + r8 harness fix). Read this first after a context reset.
+
+## P4 STARTED (2026-12-12) — orientation flip + boss lift + test fix
+User playtest feedback drove three fixes (all verified, all committed together):
+1. **Screen-x was mirrored**: cam sits at -Z looking toward +Z, so world +X
+   projects to screen LEFT while arena_to_world mapped arena +x -> world +x.
+   A/D felt backwards and the minimap disagreed with the 3-D view. Fixed by
+   flipping x in `arena_to_world` (mode_3d), `screen_to_arena`, and the spark
+   streak direction `d3`. Diagnostic in tests/_cap_p4_boss.gd: arena right
+   half now unprojects to screen right; round-trip err ~1e-4.
+2. **Bosses sat too low**: shared FLOOR_LIFT 0.10 vs boss mesh half-extent
+   0.72-0.96 world units (px 144-192, diameter-2 meshes) left them ~90%
+   buried. Fix in the sync loop: boss-family kinds get
+   `lift = maxf(lift, k * 0.8)` — bulk rides above the floor, bottom just
+   embedded (matches the small-enemy dome look). Sigil rig now fully visible.
+3. **_test_r8_bosses deadlocked after ALL checks passed** (pre-existing, NOT
+   the flip): `phase = 30` early-returned at the top of `_on_frame`, so the
+   match branch that arms the exit timer was unreachable, and the watchdog
+   skipped phase 30 -> hang forever. Timer + summary print moved into the
+   early-return guard; watchdog now covers all phases. Exits 0 in seconds.
+P4 remainder: none blocking — proxy sizing already >=80px (boss_base uses
+radius*1.2, radii 120-160) and sigils verified at floor cam via
+_cap_p4_boss.png. Next: P5 (pickups/drops in 3-D, shards are the >=24px risk).
 
 ## Where we are
 Godot 4.7 game at c:\wave-game — fixed-step (1/60) arcade wave shooter.

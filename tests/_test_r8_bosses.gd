@@ -48,9 +48,17 @@ func _on_frame() -> void:
 	# headless SceneTree loop — quit() is never reached and the process hangs
 	# until killed. Schedule cleanup on the next iteration instead.
 	if phase == 30:
+		# arm the exit timer HERE (the match branch below is unreachable once
+		# the early return exists - leaving it there deadlocked every run:
+		# phase 30 set -> early return forever -> watchdog skips phase 30).
+		if not _cleanup_timer_id:
+			print("ALL OK" if fails == 0 else "FAILS: %d" % fails)
+			_cleanup_timer_id = create_timer(0.05, false)
+			_cleanup_timer_id.timeout.connect(_cleanup)
+			_cleanup_timer_id.start()
 		return
 	f += 1
-	if f > 6000 and phase < 30:
+	if f > 6000:
 		print("TIMEOUT in phase ", phase, " idx ", idx); quit(2); return
 	match phase:
 		0:
@@ -96,12 +104,7 @@ func _on_frame() -> void:
 			check("%s 1x other hit" % cur_boss.boss_name, hp1 - cur_boss.hp, 10)
 			_advance()
 		30:
-			print("ALL OK" if fails == 0 else "FAILS: %d" % fails)
-			# leave the frame callback untouched; cleanup runs from _cleanup()
-			if not _cleanup_timer_id:
-				_cleanup_timer_id = create_timer(0.05, false)
-				_cleanup_timer_id.timeout.connect(_cleanup)
-				_cleanup_timer_id.start()
+			pass  # handled in the early-return guard above (prints + arms timer)
 
 func _cleanup() -> void:
 	# PROVEN PATTERN (same as _test_boss_tune.gd): just quit. Freeing the
