@@ -255,6 +255,7 @@ func _process(delta: float) -> void:
 var _ents: Dictionary = {}      # Node2D -> MeshInstance3D (one proxy per entity)
 var _ent_kind: Dictionary = {}  # node -> proxy mesh kind ('octa'/'ship'/'merkaba'/'dodeca')
 var _sigils: Dictionary = {}    # G3.7: boss node -> sigil rig {ring1, ring2, flower}
+var _auras: Dictionary = {}     # P3: bulwark node -> shield-ring rig {ring1, ring2}
 var _key_light: DirectionalLight3D   # G3.2b: plane-locked key light (facet contrast)
 var _fill_light: DirectionalLight3D  # G3.2b: dim cool fill from the opposite side
 # G3.5: the arena boundary as real 3-D geometry on the gameplay plane — a bright
@@ -700,12 +701,16 @@ func _sync_entity_proj() -> void:
 		var k := px * (FLOOR_S if mode_3d else _px2u) / _octa_span
 		var rot := Basis()
 		var off := Vector3.ZERO
+		var vlift := 0.0
 		# G3.3b: every 3-D entity hands its spin/colour/offset over through the
 		# shared entity_visual() contract; the dart keeps its dart_visual alias.
+		# P3: "lift" (world units above FLOOR_LIFT) lets an entity arc through
+		# the air visually - the 2-D sim path is untouched (striker dive).
 		if n.has_method("entity_visual"):
 			var v: Dictionary = n.entity_visual()
 			rot = v.get("basis", Basis())
 			k *= float(v.get("scale", 1.0))
+			vlift = float(v.get("lift", 0.0))
 			# "off" is in arena px (bob/float flourishes); convert with the live scale
 			off = v.get("off", Vector3.ZERO) * (FLOOR_S if mode_3d else _px2u)
 			var mat2 := mi.material_override as StandardMaterial3D
@@ -723,7 +728,7 @@ func _sync_entity_proj() -> void:
 			var hitf: float = n.hit_flash
 			mat.albedo_color = Color.from_hsv(fposmod(0.25 + float(Time.get_ticks_msec()) / 1000.0 * 0.05, 1.0), 0.9 * (1.0 - hitf), 1.0)
 			mat.emission = mat.albedo_color
-		var lift := FLOOR_LIFT
+		var lift := FLOOR_LIFT + vlift
 		# P2: shots fly ABOVE the ground layer - player bolts higher than hostile
 		# orbs, both above enemy hulls - so combat reads in depth instead of as
 		# a flat exchange of stickers on the floor.
@@ -736,6 +741,8 @@ func _sync_entity_proj() -> void:
 		# only spin/colour/state need driving from the boss itself.
 		if _sigils.has(n):
 			_update_sigils(n, _sigils[n])
+		if _auras.has(n):
+			_update_shield_rings(n, _auras[n])
 
 # register/unregister a 2-D node's 3-D proxy; called from the owning node's
 # _ready / _exit_tree so spawns and frees wire themselves up automatically.
@@ -845,6 +852,10 @@ func register_entity(n: Node2D) -> void:
 	# driven per-frame from the boss's boss_visual() (accumulated spin, no lines).
 	if kind in ["boss", "aegis", "merkaba", "hydra", "titan", "prism", "choir", "monolith"]:
 		_sigils[n] = _build_sigils(mi)
+	# P3: the bulwark gets a shield-ring rig - two tilted wire rings orbiting
+	# the tank so its soak-threshold identity reads at a glance from the cam.
+	if kind == "bulwark":
+		_auras[n] = _build_shield_rings(mi)
 	_ents[n] = mi
 	# _octa_span: meshes are now normalized to max-dim 2.0 at build time, so the
 	# scale denominator is constant - set once, no per-kind measurement needed.
@@ -857,6 +868,7 @@ func unregister_entity(n: Node2D) -> void:
 		mi.queue_free()
 	_ents.erase(n)
 	_sigils.erase(n)
+	_auras.erase(n)
 
 # G3.2b: faceted mesh builder. Indexed meshes share vertices, so Godot averages
 # normals across faces and every facet of a solid shades identically -> the old
@@ -1238,6 +1250,53 @@ func _update_sigils(n: Node2D, s: Dictionary) -> void:
 	mf.emission = colf
 	mf.emission_energy_multiplier = (0.35 + glow * 1.0) * a
 
+# P3: bulwark shield-ring rig — two tilted wire rings orbiting the tank. The
+# circles are built once (48 segments, radius 1.0 -> normalized to the same
+# 2.0-diameter convention as every solid, then scaled per-ring to hug just
+# OUTSIDE the dodeca hull). Parented to the proxy so they inherit position +
+# scale; each ring precesses on its own tilted plane (_update_shield_rings).
+func _build_shield_rings(mi: MeshInstance3D) -> Dictionary:
+	var verts: Array = []
+	var edges: Array = []
+	var N := 48
+	for i in N:
+		var a := TAU * float(i) / float(N)
+		verts.append(Vector3(cos(a), sin(a), 0.0))
+		edges.append([i, (i + 1) % N])
+	var out := {"rig": mi}
+	var cols := [Color(0.55, 0.82, 1.0), Color(0.72, 0.58, 1.0)]
+	var scls := [1.45, 1.62]
+	for i in 2:
+		var r := MeshInstance3D.new()
+		r.mesh = _edge_cage(verts, edges, cols[i])
+		r.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		r.scale = Vector3.ONE * scls[i]
+		mi.add_child(r)
+		out["ring%d" % (i + 1)] = r
+	return out
+
+# P3: per-frame shield-ring drive — independent precession + damage flare.
+# The rings flare when the bulwark soaks a hit (hit_flash 1 -> 0 decay), so
+# damage reads on the tank without touching the 2-D draw path.
+func _update_shield_rings(n: Node2D, s: Dictionary) -> void:
+	var r1: MeshInstance3D = s["ring1"]
+	var r2: MeshInstance3D = s["ring2"]
+	if r1 == null or not is_instance_valid(r1) or not is_instance_valid(r2):
+		return
+	var t := float(Time.get_ticks_msec()) * 0.001
+	r1.basis = Basis(Vector3.RIGHT, 1.15 + 0.22 * sin(t * 0.40)) * Basis(Vector3(0, 0, 1), t * 0.55)
+	r2.basis = Basis(Vector3.RIGHT, -0.75 + 0.20 * cos(t * 0.31)) * Basis(Vector3(0, 0, 1), -t * 0.38)
+	var hitf := 0.0
+	if n.get("hit_flash") != null:
+		hitf = float(n.get("hit_flash"))
+	# _edge_cage bakes its material onto the mesh surface (no material_override)
+	var m1 := r1.mesh.surface_get_material(0) as StandardMaterial3D
+	var m2 := r2.mesh.surface_get_material(0) as StandardMaterial3D
+	if m1 != null:
+		m1.emission_energy_multiplier = 1.2 + hitf * 3.0
+	if m2 != null:
+		m2.emission_energy_multiplier = 1.2 + hitf * 3.0
+
 
 # --- G4a: pooled 3-D particles -------------------------------------------------
 # The 2-D Particle sim stays authoritative (position/vel/life in arena px, all
@@ -1252,6 +1311,15 @@ var _pm_disc: MultiMeshInstance3D
 var _pm_ring: MultiMeshInstance3D
 const PM_DISC_MAX := 2048
 const PM_RING_MAX := 160
+
+# Test seam: ballistic arc lift for floor sparks — peaks mid-life (f=0.5).
+# Extracted because the headless renderer discards MultiMeshInstance
+# transform readbacks (set_instance_transform -> get_instance_transform
+# returns zeros), so headless tests must verify the arc law directly
+# instead of reading the pool back.
+func particle_arc_lift(frac: float) -> float:
+	var tf := 1.0 - clampf(frac, 0.0, 1.0)
+	return 4.0 * tf * (1.0 - tf) * 22.0 * FLOOR_S
 
 func _sync_particles() -> void:
 	if _pm_disc == null:
@@ -1296,8 +1364,7 @@ func _sync_particles() -> void:
 			# so kill bursts read as physical debris bouncing off the plane.
 			var lift := Vector3.ZERO
 			if mode_3d:
-				var tf := 1.0 - f
-				lift = Vector3.UP * (4.0 * tf * (1.0 - tf) * 22.0 * FLOOR_S)
+				lift = Vector3.UP * particle_arc_lift(f)
 			if vl > 0.01:
 				var dir: Vector2 = p.vel / vl
 				var len_px: float = vl * 0.55 + 1.6

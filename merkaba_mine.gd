@@ -13,6 +13,7 @@ var power := 1.0
 var drop_type := "shield"
 var drop_chance := 0.40
 var shard_base := 3  # R4 trim (-25%): essence economy rebalance
+const PULSE_R := 220.0   # P3: proximity-pulse radius (arena px)
 
 func _ready() -> void:
 	position = Vector2(Game.WIDTH + 60.0, randf_range(90.0, Game.HEIGHT - 90.0))
@@ -30,9 +31,23 @@ func entity_visual() -> Dictionary:
 	if generation == 1:
 		hueA = fposmod(0.05 + t * 0.05, 1.0)
 	var spin := t * 0.4 + angle * 0.01
+	var scl := 18.0 / 34.0 if generation == 1 else 1.0
+	var col := Color.from_hsv(hueA, 0.9, 1.0)
+	# P3: proximity pulse — inside PULSE_R of the player the mine throbs
+	# faster and hotter (scale + warm colour). The throb has a 0.35 floor so
+	# the warning reads even at the pulse's trough. Visual only; the blast
+	# logic (check_col) is untouched.
+	if game != null and game.get("player") != null:
+		var d: float = position.distance_to(game.player.position)
+		if d < PULSE_R:
+			var near := 1.0 - d / PULSE_R
+			var rate := 4.0 + near * 14.0
+			var throb := 0.35 + 0.65 * (0.5 + 0.5 * sin(t * rate))
+			scl *= 1.0 + near * 0.24 * throb
+			col = col.lerp(Color(1.0, 0.85, 0.5), near * throb * 0.6)
 	return {"basis": Basis(Vector3.UP, spin) * Basis(Vector3.RIGHT, -0.5),
-			"col": Color.from_hsv(hueA, 0.9, 1.0),
-			"scale": 18.0 / 34.0 if generation == 1 else 1.0}
+			"col": col,
+			"scale": scl}
 
 func configure(gen: int, lvl: int) -> void:
 	generation = gen

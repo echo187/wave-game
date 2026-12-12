@@ -19,6 +19,7 @@ var hold_timer := 0.0
 var burst := 0            # shots left in the current burst
 var burst_cd := 0.0
 var shots_fired := 0      # test seam: aimed shots fired so far
+var spawn_x := 0.0        # P3: dive-arc reference (entry x), set in _ready
 
 func setup(lvl: int) -> void:
 	hp = 4 + (lvl - 1) / 3
@@ -27,6 +28,7 @@ func _ready() -> void:
 	position = Vector2(Game.WIDTH + 70.0, randf_range(100.0, Game.HEIGHT - 100.0))
 	base_y = position.y
 	hold_x = Game.WIDTH - 170.0
+	spawn_x = position.x
 	if game != null and game.world3d != null:
 		game.world3d.register_entity_as(self, "striker", 44.0)
 
@@ -36,8 +38,20 @@ func _exit_tree() -> void:
 
 func entity_visual() -> Dictionary:
 	var t := float(Time.get_ticks_msec()) / 1000.0
-	return {"basis": Basis(Vector3.UP, t * 0.5) * Basis(Vector3.RIGHT, -0.4),
-			"col": Color.from_hsv(0.55, 0.85, 1.0)}
+	# P3: dive arc — while entering, the proxy swoops from high altitude down
+	# to floor level at the hold spot, nose-down pitch easing out as it lands.
+	# Purely visual: the 2-D sim path is the same straight line it always was.
+	var lift := 0.0
+	var pitch := -0.4
+	if state == "enter":
+		var span := maxf(spawn_x - hold_x, 1.0)
+		var p := clampf((spawn_x - position.x) / span, 0.0, 1.0)
+		var eased := p * p * (3.0 - 2.0 * p)   # smoothstep
+		lift = (1.0 - eased) * 0.30
+		pitch = -0.4 - 0.55 * (1.0 - p)
+	return {"basis": Basis(Vector3.UP, t * 0.5) * Basis(Vector3.RIGHT, pitch),
+			"col": Color.from_hsv(0.55, 0.85, 1.0),
+			"lift": lift}
 
 func _process(_delta: float) -> void:
 	hit_flash = maxf(hit_flash - 0.18, 0.0)
