@@ -15,6 +15,13 @@ User playtest feedback drove three fixes (all verified, all committed together):
    when facing right. All other entity_visual bases are spin-only, so only
    the player needed the change. Verified: tests/_cap_p4_nose.gd
    (apex screen-x 668 > hull 640).
+1c. **Sigil flower was visually static** (user ask: rotate/slow-flip for a
+   3-D read). Diagnosis: its only in-plane spin is invisible (7-fold
+   symmetric pattern) and the tilt wobble (+-0.22 rad / ~1 min) was too slow.
+   Fix in _update_sigils: flower plane now precesses about world Y at
+   t*0.4 (~16 s/rev) atop a faster +-0.3 rad wobble. Verified:
+   tests/_cap_flower.gd two-shot capture — flower normal moves 61 deg in
+   3.2 s; shot A near face-on, shot B edge-on (_cap_p4_flower_a/b.png).
 2. **Bosses sat too low**: shared FLOOR_LIFT 0.10 vs boss mesh half-extent
    0.72-0.96 world units (px 144-192, diameter-2 meshes) left them ~90%
    buried. Fix in the sync loop: boss-family kinds get
