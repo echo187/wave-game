@@ -1239,7 +1239,13 @@ func _update_sigils(n: Node2D, s: Dictionary) -> void:
 	# the flower rides its OWN tilted orbital plane through the core centre:
 	# the opaque core occludes its far half (never blots out the boss), and the
 	# tilt + precession + spin read as a real 3-D orbit, not a stuck-on hat.
-	fl.basis = Basis(Vector3.RIGHT, 0.62 + 0.22 * sin(t * 0.11)) * Basis(Vector3(0, 0, 1), float(v.get("sf", 0.0)))
+	# P4b: the plane now PRECESSES about world Y (t*0.4, ~16 s/revolution) on
+	# top of the tilt wobble — the in-plane spin alone was invisible (the
+	# pattern is 7-fold symmetric) and the ±0.22 rad wobble alone was too slow
+	# to read, so the rig looked static. Constant-rate yaw can't teleport.
+	fl.basis = Basis(Vector3.UP, t * 0.4) \
+			* Basis(Vector3.RIGHT, 0.62 + 0.3 * sin(t * 0.17)) \
+			* Basis(Vector3(0, 0, 1), float(v.get("sf", 0.0)))
 	fl.scale = Vector3.ONE * (1.0 + die * 0.4)
 	# colour language: ring1 = boss colour, ring2 = complement, flower = pale.
 	# G3.7b: all dimmed — the first pass washed the boss out completely.
