@@ -9,6 +9,12 @@ User playtest feedback drove three fixes (all verified, all committed together):
    flipping x in `arena_to_world` (mode_3d), `screen_to_arena`, and the spark
    streak direction `d3`. Diagnostic in tests/_cap_p4_boss.gd: arena right
    half now unprojects to screen right; round-trip err ~1e-4.
+1b. **Ship nose was still mirrored** (user catch): entity_visual's aim basis
+   `-facing-PI/2` assumed arena +x = world +X. Re-derived for the flipped
+   floor: `Basis(Vector3.BACK, facing + PI/2)` puts the apex at screen right
+   when facing right. All other entity_visual bases are spin-only, so only
+   the player needed the change. Verified: tests/_cap_p4_nose.gd
+   (apex screen-x 668 > hull 640).
 2. **Bosses sat too low**: shared FLOOR_LIFT 0.10 vs boss mesh half-extent
    0.72-0.96 world units (px 144-192, diameter-2 meshes) left them ~90%
    buried. Fix in the sync loop: boss-family kinds get

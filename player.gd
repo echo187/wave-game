@@ -348,11 +348,16 @@ func _draw() -> void:
 # GOTCHA (G3.6): Vector3.FORWARD is (0,0,-1) in Godot, so the old
 # Basis(Vector3.FORWARD, ...) rotated about -Z and MIRRORED the aim (mouse
 # right -> nose left). Vector3.BACK (+Z) gives right-handed screen-space
-# rotations. Verified: facing 0 (mouse right) -> apex +X; facing PI/2 (mouse
-# down, canvas +y) -> apex -Y (world down). Roll about the nose axis (+Y)
-# fixes (0,1,0), so the nose direction is untouched by spin + bank.
+# rotations.
+# P4 re-derivation (floor un-mirror): arena_to_world now maps arena +x to
+# world -X, so the old -facing-PI/2 apex (cos t, -sin t) pointed nose-LEFT
+# of screen. Solving apex = (-cos t, -sin t) for a rotation about +Z gives
+# phi = t + PI/2. Verified: facing 0 (mouse right) -> apex world -X =
+# screen right; facing PI/2 -> apex -Y (world down), unchanged.
+# Roll about the nose axis (+Y) fixes (0,1,0), so the nose direction is
+# untouched by spin + bank.
 func entity_visual() -> Dictionary:
-	var aim := Basis(Vector3.BACK, -facing - PI / 2.0)
+	var aim := Basis(Vector3.BACK, facing + PI / 2.0)
 	# lateral speed along the facing line -> bank (G3.2 ask: ship banks from speed)
 	var lat := Vector2.RIGHT.rotated(facing).dot(vel) / 420.0
 	var roll := spin_phase * 0.35 + clampf(lat, -1.0, 1.0) * 0.4
