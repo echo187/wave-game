@@ -34,6 +34,13 @@ var invincible := 0
 var speed_boost := 0
 var stamina := 100.0
 var stamina_max := 100.0
+# B5 (T9): stamina rebalance. Hold-boost used to be nearly free: regen (+0.6/f)
+# ran in the same tick as drain (1.05/f), netting only -0.45/f. Now drain
+# scales with squared speed (cheap at low speed, expensive once boosted) and
+# regen waits out a 0.5 s breather after the last boost frame.
+const STAMINA_SPEED_REF := 16.0    # ~boost terminal velocity, px/step
+const STAMINA_REGEN_DELAY := 30    # no-boost frames before regen resumes (0.5 s)
+var stamina_idle := STAMINA_REGEN_DELAY   # frames since the last boost frame
 var xp := 0
 var level := 1
 var xp_to_next := 60
@@ -90,6 +97,16 @@ func ship_color() -> Color:
 
 func has_mod(id: String) -> bool:
 	return loadout.has(id)
+
+# B5: boost drain per step at a given speed. 0.5x base at a standstill (burst
+# out cheap), 1.0x base at STAMINA_SPEED_REF, capped at 1.625x beyond ~1.5x
+# ref so chrono/speed-boost/runner stacks can't explode the cost.
+func stamina_drain(speed: float) -> float:
+	var base := 0.7 if has_mod("afterburner") else 1.05
+	if has_mod("runner"):
+		base *= 1.5
+	var sp := speed / STAMINA_SPEED_REF
+	return base * (0.5 + 0.5 * minf(sp * sp, 2.25))
 
 # --- R1: deflector API -------------------------------------------------------
 func deflector_up() -> bool:
@@ -177,6 +194,7 @@ func _process(_delta: float) -> void:
 	queue_redraw()
 
 func update() -> void:
+	var boosted := false   # B5: did this step burn stamina? (idle-counter gate)
 	if invuln > 0:
 		invuln -= 1
 	if invincible > 0:
@@ -214,8 +232,8 @@ func update() -> void:
 			proj_recharge = proj_recharge_max - 1
 	else:
 		proj_recharge = 0
-	# --- stamina regen ---
-	if stamina < stamina_max:
+	# --- stamina regen (B5: gated on a 0.5 s breather — see stamina_idle) ---
+	if stamina < stamina_max and stamina_idle >= STAMINA_REGEN_DELAY:
 		stamina = minf(stamina_max, stamina + 0.6)
 
 	# --- charge shot (Mega Man style): hold SPACE to charge, release to fire ---
@@ -260,10 +278,8 @@ func update() -> void:
 		var base := 1.0 + 0.5 * (1.0 if speed_boost > 0 else 0.0)
 		var power := acc * base * (2.3 if boosting else 1.0) * chrono_boost * Game.total_mult("player_speed") * speed_mult()
 		if boosting:
-			var drain := 0.7 if has_mod("afterburner") else 1.05
-			if has_mod("runner"):
-				drain *= 1.5
-			stamina = maxf(0.0, stamina - drain)
+			stamina = maxf(0.0, stamina - stamina_drain(vel.length()))
+			boosted = true
 		vel += input_dir * power
 	if mouse_aim:
 		facing = lerp_angle(facing, (aim_point - position).angle(), 0.28)
@@ -276,6 +292,8 @@ func update() -> void:
 	var boost_now := Controls.pressed("boost") and stamina > 1.0
 	var spin_rate := 1.8 + minf(vel.length() * 0.40, 5.0) + (3.0 if boost_now else 0.0)
 	spin_phase += spin_rate * (1.0 / 60.0)  # update() runs on main.gd's fixed STEP (1/60)
+	# B5: idle counter drives the regen gate (reset on any boosting step)
+	stamina_idle = 0 if boosted else stamina_idle + 1
 
 func add_xp(n: int) -> void:
 	xp += int(n * (1.5 if has_mod("scholar") else 1.0))
