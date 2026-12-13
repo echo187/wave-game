@@ -63,6 +63,21 @@ const MUSIC_MOVEMENTS := 4
 const MUSIC_VOL := -7.0
 const MUSIC_FADE := 2.5
 var music_on := true
+# B2: 0-100 sliders for master / music / SFX (settings.json, default 100).
+# Mapped to bus offsets as a quadratic taper from VOL_DB_FLOOR up to 0 dB;
+# the AudioBus trims are added on top, so 100 = the mix exactly as tuned.
+const VOL_DB_FLOOR := -60.0
+var vol_master := 100
+var vol_music := 100
+var vol_sfx := 100
+# M1: adaptive intensity. Each generated movement has a "heat" stem (same
+# chords/tempo/loop length, hotter arrangement - the boss a/b contract) that
+# fades up over the base while the field is dangerous. Slot 0 (the handmade
+# music.wav) has no stem: region 0 stays calm.
+var heat_player: AudioStreamPlayer
+var heat_tracks: Array = []   # parallel to music_tracks; slot 0 is null
+var heat_on := false
+var heat_level := 0.0         # smoothed 0..1 follower for the crossfade
 # Overlapping voices allowed per SFX (item 6): at max_polyphony 1 (the default)
 # rapid fire restarts the shot and clips its tail; sized per sound as
 # length / shortest trigger gap, rounded up.
@@ -107,7 +122,7 @@ var set_particles := true      # sparks / trails / shockwave rings
 var set_nebulae := true        # NASA nebula photo backdrop layers
 var set_fps_cap := 0           # 0 = unlimited; otherwise an Engine.max_fps cap
 const FPS_CAPS := [0, 60, 120, 144]
-const SETTINGS_OPTS := ["bloom", "shake", "particles", "nebulae", "fps", "fullscreen", "controls"]
+const SETTINGS_OPTS := ["bloom", "shake", "particles", "nebulae", "fps", "fullscreen", "music_vol", "sfx_vol", "master_vol", "controls"]
 var settings_index := 0        # cursor in the SETTINGS overlay
 var settings_back := "menu"    # state to return to when the overlay closes
 # tree cursor on the save/load screen: each save slot is a branch whose
@@ -247,12 +262,20 @@ func _ready() -> void:
 	music_player_b.bus = AudioBus.MUSIC_BUS
 	add_child(music_player)
 	add_child(music_player_b)
+	# M1: the heat stem rides a third player on the music bus; its volume
+	# follows the danger follower in _update_music_heat (-60 = silent).
+	heat_player = AudioStreamPlayer.new()
+	heat_player.name = "MusicHeat"
+	heat_player.bus = AudioBus.MUSIC_BUS
+	heat_player.volume_db = -60.0
+	add_child(heat_player)
 	_init_boss_music_players()
 	music_active = music_player
 	_init_music_tracks()
 	music_player.stream = music_tracks[0]
 	music_movement = 0
 	music_player.play()
+	_apply_volumes()   # B2: push saved slider values onto the buses (setup done above)
 	_setup_world3d.call_deferred()
 	var defs := {
 		"shoot": Sfx.shoot(),
@@ -430,6 +453,9 @@ func _load_settings() -> void:
 		set_particles = bool(parsed.get("particles", true))
 		set_nebulae = bool(parsed.get("nebulae", true))
 		set_fps_cap = int(parsed.get("fps_cap", 0))
+		vol_master = clampi(int(parsed.get("vol_master", 100)), 0, 100)
+		vol_music = clampi(int(parsed.get("vol_music", 100)), 0, 100)
+		vol_sfx = clampi(int(parsed.get("vol_sfx", 100)), 0, 100)
 
 func _save_settings() -> void:
 	var f := FileAccess.open(SETTINGS_PATH, FileAccess.WRITE)
@@ -441,6 +467,9 @@ func _save_settings() -> void:
 			"particles": set_particles,
 			"nebulae": set_nebulae,
 			"fps_cap": set_fps_cap,
+			"vol_master": vol_master,
+			"vol_music": vol_music,
+			"vol_sfx": vol_sfx,
 		}))
 
 # Push the graphics toggles into the engine: glow on/off + frame-rate cap.
@@ -650,12 +679,58 @@ func _update_duck(delta: float) -> void:
 	if duck_left > 0.0:
 		duck_left = maxf(0.0, duck_left - delta)
 		var k := duck_left / maxf(duck_dur, 0.001)
-		AudioServer.set_bus_volume_db(mi, AudioBus.MUSIC_TRIM_DB + duck_db * k)
+		AudioServer.set_bus_volume_db(mi, music_bus_db() + duck_db * k)
 		if duck_left == 0.0:
 			duck_db = 0.0   # window fully drained: clean state for the next duck
 	elif duck_db != 0.0:
 		duck_db = 0.0
-		AudioServer.set_bus_volume_db(mi, AudioBus.MUSIC_TRIM_DB)
+		AudioServer.set_bus_volume_db(mi, music_bus_db())
+
+# --- M1: adaptive music intensity ---------------------------------------------
+# Danger = on-screen enemy pressure + lost shield. Past the entry threshold the
+# current movement's heat stem fades up over ~2 s (same tempo/chords/loop
+# length as the base, so the crossfade is beat-clean); a Schmitt trigger keeps
+# it lit until the field clearly clears. Boss music owns the mix while it plays.
+const HEAT_ENTER := 0.55
+const HEAT_EXIT := 0.30
+const HEAT_RAMP := 1.6   # seconds for a full 0 -> 1 fade
+
+func music_danger(foes: int, shield_frac: float) -> float:
+	return clampf(foes / 14.0, 0.0, 1.0) * 0.55 + (1.0 - clampf(shield_frac, 0.0, 1.0)) * 0.45
+
+# Schmitt trigger: true above HEAT_ENTER, false below HEAT_EXIT, else hold.
+func _heat_wanted(danger: float) -> bool:
+	if danger >= HEAT_ENTER:
+		return true
+	if danger <= HEAT_EXIT:
+		return false
+	return heat_on
+
+func _update_music_heat(delta: float) -> void:
+	if heat_player == null:
+		return
+	var want := false
+	var st = null
+	if state == "game" and player and boss_music_idx < 0 and music_on:
+		var mov := bg.region_for_wave(level) % MUSIC_MOVEMENTS
+		if mov < heat_tracks.size():
+			st = heat_tracks[mov]
+		if st != null:
+			var frac := 1.0
+			if player.shield_max > 0:
+				frac = clampf(player.shield_hp / float(player.shield_max), 0.0, 1.0)
+			want = _heat_wanted(music_danger(enemies.size(), frac))
+		# keep the stem phase-locked to the base loop (both share loop length)
+		if heat_player.stream != st:
+			if st == null:
+				heat_player.stop()
+				heat_player.stream = null
+			else:
+				heat_player.stream = st
+				heat_player.play(music_player.get_playback_position() if music_player.playing else 0.0)
+	heat_on = want
+	heat_level = move_toward(heat_level, 1.0 if want else 0.0, delta / HEAT_RAMP)
+	heat_player.volume_db = lerpf(-60.0, MUSIC_VOL - 4.0, heat_level)
 
 func _end_game(play_crash: bool) -> void:
 	# Lost your shield: spend a life and respawn (full shield + brief invincibility).
@@ -946,6 +1021,9 @@ func _unhandled_input(event: InputEvent) -> void:
 				music_player_b.stop()
 				music_boss_a.stop()
 				music_boss_b.stop()
+				heat_player.stop()
+				heat_on = false
+				heat_level = 0.0
 	elif acts.has("hangar"):
 		if pressed:
 			# open the hangar mid-run (spend without dying); the run is preserved
@@ -1065,9 +1143,36 @@ func settings_value(i: int) -> String:
 			return "UNLIMITED" if set_fps_cap == 0 else "%d FPS" % set_fps_cap
 		"fullscreen":
 			return "ON" if fullscreen_on else "OFF"
+		"music_vol":
+			return "%d%%" % vol_music
+		"sfx_vol":
+			return "%d%%" % vol_sfx
+		"master_vol":
+			return "%d%%" % vol_master
 		"controls":
 			return "OPEN"
 	return "?"
+
+# B2: slider percent -> bus offset dB (100 = 0 dB, quadratic down to the floor).
+func _vol_db(pct: int) -> float:
+	var k := 1.0 - clampf(pct / 100.0, 0.0, 1.0)
+	return VOL_DB_FLOOR * k * k
+
+# B2: current music-bus floor (trim + slider). Ducking writes go through this
+# so a slider move mid-duck is never clobbered back to the unslid trim.
+func music_bus_db() -> float:
+	return AudioBus.MUSIC_TRIM_DB + _vol_db(vol_music)
+
+func _apply_volumes() -> void:
+	var mi := AudioServer.get_bus_index("Master")
+	if mi >= 0:
+		AudioServer.set_bus_volume_db(mi, _vol_db(vol_master))
+	var si := AudioBus.bus_index(AudioBus.SFX_BUS)
+	if si >= 0:
+		AudioServer.set_bus_volume_db(si, AudioBus.SFX_TRIM_DB + _vol_db(vol_sfx))
+	var ui := AudioBus.bus_index(AudioBus.MUSIC_BUS)
+	if ui >= 0:
+		AudioServer.set_bus_volume_db(ui, music_bus_db())
 
 func _settings_cycle(i: int) -> void:
 	match SETTINGS_OPTS[i]:
@@ -1092,6 +1197,21 @@ func _settings_cycle(i: int) -> void:
 		"fullscreen":
 			set_fullscreen(not fullscreen_on)  # persists itself
 			play_sound("pickup")
+			return
+		"music_vol", "sfx_vol", "master_vol":
+			# +10 steps per press, wrapping to 0 (mute) at the top end
+			var key: String = SETTINGS_OPTS[i]
+			var cur: int = {"music_vol": vol_music, "sfx_vol": vol_sfx, "master_vol": vol_master}[key]
+			var nxt := 0 if int(cur) >= 100 else int(cur) + 10
+			if key == "music_vol":
+				vol_music = nxt
+			elif key == "sfx_vol":
+				vol_sfx = nxt
+			else:
+				vol_master = nxt
+			_apply_volumes()
+			play_sound("pickup")
+			_save_settings()
 			return
 		"controls":
 			# not a toggle: open the remap sub-page instead
@@ -1735,6 +1855,11 @@ func _init_music_tracks() -> void:
 		if stream == null:
 			stream = music_tracks[0]
 		music_tracks.append(stream)
+	# M1: heat stems parallel to the movements; slot 0 (handmade) has none.
+	heat_tracks.clear()
+	heat_tracks.append(null)
+	for hi in range(1, MUSIC_MOVEMENTS):
+		heat_tracks.append(Music.load_wav("res://assets/music/movement_%d_heat.wav" % hi))
 
 func set_movement(idx: int, fade_s: float = MUSIC_FADE) -> void:
 	idx = clampi(idx, 0, maxi(music_tracks.size() - 1, 0))
@@ -1757,6 +1882,18 @@ func set_movement(idx: int, fade_s: float = MUSIC_FADE) -> void:
 	music_tween.tween_property(music_active, "volume_db", -60.0, fade_s)
 	music_tween.tween_property(nxt, "volume_db", MUSIC_VOL, fade_s)
 	music_active = nxt
+	# M1: swap the heat stem to the new movement's stem (phase re-sync happens
+	# in _update_music_heat). No stem for this movement = intensity off.
+	if heat_player == null:
+		return
+	if idx < heat_tracks.size() and heat_tracks[idx] != null:
+		if heat_player.stream != heat_tracks[idx]:
+			heat_player.stream = heat_tracks[idx]
+	else:
+		heat_on = false
+		heat_level = 0.0
+		heat_player.stop()
+		heat_player.stream = null
 
 # --- boss music manager (6c) --------------------------------------------------
 # Each boss has a two-variant leitmotif rendered by tools/gen_music.py:
@@ -2705,6 +2842,7 @@ func _process(delta: float) -> void:
 	if ws != last_win_size:
 		apply_display()
 	_update_duck(delta)
+	_update_music_heat(delta)
 	if banner_t > 0.0:
 		banner_t -= delta
 	if toast_t > 0.0:

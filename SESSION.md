@@ -1,7 +1,38 @@
 # Wave Game — Session State
-Last updated: 2026-12-13 (L1 regional identity pass shipped — the level-design
-polish pass from the B8 queue; B4b director polish before it).
+Last updated: 2026-12-13 (B2 volume sliders + M1 adaptive music heat layer
+shipped; L1 regional identity before it).
 Read this first after a context reset.
+
+## B2 + M1 — VOLUME SLIDERS + ADAPTIVE MUSIC INTENSITY: DONE (2026-12-13)
+- **B2**: `vol_master/vol_music/vol_sfx` (0–100, default 100) persisted in
+  settings.json. `_vol_db()` quadratic taper (100→0 dB, 0→−60 floor);
+  `_apply_volumes()` pushes trim+slider to Master/Sfx/Music buses; ducking now
+  rides `music_bus_db()` so a slider move mid-duck is never clobbered.
+  SETTINGS overlay gained MUSIC/SFX/MASTER VOLUME rows (+10 per press, wraps
+  to mute, green=100% / grey=0% / amber=partial); row_h packs 72→44 once there
+  are 10 rows or the footer falls off the 720px screen. Subtitle now reads
+  "graphics + audio options".
+- **M1 heat layer**: `tools/gen_music_heat.py` renders `movement_{1,2,3}_heat.wav`
+  (same BPM/chords/loop contract as the bases — verified sample-exact loop
+  lengths, so crossfades are beat-clean). Region 0 (handmade `music.wav`)
+  has NO heat stem by design → intensity off there. Runtime: `heat_player`
+  (Music bus, −60 silent) + `heat_tracks` parallel to music_tracks; danger =
+  foes/14 × 0.55 + lost-shield × 0.45; Schmitt trigger (enter ≥0.55, hold
+  until ≤0.30, HEAT_RAMP 1.6 s); stem phase-locked to the base via
+  `get_playback_position()`; off during boss music / music-mute / non-game.
+- Test: `tests/_test_music_heat.gd` — 38 checks ALL PASS (taper math, bus
+  writes incl. float32-safe compare, duck-on-slider, persistence round-trip,
+  danger math, Schmitt hysteresis, stem table shape). `tests/_probe_heat.gd`
+  (windowed probe) verified the live ramp: calm −60 dB → load full at −11 dB
+  → cleared back to silence, stem swap follows movement.
+- Sweep green: settings 25 / audio 34 / archetypes 53 / pacing 14 / behaviors
+  17 / weapons 18, zero FAIL (logs tests/out/sweep_b2m1_*.txt). Capture:
+  tests/out/cap_b2m1_settings.png.
+- **Gotchas**: (1) `var x := SETTINGS_OPTS[i]` / dict-of-vars inference hard
+  fails main.gd parse — annotate `: String` / `: int` explicitly in a `-s`
+  harness the same way. (2) `region_for_wave(level)` returns 0 at low levels →
+  no heat stem; probes must jump `level` up (level 13 → movement 3). (3) bus dB
+  round-trips as float32 — compare with `is_equal_approx`, never str().
 
 ## L1 — REGIONAL IDENTITY PASS (the level-design polish): DONE (2026-12-13, 3f8adc8)
 - Scope decision: regions were purely cosmetic (photos/palette/music). L1 makes
@@ -161,15 +192,15 @@ Read this first after a context reset.
    (essence rain + duel + tempo, this commit). Ghost REPLAY stays parked per
    §B8 next-up (needs deterministic sim, B9 territory).
    → NEXT UP: ~~level-design polish pass~~ DONE as **L1 regional identity**
-   (top of this file, 3f8adc8).
+   (3f8adc8). ~~M1 adaptive music~~ DONE with **B2 volume sliders** (this
+   commit — top of this file).
 1. **P8 is DONE** (see §P8 below) — the whole P-phase table is complete.
 2. **R8 is ALREADY SHIPPED** (b157fbe, 2026-12-10): boss_base.gd + 5 new bosses wired
    end-to-end. The "R8 boss data rows" note in ROADMAP/SESSION was a stale pointer from a
    pre-b157fbe handoff — verified 2026-12-12: 8 boss scripts on disk, 8 BOSS_WEAPONS ids,
    FUEL_ROWS + fire-match arms in main.gd, `tests/_test_r8_bosses.gd` exit=0 ALL OK.
 3. Real next candidates (pick with the user):
-   - **M1 adaptive music** intensity for normal waves (biggest presentation gap; wants
-     backlog **B2 volume sliders** first-ish, and mind boundary refactor B12).
+   - ~~**M1 adaptive music** + **B2 volume sliders**~~ DONE (this commit).
    - **Backlog B-items**: B1 powerup tiers/rarity, B3 archetypes 8–10 (B4 set-pieces done)
    - **Parked ideas** (below): level-completion transition + sigil drop types — the sigil
      one now has 8 boss weapons to attach to.

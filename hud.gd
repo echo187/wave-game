@@ -998,7 +998,7 @@ func _draw_settings() -> void:
 	var title := Color(0.0, 1.0, 1.0)
 	title.a = pulse
 	_center(f, cx, 118.0, "S E T T I N G S", 38, title)
-	_center(f, cx, 152.0, "graphics options  -  saved automatically", 15, Color(0.7, 0.75, 1.0))
+	_center(f, cx, 152.0, "graphics + audio options  -  saved automatically", 15, Color(0.7, 0.75, 1.0))
 	var rows := [
 		["BLOOM", "neon glow post-processing"],
 		["SCREEN SHAKE", "camera kick + roll on hits and explosions"],
@@ -1006,10 +1006,15 @@ func _draw_settings() -> void:
 		["NEBULA PHOTOS", "NASA deep-space imagery  -  parallax backdrop"],
 		["FPS LIMIT", "cycle: off / 60 / 120 / 144"],
 		["FULLSCREEN", "exclusive fullscreen  -  also toggled with F11"],
+		["MUSIC VOLUME", "music bus level  -  +10% per press, wraps to mute"],
+		["SFX VOLUME", "sound-effects bus level  -  +10% per press, wraps to mute"],
+		["MASTER VOLUME", "everything, post-mix  -  +10% per press, wraps to mute"],
 		["CONTROLS", "rebind keys + mouse buttons  -  saved automatically"],
 	]
 	var y := 232.0
-	var row_h := 72.0
+	# 10 rows no longer fit at 72px (would push the footer off the 720px screen),
+	# so pack tighter once the audio rows land.
+	var row_h := 72.0 if rows.size() <= 7 else 44.0
 	for i in rows.size():
 		if not game.ctrl_page:
 			_hot_add(Rect2(215.0, y - 26.0, w - 430.0, row_h - 10.0), {"list": "settings", "index": i})
@@ -1023,9 +1028,9 @@ func _draw_settings() -> void:
 		var nc := Color(1.0, 1.0, 1.0) if sel else Color(0.88, 0.92, 1.0)
 		draw_string(f, Vector2(245.0, y - 4.0), rows[i][0], HORIZONTAL_ALIGNMENT_LEFT, 340, 19, nc)
 		draw_string(f, Vector2(245.0, y + 15.0), rows[i][1], HORIZONTAL_ALIGNMENT_LEFT, 340, 12, Color(0.6, 0.7, 0.85))
-		# value: green = on/unlimited, dim grey = off, amber = an active fps cap
+		# value: green = on/unlimited/full, dim grey = off/muted, amber = partial
 		var v: String = game.settings_value(i)
-		var vcol := Color(0.45, 1.0, 0.65) if v == "ON" or v == "UNLIMITED" else (Color(0.55, 0.62, 0.75) if v == "OFF" else Color(1.0, 0.85, 0.35))
+		var vcol := Color(0.45, 1.0, 0.65) if v in ["ON", "UNLIMITED", "100%"] else (Color(0.55, 0.62, 0.75) if v in ["OFF", "0%"] else Color(1.0, 0.85, 0.35))
 		_right(f, w - 245.0, y - 4.0, v, 19, vcol)
 		y += row_h
 	var c := Color(1.0, 1.0, 1.0)

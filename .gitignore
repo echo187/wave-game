@@ -28,3 +28,5 @@ archive/
 # Regenerable harness run outputs
 _*.txt
 _*.out
+
+__pycache__/
