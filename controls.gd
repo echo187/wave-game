@@ -43,7 +43,7 @@ const PAGE := [
 	["fire",       "FIRE / CHARGE",  "hold to charge, release to fire"],
 	["secondary",  "SECONDARY FIRE", "tap: volley · hold: charge shot (boss weapon)"],
 	["chrono",     "CHRONO",         "toggle bullet-time"],
-	["phase",      "PHASE SHIFT",    "spend a charge: phantom duplicates absorb fire"],
+	["phase",      "PHASE SHIFT",    "spend a charge: phantom duplicates flank you, absorb fire AND shoot"],
 	["shield",     "DEFLECTOR",      "hold: project the front shield"],
 	["pause",      "PAUSE",          "open the pause menu"],
 	["confirm",    "CONFIRM",        "menus: select / equip / buy"],

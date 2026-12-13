@@ -233,3 +233,7 @@ const CONTINUE_COST := 500 # R4 essence sink: base price of a bought continue (d
 const CONTINUE_LIVES := 3  # extra lives a continue grants on top of the normal refill
 const POWER_MAX := 3       # forge ranks per weapon
 const CHARGE_MAX := 3
+# F4: PHANTOM VOLLEY - while phase shift burns down, the two duplicates fire
+# with the player (fixed-step ticks between their volleys; 42 = ~0.7 s).
+const PHANTOM_FIRE_EVERY := 42
+const PHANTOM_DMG := 1     # each phantom bullet's fixed damage

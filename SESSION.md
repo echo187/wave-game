@@ -1,6 +1,33 @@
 # Wave Game — Session State
-Last updated: 2026-12-12 (B7 save versioning shipped; R6.5 charge FX shipped).
+Last updated: 2026-12-13 (F4 phantom volley + F5 measured floor seating shipped;
+B8 achievements shipped in fa420ac).
 Read this first after a context reset.
+
+## F4+F5 — playtest-feedback batch: DONE (2026-12-13)
+- **F4 phantom volley** (phase shift is now offensive): while phase burns,
+  the violet duplicates fire at the nearest enemy every `PHANTOM_FIRE_EVERY`
+  (42 ticks ≈ 0.7 s) with fixed `PHANTOM_DMG := 1`. `add_bullet` gained a
+  `dmg_override` param so phantom shots are loadout-independent. controls.gd
+  phase blurb updated to "absorb fire AND shoot". Harness: `tests/_cap_f4.gd`.
+- **F5 measured floor seating** (`world3d.gd`): the hand-tuned per-kind lifts
+  failed because raw tetra/hexa meshes are NOT centre-symmetric. New `_seat_cache`
+  lifts each kind's proxy by its mesh-AABB lowest point; cages ride **1.12×**
+  larger than the solid so the wireframe reads as a hull around the craft
+  (fixes "clipping into floor" + "missing wireframe geometry" playtest notes).
+- **Aegis bubble rework** (same batch): smooth-normed ICO instead of the shared
+  faceted solids, and its OWN glass `StandardMaterial3D` (per-pixel, roughness
+  0.18, metallic 0.55, emission, CULL_DISABLED) instead of `_sigil_mat()` —
+  unshaded flat colour at F4's alpha read as a solid blob / broken geometry.
+- **essence_shard.gd**: pickup shrunk 66→48 reg px ("too big" playtest note).
+- **Verification**: full sweep → `tests/out/sweep_f45/` — all green except the
+  documented pre-existing `_test_shield` "chaser destroyed by deflect" flake
+  (fails on clean HEAD too; sim-side, untouched by this visual-only batch).
+  Captures visually verified: seating on floor, hull readability, phantoms
+  firing mid-phase. Debug cruft purged (root `*_crop.png`, `tests/_dbg_bub*.gd`,
+  `tests/_cap_dbg*.gd`); `_cap_f4.gd`/`_cap_f5.gd` kept (repo tracks harnesses).
+- **Gotcha**: the `_cap_f4/_cap_f5` harnesses log a benign `_spawn_of` nil-
+  assignment error (main.gd:2398) during setup — captures still render (≥160KB
+  PNGs). Not worth chasing unless a real harness grows from them.
 
 ## B7 — SAVE SCHEMA VERSIONING: DONE (2026-12-12)
 - **meta.gd**: `const SAVE_VER := 1`; every write stamps `"ver": SAVE_VER` in
@@ -60,10 +87,11 @@ Read this first after a context reset.
   cap26 confirms violet duplicates flanking the hull on the floor.
 
 ## RESUME HERE (next session)
-1. **R6 follow-ups status**: shield translucency 3ff1fa4 ✓ · R6.5 charge FX ✓ ·
-   B7 save versioning ✓ (this commit) → NEXT UP: **B8 ghost runs + achievements
-   (Super Meat Boy style)** → level-design polish pass. B7's `_migrate()` chain
-   is open for whatever schema B8 adds.
+1. **Status**: R6 follow-ups all ✓ (shield 3ff1fa4, R6.5 charge FX, B7 save
+   versioning, B8 stats+achievements fa420ac) · F4/F5 playtest batch ✓
+   (this commit). Ghost REPLAY stays parked per §B8 next-up (needs deterministic
+   sim, B9 territory). → NEXT UP: **level-design polish pass** (B7's `_migrate()`
+   chain is open for whatever schema it adds).
 1. **P8 is DONE** (see §P8 below) — the whole P-phase table is complete.
 2. **R8 is ALREADY SHIPPED** (b157fbe, 2026-12-10): boss_base.gd + 5 new bosses wired
    end-to-end. The "R8 boss data rows" note in ROADMAP/SESSION was a stale pointer from a

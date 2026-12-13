@@ -291,6 +291,7 @@ var _ent_kind: Dictionary = {}  # node -> proxy mesh kind ('octa'/'ship'/'merkab
 # never on the mesh, so sharing is safe. Measured by tests/_perf_p8.gd churn.
 var _mesh_cache := {}   # kind key -> solid ArrayMesh (shared, read-only)
 var _cage_cache := {}   # kind key -> edge-cage ArrayMesh (shared, read-only)
+var _seat_cache := {}   # F5: kind key -> measured floor-seat depth (local units)
 var _sigils: Dictionary = {}    # G3.7: boss node -> sigil rig {ring1, ring2, flower}
 var _auras: Dictionary = {}     # P3: bulwark node -> shield-ring rig {ring1, ring2}
 var _shields: Dictionary = {}   # player node -> shield rig {root, bub, df, orb, mats}
@@ -321,6 +322,14 @@ var _p1_rig: Node3D
 # the camera). Perspective gives depth for free; proxies hover at FLOOR_LIFT.
 const FLOOR_S := 0.01
 const FLOOR_LIFT := 0.10
+# F5: floor seating. The F4 approach (hand-tuned per-kind CAGE_LIFT constants +
+# a 0.85 CAGE_SCALE) failed both ways: the raw tetra/hexa coords aren't
+# centre-symmetric so constant lifts still left cage edges below the floor,
+# AND a cage smaller than its solid gets depth-occluded INSIDE the opaque hull
+# ("enemies missing geometry" - only some wire edges read). Now the seat lift
+# is measured from each kind's actual mesh AABB in _sync_entity_proj (with a
+# tilt margin for the pitch/bank in entity_visual bases), and cages ride 1.12x
+# LARGER than their solid so the wireframe reads as a hull AROUND the craft.
 const CAM_P1 := Vector3(0.0, 7.6, -6.4)     # fixed angled camera over the floor
 const CAM_P1_AT := Vector3(0.0, 0.0, 0.4)   # its look-at target (slight lean-in)
 
@@ -786,7 +795,23 @@ func _sync_entity_proj() -> void:
 			var hitf: float = n.hit_flash
 			mat.albedo_color = Color.from_hsv(fposmod(0.25 + float(Time.get_ticks_msec()) / 1000.0 * 0.05, 1.0), 0.9 * (1.0 - hitf), 1.0)
 			mat.emission = mat.albedo_color
+		# F5: measured floor seating. The raw tetra/hexa/shard coords are not
+		# centre-symmetric (a raw tetra spans z -1..+2.55), so ANY constant lift
+		# leaves some vertex below y=0 ("enemies/shards clipping into the floor").
+		# Instead, lift each proxy by its mesh's own lowest point: depth =
+		# -aabb.min.y plus a tilt margin (entity_visual bases pitch/bank up to
+		# ~0.5 rad, which swings the low corners down by ~0.35 * horizontal
+		# radius). Cached per kind; ship + bullets keep the tuned old hover.
 		var lift := FLOOR_LIFT + vlift
+		if kind != "ship" and kind != "bullet" and kind != "ebullet":
+			var skey := kind
+			if kind == "drop":
+				skey = "drop:" + str(n.get("type") if n.get("type") != null else "xp")
+			if not _seat_cache.has(skey):
+				var ab: AABB = mi.mesh.get_aabb()
+				var rxy := 0.5 * sqrt(ab.size.x * ab.size.x + ab.size.z * ab.size.z)
+				_seat_cache[skey] = -ab.position.y + 0.35 * rxy
+			lift = float(_seat_cache[skey]) * k + 0.02 + vlift
 		# P4: bosses are huge proxies - the shared 0.10 floor lift leaves them
 		# ~90% buried (reads as "bosses sit too low"). Scale the hover with the
 		# mesh size so the bulk rides above the floor while the bottom stays
@@ -882,6 +907,10 @@ func register_entity(n: Node2D) -> void:
 		# P8: cage construction moved to _cage_mesh() - cached per kind (+ drop
 		# type), so repeat spawns share one ArrayMesh instead of rebuilding.
 		cage.mesh = _cage_mesh(kind, n)
+		# F5: cage rides slightly LARGER than its solid (wire hull around the
+		# craft, never occluded inside it); floor seating happens per-frame in
+		# _sync_entity_proj from the measured mesh AABB, not a constant.
+		cage.scale = Vector3.ONE * 1.12
 		cage.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		mi.add_child(cage)
 	# G3.7: all three bosses share ONE sigil rig — two solid torus rings hugging
@@ -1135,17 +1164,21 @@ func _star_data() -> Dictionary:
 			edges.append([base_i + i, base_i + (i + 1) % 4])
 	return {"verts": verts, "faces": faces, "edges": edges}
 
-# G3.3b: essence shard = elongated diamond (bipyramid), long axis local Y.
-# Ring order +X,+Z,-X,-Z; fans wound so every face normal points outward.
+# G3.3b: essence shard = elongated diamond (bipyramid). F5: long axis lies
+# along local X (FLAT on the floor plane) instead of standing on its tip along
+# Y - a vertical bipyramid at floor lift had its bottom tip 0.14 world units
+# under the plane ("shards clipped into the floor"). Laid flat, the gem reads
+# as a crystal resting/floating on the floor and the yaw spin keeps it level.
+# Ring in the YZ plane; fans wound so every face normal points outward.
 func _shard_mesh() -> ArrayMesh:
 	var verts: Array = [
-		Vector3(0, 1.5, 0), Vector3(0, -1.5, 0),
-		Vector3(0.75, 0, 0), Vector3(0, 0, 0.75), Vector3(-0.75, 0, 0), Vector3(0, 0, -0.75)]
+		Vector3(1.5, 0, 0), Vector3(-1.5, 0, 0),
+		Vector3(0, 0.75, 0), Vector3(0, 0, 0.75), Vector3(0, -0.75, 0), Vector3(0, 0, -0.75)]
 	var faces: Array = []
 	for i in range(2, 6):
 		var j := 2 + (i + 1) % 4
-		faces.append({"idx": [0, j, i]})  # top fan
-		faces.append({"idx": [1, i, j]})  # bottom fan
+		faces.append({"idx": [0, i, j]})  # +X fan
+		faces.append({"idx": [1, j, i]})  # -X fan
 	return _faceted_mesh(verts, faces, [])
 
 # G3.3b: powerup drops become real solids, matching their old 2-D glyph family
@@ -1325,10 +1358,24 @@ const PROJ_ARC_3D := 1.309   # mirror of player.PROJ_ARC (const, not cross-scrip
 func _build_shield_rig() -> Dictionary:
 	var rig := Node3D.new()
 	add_child(rig)
-	# aegis bubble: translucent unshaded dodeca shell, alpha tracks shield_hp
+	# aegis bubble: translucent unshaded shell, alpha tracks shield_hp.
+	# F4: smooth-normed ICO, NOT the shared faceted solids - flat facets +
+	# alpha blend read as "broken geometry" (user playtest).
 	var bub := MeshInstance3D.new()
-	bub.mesh = _solid_mesh_of("dodeca")
-	var bm := _sigil_mat()
+	bub.mesh = _bubble_mesh()
+	# F5: the bubble gets its OWN glass material, not _sigil_mat(): unshaded
+	# flat colour has no shading cue at all, so at F4's alpha it read as a solid
+	# blob. Per-pixel shading + low roughness gives the two plane lights a
+	# travelling specular glint, which is what sells "glass sphere".
+	var bm := StandardMaterial3D.new()
+	bm.shading_mode = BaseMaterial3D.SHADING_MODE_PER_PIXEL
+	bm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	bm.cull_mode = BaseMaterial3D.CULL_DISABLED  # far wall shows through = depth
+	bm.roughness = 0.18
+	bm.metallic = 0.55
+	bm.emission_enabled = true
+	bm.emission = Color(0.5, 0.85, 1.0)
+	bm.emission_energy_multiplier = 0.15  # F5b: bloom amplified this into haze
 	bub.material_override = bm
 	bub.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	rig.add_child(bub)
@@ -1344,8 +1391,8 @@ func _build_shield_rig() -> Dictionary:
 	var sm := SphereMesh.new()
 	sm.radius = 0.5
 	sm.height = 1.0
-	sm.radial_segments = 12
-	sm.rings = 8
+	sm.radial_segments = 24
+	sm.rings = 16
 	orb.mesh = sm
 	var om := _sigil_mat()
 	orb.material_override = om
@@ -1442,23 +1489,68 @@ func _arc_wall_mesh(R: float, H: float, half: float, segs: int = 24) -> ArrayMes
 	am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
 	return am
 
+# F4: smooth icosphere for the AEGIS bubble. The shared solid meshes carry
+# per-face normals (they need it for faceted shading); blended into a shell
+# that shatters the silhouette into polygon shards. This one keeps smooth
+# vertex normals so the bubble reads as clean glass.
+# F5: normalised to diameter 2.0 like every other solid - F4 fed the RAW ico
+# coords (diameter ~3.24) into a 0.52 scale, i.e. a ~1.7-unit sphere around a
+# 0.6-unit ship: the "solid blob" was mostly just a giant opaque shell.
+func _bubble_mesh() -> ArrayMesh:
+	var d: Dictionary = Fx3d.solid_data("ico")
+	var verts: Array = d["verts"]
+	var faces: Array = d["faces"]
+	var nrm := PackedVector3Array()
+	var ctr := Vector3.ZERO
+	for v in verts:
+		ctr += Vector3(v.x, v.y, v.z)
+	ctr /= float(maxi(verts.size(), 1))
+	var dmax := 0.0
+	for i in verts.size():
+		for j in range(i + 1, verts.size()):
+			dmax = maxf(dmax, (verts[i] as Vector3).distance_to(verts[j] as Vector3))
+	var s := 2.0 / maxf(dmax, 0.001)
+	var am := ArrayMesh.new()
+	var st := []
+	st.resize(ArrayMesh.ARRAY_MAX)
+	var arr := PackedVector3Array()
+	for f in faces:
+		var a: Vector3 = verts[int(f["idx"][0])] * s
+		var b: Vector3 = verts[int(f["idx"][1])] * s
+		var c: Vector3 = verts[int(f["idx"][2])] * s
+		for v in [a, b, c]:
+			arr.append(v)
+			nrm.append((v - ctr).normalized())
+	st[ArrayMesh.ARRAY_VERTEX] = arr
+	st[ArrayMesh.ARRAY_NORMAL] = nrm
+	am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, st)
+	return am
+
 func _update_shield_rig(n: Node2D, s: Dictionary) -> void:
 	var t := float(Time.get_ticks_msec()) * 0.001
 	var rig: Node3D = s["root"]
 	rig.global_position = arena_to_world(n.position) + Vector3.UP * FLOOR_LIFT
 	rig.basis = Basis(Vector3.UP, -float(n.facing))
-	# aegis bubble: visible while AEGIS charge remains; slow breath + flicker
+	# aegis bubble: visible while AEGIS charge remains. F4: smooth ICO shell
+	# instead of the faceted dodeca (read as "broken geometry"), floating at
+	# hull height, with the alpha floor raised - the shell was too faint.
 	var bub: MeshInstance3D = s["bub"]
 	var shf := float(n.shield_hp) / float(maxi(1, n.shield_max))
 	bub.visible = shf > 0.0
 	if bub.visible:
-		bub.scale = Vector3.ONE * (0.46 * (1.0 + 0.05 * sin(t * 2.2)))
+		# F5: 0.38 on the now-normalised (diameter-2.0) ico = 0.76-wide bubble,
+		# a snug hull around the 0.6-wide ship proxy (F4's was ~3x the ship).
+		bub.scale = Vector3.ONE * (0.38 * (1.0 + 0.04 * sin(t * 2.2)))
+		bub.position = Vector3(0.0, 0.10, 0.0)
 		var bc: Color = n.ship_color() if n.has_method("ship_color") else Color(0.4, 0.85, 1.0)
 		bc = bc.lerp(Color.WHITE, 0.35)  # the floor is cyan too: a pure ship-hue
 		var bm: StandardMaterial3D = s["bm"]
-		# shell reads double (cull disabled -> front+back faces both blend), so
-		# keep albedo modest but push the emission for a visible rim
-		bm.albedo_color = Color(bc.r, bc.g, bc.b, clampf(0.16 + 0.30 * shf + 0.06 * sin(t * 3.0), 0.0, 0.7))
+		# F5b: glass read, taken further down after the first pass still read
+		# dense. CULL_DISABLED means near+far walls BOTH blend (~1-(1-a)^2
+		# effective), and bloom multiplies whatever emission adds - so per-wall
+		# alpha and emission both stay very low; the specular glint + rim
+		# contrast carry the sphere shape, not the opacity.
+		bm.albedo_color = Color(bc.r, bc.g, bc.b, clampf(0.06 + 0.07 * shf + 0.02 * sin(t * 3.0), 0.0, 0.15))
 		bm.emission = bc
 	# deflector: hold-RMB frontal wall; amber -> flashing red as it empties
 	var df: MeshInstance3D = s["df"]
@@ -1470,7 +1562,7 @@ func _update_shield_rig(n: Node2D, s: Dictionary) -> void:
 		if pf < 0.25:
 			dc = dc.lerp(Color(1.0, 0.25, 0.2), 0.5 + 0.5 * sin(t * 22.0))
 		var dm: StandardMaterial3D = s["dm"]
-		dm.albedo_color = Color(dc.r, dc.g, dc.b, 0.18 + 0.25 * pf)
+		dm.albedo_color = Color(dc.r, dc.g, dc.b, 0.26 + 0.32 * pf)
 		dm.emission = dm.albedo_color
 	# charge orb: grows at the nose while the secondary charge builds
 	var orb: MeshInstance3D = s["orb"]

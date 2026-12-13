@@ -1,0 +1,25 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+aegis base 3                                   got 3              want 3              OK
+deflector base 6                               got 6              want 6              OK
+deflector starts full                          got 6.0            want 6              OK
+LV14: aegis still 3 (F1)                       got 3              want 3              OK
+LV14: deflector still 6                        got 6              want 6              OK
+RMB hold projects                              got true           want true           OK
+setup: 1 enemy live                            got 1              want 1              OK
+frontal hits absorbed                          got true           want true           OK
+chaser destroyed by deflect                    got 1              want 0              **FAIL**
+no i-frames from deflect                       got 0              want 0              OK
+aegis untouched by frontals                    got 3              want 3              OK
+rear hit fell to aegis                         got 2              want 2              OK
+rear hit granted i-frames                      got true           want true           OK
+drain is slow, not per-frame                   got true           want true           OK
+arc survives sustained hold                    got true           want true           OK
+recharge paused while held                     got 0              want 0              OK
+recharge resumed on release                    got 6.0            want 6              OK
+wall contact costs ONE pip                     got 5.0            want 5              OK
+deflect shatters ONE cell                      got 17             want 17             OK
+drain burns the arc to zero                    got true           want true           OK
+empty deflector drops                          got false          want false          OK
+WARNING: 6 ObjectDB instances were leaked at exit (run with `--verbose` for details).
+   at: cleanup (core/object/object.cpp:2536)

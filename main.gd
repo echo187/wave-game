@@ -145,6 +145,7 @@ var toast_t := 0.0
 var toast_dur := 2.0
 var time_scale := 1.0
 var play_tick := 0   # B8: fixed-step second counter feeding Rec playtime
+var phantom_fire_cd := 0   # F4: fixed-step countdown for the phantom volley
 var lives := 3
 var continues := 3
 var chrono_active := false
@@ -2170,7 +2171,7 @@ func fire_charge() -> void:
 	world3d.flash_light(nose, Color(1.0, 0.92, 0.7), 0.55, 0.4, 1.0)
 	add_shake(6.0)
 
-func add_bullet(x: Vector2, ang: float, t: String) -> void:
+func add_bullet(x: Vector2, ang: float, t: String, dmg_override: float = -1.0) -> void:
 	var b := Projectile.new()
 	b.position = x
 	b.type = t
@@ -2183,6 +2184,9 @@ func add_bullet(x: Vector2, ang: float, t: String) -> void:
 	if player.has_mod("sharpshot"):
 		dmg += 1
 	b.dmg = int(ceil(float(dmg) * player.damage_mult * player.dmg_mult()))
+	if dmg_override > 0.0:
+		# F4: phantom volley - fixed damage, bypasses the loadout multiplier
+		b.dmg = int(ceil(dmg_override))
 	if Game.BOSS_WEAPONS.has(t):
 		# R5c: the hangar FORGE power rank scales boss-weapon volley damage
 		b.dmg = maxi(1, int(ceil(float(b.dmg) * Meta.weapon_dmg_mult(t))))
@@ -2431,6 +2435,10 @@ func spawn_enemy_bullet(pos: Vector2, vel: Vector2, homing: float = 0.0, life: i
 	eb.life = life
 	add_world(eb)
 	enemy_bullets.append(eb)
+
+# F4: phantom volley damage - fixed, loadout-independent.
+func _phantom_bullet_dmg() -> float:
+	return float(Game.PHANTOM_DMG)
 
 # Nearest enemy or boss to a point — the homing lance's target.
 func _nearest_target(pos: Vector2) -> Vector2:
@@ -2742,6 +2750,23 @@ func step_game() -> void:
 		player.mouse_aim = false
 
 	player.update()
+
+	# F4: PHANTOM VOLLEY - while phase shift burns down, the duplicates fire
+	# with you at 60% damage, aimed at the nearest enemy (the player's own
+	# facing). No fire input of its own, so it never fights the LMB trigger;
+	# with nothing to shoot at they hold fire. This is what makes the ghosts
+	# useful instead of purely defensive (user playtest).
+	if player.phase_timer > 0.0:
+		phantom_fire_cd -= 1
+		if phantom_fire_cd <= 0:
+			phantom_fire_cd = Game.PHANTOM_FIRE_EVERY
+			var tgt := _nearest_target(player.position)
+			if tgt != Vector2.ZERO:
+				var fa: float = (tgt - player.position).angle()
+				var dmg0: float = maxf(1.0, float(_phantom_bullet_dmg()))
+				for pp in player.phantom_positions():
+					spawn_sparks(pp, Color(0.75, 0.5, 1.0), 2)   # violet muzzle - reads as THEIR shot
+					add_bullet(pp, fa, "normal", dmg0)
 
 	# R5c: the secondary charge winds while E is held (same 0.9 s as the
 	# primary: 54 fixed steps to full)

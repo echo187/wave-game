@@ -15,11 +15,11 @@ func _ready() -> void:
 	seed = randf() * TAU
 	# G3.3b: 3-D handoff - the diamond becomes a real spinning bipyramid
 	if game != null and game.world3d != null:
-		# P5: >=24px floor-cam rule, measured in SCREEN px (not registered px):
-		# _cap_p5_drops unprojection puts the chaser (68 reg) at 41 screen px,
-		# i.e. ~0.61 screen/reg at the floor cam; the bipyramid is narrow, so 66 reg
-		# keeps its ~24 screen px width (height rides taller - it reads as a shard).
-		game.world3d.register_entity_as(self, "shard", 66.0)
+		# P5: >=24px floor-cam rule, measured in SCREEN px (not registered px).
+		# F4: 66 -> 48 reg - at the floor cam that still reads ~24-27 screen px
+		# wide (0.61 screen/reg * 1.5/3.46 normalisation), but the shard no
+		# longer dominates the pickups (user playtest: "too big").
+		game.world3d.register_entity_as(self, "shard", 48.0)
 
 func _exit_tree() -> void:
 	if game != null and game.world3d != null:
