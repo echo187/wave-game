@@ -852,6 +852,9 @@ func _do_continue() -> void:
 	if player:
 		player.shield_hp = player.shield_max
 		player.proj_hp = player.proj_max   # R1: deflector comes back full too
+		player.overshield = 0              # B11: buffer does not carry over
+		player.overshield_decay = 0
+		player.laststand_used = false      # B11: last-stand re-arms each wave
 		player.invuln = 150
 		player.invincible = 150
 		player.visible = true
@@ -3407,8 +3410,7 @@ func step_game() -> void:
 					Rec.note_kill(e)   # B8: the deflector's kill counts too
 					e.queue_free()
 					enemies.erase(e)
-			elif player.shield_hp > 0:
-				player.shield_hp -= 1
+			elif player.shield_absorb():   # B11: overshield soaks first
 				break_combo()   # getting hit costs you the streak
 				player.invuln = 60
 				play_sound("break")
@@ -3419,6 +3421,11 @@ func step_game() -> void:
 				if not (e is WaveWall):
 					e.queue_free()
 					enemies.erase(e)
+			elif player.try_laststand():   # B11: once per wave, 1 pip + i-frames
+				play_sound("powerup")
+				add_flash(Color(0.3, 0.9, 1.0), 0.5)
+				add_shake(12.0)
+				spawn_sparks(player.position, Color(0.3, 0.9, 1.0), 14)
 			else:
 				_end_game(true)
 
@@ -3456,13 +3463,17 @@ func step_game() -> void:
 			enemy_bullets.erase(eb)
 			play_sound("break")
 			spawn_sparks(eb.position, Color(1.0, 0.4, 0.5), 4)
-			if player.shield_hp > 0:
-				player.shield_hp -= 1
+			if player.shield_absorb():   # B11: overshield soaks first
 				break_combo()   # enemy fire costs you the streak too
 				player.invuln = 60
 				add_shake(10.0)
 				add_flash(Color(1.0, 0.25, 0.25), 0.30)
 				add_bloom_pulse(0.7)
+			elif player.try_laststand():   # B11: once per wave, 1 pip + i-frames
+				play_sound("powerup")
+				add_flash(Color(0.3, 0.9, 1.0), 0.5)
+				add_shake(12.0)
+				spawn_sparks(player.position, Color(0.3, 0.9, 1.0), 14)
 			else:
 				_end_game(true)
 
@@ -3586,7 +3597,12 @@ func step_game() -> void:
 			var m = pu.mult()   # untyped pu (Variant) — plain assign, not :=
 			match pu.type:
 				"shield":
-					player.shield_hp = mini(player.shield_max, player.shield_hp + m)
+					# B11 (T4 synergy): at full shield the grant converts to OVERSHIELD
+					if player.shield_hp >= player.shield_max:
+						player.overshield = mini(player.overshield_max, player.overshield + m)
+						player.overshield_decay = 0
+					else:
+						player.shield_hp = mini(player.shield_max, player.shield_hp + m)
 					player.proj_hp = minf(player.proj_max, player.proj_hp + 2.0 * m)   # R1 (float-safe)
 				"weapon":
 					player.weapon_powerup += m
@@ -3599,7 +3615,12 @@ func step_game() -> void:
 				"xp":
 					player.add_xp(50 * m)
 				"health":
-					player.shield_hp = mini(player.shield_max, player.shield_hp + m)
+					# B11 (T4 synergy): at full shield the grant converts to OVERSHIELD
+					if player.shield_hp >= player.shield_max:
+						player.overshield = mini(player.overshield_max, player.overshield + m)
+						player.overshield_decay = 0
+					else:
+						player.shield_hp = mini(player.shield_max, player.shield_hp + m)
 					player.proj_hp = minf(player.proj_max, player.proj_hp + 2.0 * m)   # R1 (float-safe)
 				"energy":
 					# R2: 72 = 40% of the 180 pool (was 40 of 100 — same relative grant)

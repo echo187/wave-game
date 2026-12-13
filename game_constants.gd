@@ -40,6 +40,7 @@ const MOD_NAME := {
 	"scavenger": "SCAVENGER",
 	"scholar": "SCHOLAR",
 	"runner": "RUNNER",
+	"laststand": "LAST STAND",
 }
 const MOD_DESC := {
 	"sharpshot": "+1 damage to every shot",
@@ -54,6 +55,7 @@ const MOD_DESC := {
 	"scavenger": "+50% essence, -40% powerup drops",
 	"scholar": "+50% XP, -15% damage",
 	"runner": "+20% speed, stamina drains 50% faster",
+	"laststand": "once per wave, survive a lethal hit at 1 shield",
 }
 # Insertion order == ascending unlock level; unlocked_mods() relies on it.
 const MOD_UNLOCK := {
@@ -69,6 +71,7 @@ const MOD_UNLOCK := {
 	"scavenger": 11,
 	"scholar": 12,
 	"runner": 13,
+	"laststand": 14,
 }
 
 func unlocked_mods(level: int) -> Array:

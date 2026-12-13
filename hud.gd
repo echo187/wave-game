@@ -864,6 +864,9 @@ func _draw_game() -> void:
 		var filled: bool = i < p.shield_hp
 		var hc := Color(0.15, 0.4, 0.6) if not filled else Color(0.2, 0.8, 1.0)
 		_hex(90.0 + i * 18.0, py + 19.0, 6.5, hc, filled)
+	# B11: overshield buffer — white-blue hexes parked past the recharge bar
+	for i in p.overshield:
+		_hex(136.0 + p.shield_max * 18.0 + i * 18.0, py + 19.0, 6.5, Color(0.75, 0.95, 1.0), true)
 	if p.shield_hp < p.shield_max:
 		var rc := clampf(float(p.shield_recharge) / float(p.shield_recharge_max), 0.0, 1.0)
 		_bar(54.0 + p.shield_max * 18.0 + 6.0, py + 13.0, 40.0, 9.0, rc, Color(0.3, 0.9, 0.6))

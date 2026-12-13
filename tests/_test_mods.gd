@@ -45,10 +45,10 @@ func _on_frame() -> void:
 func run_checks() -> void:
 	var p = main.player
 
-	# -- 1. data integrity: three dicts agree, 12 mods each --
-	check("MOD_NAME count", g.MOD_NAME.size(), 12)
-	check("MOD_DESC count", g.MOD_DESC.size(), 12)
-	check("MOD_UNLOCK count", g.MOD_UNLOCK.size(), 12)
+	# -- 1. data integrity: three dicts agree, 13 mods each --
+	check("MOD_NAME count", g.MOD_NAME.size(), 13)
+	check("MOD_DESC count", g.MOD_DESC.size(), 13)
+	check("MOD_UNLOCK count", g.MOD_UNLOCK.size(), 13)
 	var agree := true
 	for id in g.MOD_UNLOCK:
 		if not g.MOD_NAME.has(id) or not g.MOD_DESC.has(id):

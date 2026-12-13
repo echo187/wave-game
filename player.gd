@@ -12,6 +12,32 @@ var shield_hp := 3
 var shield_max := 3
 var shield_recharge := 0
 var shield_recharge_max := 300
+# --- B11 (v7 T14): OVERSHIELD + LAST STAND ---
+var overshield := 0            # soaks hits BEFORE shield pips; full-shield pickups convert
+var overshield_max := 2
+var overshield_decay := 0      # frames since last gain; bleeds 1 pt / OVERSHIELD_DECAY
+const OVERSHIELD_DECAY := 360  # 6 s per point — a buffer, not a stockpile
+var laststand_used := false    # LAST STAND mod: re-arms each wave (main.gd resets)
+
+# B11: one damage step — overshield first, then a shield pip. False = lethal.
+func shield_absorb() -> bool:
+	if overshield > 0:
+		overshield -= 1
+		overshield_decay = 0
+		return true
+	if shield_hp > 0:
+		shield_hp -= 1
+		return true
+	return false
+
+# B11 (T14): LAST STAND — survive one lethal hit per wave at 1 shield pip.
+func try_laststand() -> bool:
+	if has_mod("laststand") and not laststand_used:
+		laststand_used = true
+		shield_hp = 1
+		invuln = 90
+		return true
+	return false
 # --- R1: DEFLECTOR — the powerful frontal shield, projected by HOLDING RMB ---
 # Charges only; absorbs frontal hits (1/charge). Recharges slowly, and ONLY
 # while not projected — encourages tap-blocking over holding through damage.
@@ -205,6 +231,12 @@ func update() -> void:
 			phase_timer = 0.0
 	if speed_boost > 0:
 		speed_boost -= 1
+	# B11: overshield bleeds one point per 6 s without a refresh
+	if overshield > 0:
+		overshield_decay += 1
+		if overshield_decay >= OVERSHIELD_DECAY:
+			overshield -= 1
+			overshield_decay = 0
 	# --- shield recharge: regrow one point (Aegis makes it faster) ---
 	shield_recharge_max = 140 if has_mod("aegis") else 240
 	var recharge_time := shield_recharge_max
