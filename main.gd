@@ -136,8 +136,9 @@ var set_shake := true          # camera shake + roll
 var set_particles := true      # sparks / trails / shockwave rings
 var set_nebulae := true        # NASA nebula photo backdrop layers
 var set_fps_cap := 0           # 0 = unlimited; otherwise an Engine.max_fps cap
+var set_palette_idx := 0       # B9: colour-blind palette preset (Palette.mode)
 const FPS_CAPS := [0, 60, 120, 144]
-const SETTINGS_OPTS := ["bloom", "shake", "particles", "nebulae", "fps", "fullscreen", "music_vol", "sfx_vol", "master_vol", "controls"]
+const SETTINGS_OPTS := ["bloom", "shake", "particles", "nebulae", "fps", "fullscreen", "palette", "music_vol", "sfx_vol", "master_vol", "controls"]
 var settings_index := 0        # cursor in the SETTINGS overlay
 var settings_back := "menu"    # state to return to when the overlay closes
 # tree cursor on the save/load screen: each save slot is a branch whose
@@ -486,6 +487,8 @@ func _load_settings() -> void:
 		vol_master = clampi(int(parsed.get("vol_master", 100)), 0, 100)
 		vol_music = clampi(int(parsed.get("vol_music", 100)), 0, 100)
 		vol_sfx = clampi(int(parsed.get("vol_sfx", 100)), 0, 100)
+		set_palette_idx = clampi(int(parsed.get("palette", 0)), 0, Palette.OVERRIDES.size() - 1)
+		Palette.mode = set_palette_idx
 
 func _save_settings() -> void:
 	var f := FileAccess.open(SETTINGS_PATH, FileAccess.WRITE)
@@ -500,6 +503,7 @@ func _save_settings() -> void:
 			"vol_master": vol_master,
 			"vol_music": vol_music,
 			"vol_sfx": vol_sfx,
+			"palette": set_palette_idx,
 		}))
 
 # Push the graphics toggles into the engine: glow on/off + frame-rate cap.
@@ -1190,6 +1194,8 @@ func settings_value(i: int) -> String:
 			return "%d%%" % vol_sfx
 		"master_vol":
 			return "%d%%" % vol_master
+		"palette":
+			return str(Palette.PRESET_NAMES[set_palette_idx])
 		"controls":
 			return "OPEN"
 	return "?"
@@ -1238,6 +1244,14 @@ func _settings_cycle(i: int) -> void:
 		"fullscreen":
 			set_fullscreen(not fullscreen_on)  # persists itself
 			play_sound("pickup")
+			return
+		"palette":
+			# B9: cycle colour-blind presets. Materials bake at spawn, so the
+			# change lands on the next wave's spawns (live enemies keep tint).
+			set_palette_idx = (set_palette_idx + 1) % Palette.PRESET_NAMES.size()
+			Palette.mode = set_palette_idx
+			play_sound("pickup")
+			_save_settings()
 			return
 		"music_vol", "sfx_vol", "master_vol":
 			# +10 steps per press, wrapping to 0 (mute) at the top end

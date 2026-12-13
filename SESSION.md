@@ -1,6 +1,75 @@
 # Wave Game — Session State
-Last updated: 2026-12-13 (boss-entrance tweaks: duo lanes + smooth dispersal).
+Last updated: 2026-12-13 (B10 + B5 + B9 shipped; "do all of it" backlog run in progress).
 Read this first after a context reset.
+
+## BACKLOG RUN 2026-12-13 (user: "lets do all of it") — IN PROGRESS
+Order of attack: B10 ✅ → B5 ✅ → B9 ✅ → B11 → B6 → transitions+sigil drops →
+B14 → B13 → B12 (only if main.gd still sane) → D2 live playtest (user).
+Ghost replay stays parked (needs deterministic sim — document plan, don't
+half-build).
+
+### B9 — colorblind palettes: DONE (2026-12-13)
+- `palette.gd` (NEW, `class_name Palette`): `Palette.mode` (0/1/2) +
+  `Palette.hsv(family, h, s, v)` static remap. Hue-only — s/v/luminance
+  untouched (hit-desat readability, G3.2). Preset hues tuned by greedy
+  search under Viénot 1999 CVD simulation (min pairwise distance across
+  semantically-distinct families: deuter 0.152→0.345, tritan 0.178→0.403).
+- `world3d.gd::_ent_mat` is the ONE chokepoint (3-D albedo bake): all 11
+  family hues now route through `Palette.hsv("<kind>", …)`. Untouched by
+  design: dart (cycles), ship (player cyan anchor), boss_* (boss_col),
+  bullet/drop, merkaba. Materials bake at spawn → preset changes land on
+  next wave's spawns; live enemies keep old tint (acceptable, documented).
+- Settings: `"palette"` inserted in SETTINGS_OPTS after "fullscreen";
+  `set_palette_idx` var; `settings_value` shows DEFAULT/RED-GREEN/BLUE-YELLOW;
+  `_settings_cycle` wraps + persists; `_load/_save_settings` round-trip the
+  `"palette"` key. HUD row 7 "COLOR PALETTE"; row_h drops 44→40 for >10 rows
+  so the footer stays on-screen at 720px; "DEFAULT" renders dim-grey not amber.
+- Test: `tests/_test_palette.gd` — 20 checks ALL PASS (identity, overrides,
+  Viénot sim separation ≥0.28 per mode, overlay cycle + JSON persistence).
+  Regressions: settings/audio/sfxvar/shield all exit 0.
+- **Gotchas (new):** (1) brand-new `class_name` files need a one-time
+  `--headless --editor --quit` rescan before `-s` test runs see them
+  (global_script_class_cache.cfg is stale otherwise). (2) Godot 4 `Color`
+  has NO `.hue` and NO `distance_to` — compare Colors directly / do manual
+  RGB euclidean.
+
+### B10 — SFX variation pools: DONE (commit 10ca9ba)
+- `sfx.gd`: every synth takes optional `p: float = 1.0` pitch multiplier;
+  new `Sfx.variant(name, p)` dispatcher (boom/break/pickup/crash/shoot/
+  essence; noise synths re-seed per render, so repeated calls differ).
+- `main.gd`: `SFX_VARIANTS` {boom:3, break:3, pickup:3, crash:2} baked at
+  setup into `sfx_pool` (name -> Array[AudioStreamPlayer]; entry [0] is always
+  the base `sfx[n]` player — `_test_audio`'s "sfx dict == 15" contract holds).
+  `SFX_JITTER` = per-play pitch jitter (±0.02..0.08) in `play_sound`; default
+  arg changed 1.0 → 0.0 where 0.0 means "jitter me", explicit pitches pass
+  through untouched (combo chain pitch preserved). `denied` deliberately
+  jitter-free (consistent UI feedback).
+- Test: `tests/_test_sfxvar.gd` green. Regressions: _test_audio, _test_combo.
+
+### B5 — stamina rebalance: DONE (commit ebe9f4c)
+- Old: regen +0.6/f ran in the same tick as drain 1.05/f → net −0.45/f,
+  "sprint nearly free" (v7 T9). Now (player.gd):
+  - `stamina_drain(speed)` = base (afterburner 0.7 else 1.05; runner ×1.5)
+    × (0.5 + 0.5·min((s/16)², 2.25)) → 0.5×..1.625× base, capped. Ref 16 px/
+    step ≈ boost terminal velocity.
+  - Regen gated: `stamina_idle >= STAMINA_REGEN_DELAY` (30 frames = 0.5 s
+    breather). `boosted` flag set in the movement branch; counter resets/pins
+    at 0 on boosted frames, climbs otherwise.
+- Test: `tests/_test_stamina.gd` green. Regressions: chrono/pacing/mods.
+- **Harness gotchas (new, cost real time):** (1) `player.loadout` is an ARRAY
+  of mod-id strings — `loadout.append("runner")` / `.erase(...)`, never
+  dict-index. (2) With main.tscn loaded, `Input.parse_input_event` key state
+  lands ONE FRAME LATE — inject at f(n), assert at f(n+1); a release in the
+  same frame as an update still drains. (3) float32 pitch round-trips
+  (1.234 → 1.2339999…) — compare with tolerance, not str().
+
+### NEXT: B9 — colorblind palettes (scoping done)
+- Enemy colors are NOT centralized: each of ~20 enemy scripts hardcodes
+  `Color(...)` in its _draw; merkaba_mine lerps dynamically. Plan: a small
+  static `Palette` seam (presets: default / deuteranopia / tritanopia) applied
+  at the semantic danger-color sites + a settings-persisted `palette` option
+  in the SETTINGS overlay (SETTINGS_OPTS in main.gd). Keep luminance
+  separation (warm-vs-cool already good).
 
 ## BOSS ENTRANCE TWEAKS — DUO LANES + SMOOTH FIELD CLEAR: DONE (2026-12-13)
 - **Duo separation** (main.gd boss-trigger block): when `boss2` is made, its

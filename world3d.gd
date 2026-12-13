@@ -505,26 +505,26 @@ func _ent_mat(n: Node2D) -> StandardMaterial3D:
 	elif kind == "merkaba":
 		base = Color(0.62, 0.35, 1.0)
 	elif kind == "chaser":
-		base = Color.from_hsv(0.07, 0.9, 1.0)
+		base = Palette.hsv("chaser", 0.07, 0.9, 1.0)  # B9: palette seam
 	elif kind == "mine":
-		base = Color.from_hsv(0.99, 0.9, 1.0)
+		base = Palette.hsv("mine", 0.99, 0.9, 1.0)
 	elif kind == "spinner":
-		base = Color.from_hsv(0.75, 0.85, 1.0)
+		base = Palette.hsv("spinner", 0.75, 0.85, 1.0)
 	elif kind == "striker":
-		base = Color.from_hsv(0.55, 0.85, 1.0)
+		base = Palette.hsv("striker", 0.55, 0.85, 1.0)
 	elif kind == "skitter":
-		base = Color.from_hsv(0.45, 0.85, 1.0)
+		base = Palette.hsv("skitter", 0.45, 0.85, 1.0)
 	# B3 family colours: orbiter magenta, sniper alarm red, splitter/splinter amber
 	elif kind == "orbiter":
-		base = Color.from_hsv(0.87, 0.85, 1.0)
+		base = Palette.hsv("orbiter", 0.87, 0.85, 1.0)
 	elif kind == "sniper":
-		base = Color.from_hsv(0.99, 0.9, 1.0)
+		base = Palette.hsv("sniper", 0.99, 0.9, 1.0)
 	elif kind == "splitter" or kind == "splinter":
-		base = Color.from_hsv(0.09, 0.9, 1.0)
+		base = Palette.hsv("splitter", 0.09, 0.9, 1.0)
 	elif kind == "bulwark":
-		base = Color(0.6, 0.78, 1.0)
+		base = Palette.hsv("bulwark", 0.5917, 0.4, 1.0)
 	elif kind == "nova":
-		base = Color.from_hsv(0.13, 0.9, 1.0)
+		base = Palette.hsv("nova", 0.13, 0.9, 1.0)
 	elif kind == "dodeca":
 		base = Color.from_hsv(fposmod(0.95 + float(Time.get_ticks_msec()) / 1000.0 * 0.04, 1.0), 0.9, 1.0)
 	elif kind in ["boss", "aegis", "merkaba", "hydra", "titan", "prism", "choir", "monolith"]:
@@ -534,7 +534,7 @@ func _ent_mat(n: Node2D) -> StandardMaterial3D:
 		if n.has_method("color"):
 			base = n.color()
 	elif kind == "ebullet":
-		base = Color(1.0, 0.25, 0.4)
+		base = Palette.hsv("ebullet", 0.9667, 0.75)
 	elif kind == "shard":
 		base = Color(0.45, 0.9, 1.0)
 	elif kind == "drop":
