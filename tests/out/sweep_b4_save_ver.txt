@@ -1,0 +1,38 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+slot write stamps ver                                got 1                        want 1                        OK
+autosave stamps ver                                  got 1                        want 1                        OK
+legacy (ver 0) save loads                            got true                     want true                     OK
+legacy: last_load_error empty                        got                          want                          OK
+legacy: essence restored                             got 777                      want 777                      OK
+legacy: score restored                               got 4321                     want 4321                     OK
+legacy: level restored                               got 5                        want 5                        OK
+legacy: _ver_of reads missing as 0                   got 0                        want 0                        OK
+too-new save refused                                 got false                    want false                    OK
+refusal has friendly error                           got true                     want true                     OK
+refusal names newer version                          got true                     want true                     OK
+refusal: no half-load (score)                        got 4321                     want 4321                     OK
+refusal: no half-load (essence)                      got 777                      want 777                      OK
+refusal: slot untouched on disk                      got true                     want true                     OK
+too-new autosave refused                             got false                    want false                    OK
+score-guard won't clobber too-new lane               got false                    want false                    OK
+_migrate tags v0                                     got 1                        want 1                        OK
+_migrate refuses future                              got true                     want true                     OK
+garbage ver treated as v0                            got 1                        want 1                        OK
+summary: too-new flagged                             got true                     want true                     OK
+summary: ver carried                                 got 6                        want 6                        OK
+summary: current save not flagged                    got false                    want false                    OK
+summary: current ver                                 got 1                        want 1                        OK
+ERROR: Parse JSON failed. Error at line 0: Expected key
+   at: parse_string (core/io/json.cpp:629)
+   GDScript backtrace (most recent call first):
+       [0] _read (res://meta.gd:364)
+       [1] load_slot (res://meta.gd:506)
+       [2] run_tests (res://tests/_test_save_ver.gd:134)
+       [3] _on_frame (res://tests/_test_save_ver.gd:68)
+corrupt save refused                                 got false                    want false                    OK
+corrupt: friendly error                              got true                     want true                     OK
+missing slot: no error line                          got                          want                          OK
+migrated save re-saves with ver                      got 1                        want 1                        OK
+WARNING: 4 ObjectDB instances were leaked at exit (run with `--verbose` for details).
+   at: cleanup (core/object/object.cpp:2536)

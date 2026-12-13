@@ -2231,7 +2231,19 @@ func spawn_enemy() -> void:
 
 # --- wave director ----------------------------------------------------------
 
-const SETPIECES := ["wall_gauntlet", "swarm", "nova_storm"]
+const SETPIECES := ["wall_gauntlet", "swarm", "nova_storm", "pincer", "clockwork"]
+
+# B4 pool gate: clockwork's script leans on the level-4 unlocks (bulwark,
+# golem), so it stays out of the roll until then. last_setpiece keeps any
+# archetype from firing back-to-back.
+func _setpiece_pool() -> Array:
+	var pool: Array = []
+	for k in SETPIECES:
+		if k == "clockwork" and level < 4:
+			continue
+		if k != last_setpiece:
+			pool.append(k)
+	return pool
 
 func _setpiece_script(kind: String) -> Array:
 	var s: Array = []
@@ -2272,11 +2284,46 @@ func _setpiece_script(kind: String) -> Array:
 			s.append([565.0, "nova", W + 80.0, H * 0.82])
 			if level >= 4:
 				s.append([700.0, "golem", -1.0, -1.0])
+		"pincer":
+			# B4: a VERTICAL pincer - every enemy in this engine drifts
+			# right-to-left, so the squeeze is in y, not x: twin chaser streams
+			# from the upper and lower bands funnel onto a striker holding the
+			# mid lane while dart runners thread the seam between them. From L4
+			# a bulwark seals the middle behind the piece. Both streams enter
+			# staggered from the right edge - the only side enemies can come from.
+			var cy := H * 0.5
+			for i in 5:
+				s.append([i * 6.0, "chaser", W + 60.0 + i * 30.0, H * 0.12 + i * 24.0])
+			for i in 5:
+				s.append([45.0 + i * 6.0, "chaser", W + 60.0 + i * 30.0, H * 0.88 - i * 24.0])
+			s.append([110.0, "striker", W + 80.0, cy])
+			s.append([140.0, "spinner", -1.0, -1.0])
+			for i in 4:
+				s.append([180.0 + i * 10.0, "dart", -1.0, H * (0.25 + 0.17 * i)])
+			for i in 3:
+				s.append([300.0 + i * 16.0, "skitter", -1.0, H * (0.35 + 0.15 * i)])
+			if level >= 4:
+				s.append([420.0, "bulwark", -1.0, -1.0])
+		"clockwork":
+			# B4: a ring of mines unfolds around the arena core while dart
+			# volleys tick across the field in counter-phase; a bulwark leads
+			# the final march and a golem closes the sequence.
+			var cx := W * 0.5
+			var ccy := H * 0.5
+			for i in 6:
+				var a := TAU * float(i) / 6.0
+				s.append([i * 8.0, "mine", cx + cos(a) * 280.0, ccy + sin(a) * 210.0])
+			for i in 3:
+				s.append([120.0 + i * 8.0, "dart", -1.0, H * (0.3 + 0.2 * i)])
+			s.append([260.0, "spinner", -1.0, -1.0])
+			for i in 3:
+				s.append([340.0 + i * 8.0, "dart", -1.0, H * (0.7 - 0.2 * i)])
+			s.append([440.0, "bulwark", -1.0, -1.0])
+			s.append([540.0, "golem", -1.0, -1.0])
 	return s
 
 func _start_setpiece() -> void:
-	var pool: Array = SETPIECES.duplicate()
-	pool.erase(last_setpiece)
+	var pool := _setpiece_pool()
 	setpiece = pool[randi() % pool.size()]
 	last_setpiece = setpiece
 	setpiece_script = _setpiece_script(setpiece)
@@ -2291,6 +2338,10 @@ func _start_setpiece() -> void:
 			show_banner("SWARM INBOUND", "HOLD FORMATION - CLEAR THE PATH", Color(0.5, 1.0, 0.6))
 		"nova_storm":
 			show_banner("NOVA STORM", "BARRAGE AHEAD - WEAVE THE BRIGHTS", Color(0.75, 0.6, 1.0))
+		"pincer":
+			show_banner("PINCER", "TWO FLANKS FALL - THREAD THE SEAM", Color(1.0, 0.45, 0.5))
+		"clockwork":
+			show_banner("CLOCKWORK", "BREAK THE RING - RIDE THE TICKS", Color(0.95, 0.78, 0.4))
 	play_sound("level_up")
 	if world3d != null:
 		world3d.pulse_stars(0.5)

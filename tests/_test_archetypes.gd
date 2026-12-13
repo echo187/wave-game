@@ -81,6 +81,8 @@ func _on_frame() -> void:
 	swarm()
 	placement()
 	storm()
+	pincer()
+	clockwork()
 	golem_and_gates()
 	_finish()
 
@@ -157,6 +159,62 @@ func storm() -> void:
 	check("storm spinner", main.setpiece_spawned.get("spinner", 0), 1)
 	check("no golem at level 2", main.setpiece_spawned.get("golem", null), null)
 	check("storm barrage live", main.enemy_bullets.size() > 0, true)
+
+func pincer() -> void:
+	clear_field()
+	main.level = 2
+	# B4 pool gate: clockwork stays out of the roll below level 4
+	check("clockwork gated at L2", main._setpiece_pool().has("clockwork"), false)
+	check("pincer offered at L2", main._setpiece_pool().has("pincer"), true)
+	if not force_setpiece("pincer"):
+		return
+	# B4 design: the squeeze is VERTICAL - both streams enter from the right
+	# edge (the only side enemies spawn on) and converge on the mid lane.
+	# At frame 75 both streams have fully spawned; worst-case homing drift
+	# leaves the upper band at y<=325 and the lower at y>=592, so a 400
+	# threshold (the player's lane) separates them with margin.
+	step(75)
+	var top := 0
+	var bot := 0
+	for e in main.enemies:
+		if is_kind(e, "triangle_chaser.gd"):
+			if e.position.y < 400.0:
+				top += 1
+			else:
+				bot += 1
+	check("pincer upper stream", top, 5)
+	check("pincer lower stream", bot, 5)
+	step(385)
+	check("pincer chasers", main.setpiece_spawned.get("chaser", 0), 10)
+	check("pincer spinner", main.setpiece_spawned.get("spinner", 0), 1)
+	check("pincer darts", main.setpiece_spawned.get("dart", 0), 4)
+	check("pincer skitters", main.setpiece_spawned.get("skitter", 0), 3)
+	check("pincer no bulwark at L2", main.setpiece_spawned.get("bulwark", null), null)
+
+func clockwork() -> void:
+	clear_field()
+	main.level = 4
+	check("clockwork offered at L4", main._setpiece_pool().has("clockwork"), true)
+	if not force_setpiece("clockwork"):
+		return
+	# mines spawn on frames 0-40 (i*8); wait past the last one, before the
+	# leftward drift can pull the ring out of the core zone
+	step(50)
+	# the mine ring must be seated AROUND the arena core, not the spawn edge
+	var in_core := 0
+	for e in main.enemies:
+		if is_kind(e, "merkaba_mine.gd"):
+			# arena core = (WIDTH/2, HEIGHT/2) = (640, 360)
+			var d: Vector2 = e.position - Vector2(640.0, 360.0)
+			if d.length() < 340.0:
+				in_core += 1
+	check("mine ring around core", in_core, 6)
+	step(600)
+	check("clockwork mines", main.setpiece_spawned.get("mine", 0), 6)
+	check("clockwork darts", main.setpiece_spawned.get("dart", 0), 6)
+	check("clockwork spinner", main.setpiece_spawned.get("spinner", 0), 1)
+	check("clockwork bulwark", main.setpiece_spawned.get("bulwark", 0), 1)
+	check("clockwork golem", main.setpiece_spawned.get("golem", 0), 1)
 
 func golem_and_gates() -> void:
 	clear_field()

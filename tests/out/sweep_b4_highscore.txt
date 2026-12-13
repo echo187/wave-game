@@ -1,0 +1,18 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+fresh: high score                              got 0          want 0          OK
+fresh: shown high score                        got 0          want 0          OK
+legacy highscore.save removed                  got false      want false      OK
+live score -> shown grows                      got 1234       want 1234       OK
+after slot-1 save                              got 4242       want 4242       OK
+after better slot-2 save                       got 9999       want 9999       OK
+after deleting best slot                       got 4242       want 4242       OK
+after autosave                                 got 77777      want 77777      OK
+autosave landed in lane 2                      got true       want true       OK
+live score past saved best                     got 88888      want 88888      OK
+score clamped to cap                           got 999999999  want 999999999  OK
+no highscore file written                      got false      want false      OK
+slots emptied -> saved best 0                  got 0          want 0          OK
+slots emptied -> shown = live score            got 55555      want 55555      OK
+WARNING: 2 ObjectDB instances were leaked at exit (run with `--verbose` for details).
+   at: cleanup (core/object/object.cpp:2536)

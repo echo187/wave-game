@@ -1,0 +1,22 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+run start copies equip to player               got twin_fang                want twin_fang                OK
+twin fang: 2 bullets                           got 2                        want 2                        OK
+twin fang: bullet type                         got 2                        want 2                        OK
+twin fang: weapon_id on bullet                 got twin_fang                want twin_fang                OK
+menu equip updates Meta                        got nova_burst               want nova_burst               OK
+menu equip reaches LIVE player                 got nova_burst               want nova_burst               OK
+nova burst: 8 bullets                          got 8                        want 8                        OK
+nova burst: bullet type                        got 8                        want 8                        OK
+nova burst: weapon_id on bullet                got nova_burst               want nova_burst               OK
+menu equip reaches LIVE player (lance)         got homing_lance             want homing_lance             OK
+homing lance: 2 bullets                        got 2                        want 2                        OK
+homing lance: bullet type                      got 2                        want 2                        OK
+homing lance: weapon_id on bullet              got homing_lance             want homing_lance             OK
+default: Meta equip clears                     got                          want                          OK
+default: player clears too                     got                          want                          OK
+default blaster: 1 bullet                      got 1                        want 1                        OK
+default blaster: bullet type                   got 1                        want 1                        OK
+default blaster: empty weapon_id               got                          want                          OK
+WARNING: 12 ObjectDB instances were leaked at exit (run with `--verbose` for details).
+   at: cleanup (core/object/object.cpp:2536)

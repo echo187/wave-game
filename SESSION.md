@@ -1,7 +1,27 @@
 # Wave Game — Session State
-Last updated: 2026-12-13 (F4 phantom volley + F5 measured floor seating shipped;
-B8 achievements shipped in fa420ac).
+Last updated: 2026-12-13 (B4 set-piece vocabulary shipped; F4+F5 playtest batch
+before it; B8 achievements in fa420ac).
 Read this first after a context reset.
+
+## B4 — SET-PIECE VOCABULARY: DONE (2026-12-13)
+- **PINCER** (main.gd `_setpiece_script`, L2+): a VERTICAL squeeze — twin 5-chaser
+  streams (upper/lower bands, staggered) enter from the right edge (the only side
+  enemies spawn on) and converge on the mid lane while a striker holds the seam
+  and dart/skitter runners thread between; from L4 a bulwark seals the middle.
+- **CLOCKWORK** (L4+, pool-gated behind the bulwark/golem unlocks): a 6-mine
+  ring unfolds around the arena core (280×210 px ellipse), counter-phase dart
+  volleys tick across the field, bulwark leads the final march, golem closes.
+- **Pool gating**: new `_setpiece_pool()` — clockwork stays out of the roll
+  below level 4; `last_setpiece` still prevents back-to-back repeats.
+- New banners: PINCER "TWO FLANKS FALL - THREAD THE SEAM", CLOCKWORK
+  "BREAK THE RING - RIDE THE TICKS".
+- **Harness**: `tests/_test_archetypes.gd` pincer()/clockwork() sections —
+  gating, stream/mine geometry, full spawn counts, no-bulwark-below-L4.
+- **Gotchas**: (1) explicit spawn x/y only applies when BOTH are ≥0 — a -1
+  x falls back to the enemy's own `_ready` edge randomization, which OVERWRITES
+  any earlier placement; give chasers/mines explicit right-edge coords.
+  (2) Snapshot probes must wait past the LAST spawn frame of a set piece
+  (pincer bands at frame 75; clockwork ring at frame 50 — mines tick i*8).
 
 ## F4+F5 — playtest-feedback batch: DONE (2026-12-13)
 - **F4 phantom volley** (phase shift is now offensive): while phase burns,
@@ -88,10 +108,11 @@ Read this first after a context reset.
 
 ## RESUME HERE (next session)
 1. **Status**: R6 follow-ups all ✓ (shield 3ff1fa4, R6.5 charge FX, B7 save
-   versioning, B8 stats+achievements fa420ac) · F4/F5 playtest batch ✓
-   (this commit). Ghost REPLAY stays parked per §B8 next-up (needs deterministic
-   sim, B9 territory). → NEXT UP: **level-design polish pass** (B7's `_migrate()`
-   chain is open for whatever schema it adds).
+   versioning, B8 stats+achievements fa420ac) · F4/F5 playtest batch ✓ (594d56b)
+   · B4 set-piece vocabulary ✓ (pincer + clockwork, this commit). Ghost REPLAY
+   stays parked per §B8 next-up (needs deterministic sim, B9 territory).
+   → NEXT UP: **level-design polish pass** (B7's `_migrate()` chain is open for
+   whatever schema it adds).
 1. **P8 is DONE** (see §P8 below) — the whole P-phase table is complete.
 2. **R8 is ALREADY SHIPPED** (b157fbe, 2026-12-10): boss_base.gd + 5 new bosses wired
    end-to-end. The "R8 boss data rows" note in ROADMAP/SESSION was a stale pointer from a
@@ -100,7 +121,7 @@ Read this first after a context reset.
 3. Real next candidates (pick with the user):
    - **M1 adaptive music** intensity for normal waves (biggest presentation gap; wants
      backlog **B2 volume sliders** first-ish, and mind boundary refactor B12).
-   - **Backlog B-items**: B1 powerup tiers/rarity, B3 archetypes 8–10, B4 set-pieces…
+   - **Backlog B-items**: B1 powerup tiers/rarity, B3 archetypes 8–10 (B4 set-pieces done)
    - **Parked ideas** (below): level-completion transition + sigil drop types — the sigil
      one now has 8 boss weapons to attach to.
    - **D2**: live playtest sign-off on shield/chrono numbers.
