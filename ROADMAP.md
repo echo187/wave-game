@@ -208,58 +208,67 @@ No known bugs outstanding. R1/R2 numbers still want a live playtest sign-off (D2
 
 ---
 
-## 1. System census (1–29) — current state
+## 1. System census (1–34) — current state (2026-12-13, post-B1/B2/B3/B4/B4b/B8/L1/M1)
 
-### Core combat
-| # | System | Files | State | Notes / planned |
+### Tier 0 — Foundation (5)
+| # | System | Files | State | Notes |
 |---|---|---|---|---|
-| 1 | Player movement, facing, afterimages | `player.gd` | 🟢 | remap through Controls (R7) |
-| 2 | Weapon system: 4 fire modes + charge shot | `main.gd`, `projectile.gd` | 🟢 | selector **FIXED (R5a, 2026-12-10)** — live equip push + `_test_weapons.gd` 18/18; fuel R5b |
-| 3 | Shields: AEGIS pips + hold-RMB DEFLECTOR | `player.gd`, `main.gd`, `meta.gd` | 🟢 | **R1 DONE 2026-12-10**: dual shields (aegis 3 / deflector 6, ±75° front arc); F1 level scaling removed; **hold-drain 0.45/s (≈13 s) + burn-out + wall one-pip fix + float truncation fix — same day** |
-| 4 | Stamina / boost (SHIFT) | `player.gd` | 🟢 | sprint nearly free — backlog |
-| 5 | Chrono / bullet-time | `main.gd`, `bullet_time.gdshader` | 🟢 | **R2 DONE 2026-12-10**: F toggle (was hold-only F+RMB mirror), pool 180 / drain 20 / recharge 16 |
-| 6 | XP / leveling (per run) | `player.gd` | 🟢 | shield no longer scales w/ level (R1) |
-| 7 | Mods / equipment (12) | `game_constants.gd` | 🟢 | 5→12 tradeoff mods **DONE 2026-12-09**, tests 39/39 |
-| 8 | Lives + continues + revives | `main.gd` | 🟢 | **R4 continues reworked 2026-12-10**: 3 free (normal), then essence buy charged on CONFIRM only (+3 lives per continue), count rides the save |
-| 9 | Score + high score | `main.gd`, `hud.gd` | 🟢 | ~~corrupted save bug (F3)~~ **FIXED (R3, 2026-12-10)** — high score derived from slots + autosave |
-| 10 | Difficulty E/N/H + Hyper + Overclock | `game_constants.gd` | 🟢 | overclock tokens = still-open sink idea (post-R4 backlog) |
+| 1 | Autoloads (Game, Meta, Controls) | `project.godot` | 🟢 | R7 added Controls |
+| 2 | Save/load/autosave (3 slots + autosave) | `meta.gd` | 🟢 | **B7**: `SAVE_VER` stamping, `_migrate()` chain, too-new refusal (no half-loads), corruption messaging |
+| 3 | Key/mouse remapping | `controls.gd`, `keybinds.json` | 🟢 | R7: 17-action table, capture mode, conflict auto-swap, slot-based secondary binds (TAB/wheel/ADD NEW/RMB-clear) |
+| 4 | Settings (graphics + audio) | `main.gd`, settings.json | 🟢 | bloom/shake/particles/nebula/FPS-limit/fullscreen + **B2 volume sliders** (master/music/sfx, quadratic taper `_vol_db()`, wraps to mute, persisted) |
+| 5 | Headless test harnesses | `tests/` | 🟢 | ~20 `-s` suites + windowed capture scripts; full sweep <1 min; known pre-existing flake: `_test_shield` deflect |
 
-### Enemies & bosses
-| # | System | Files | State | Notes / planned |
+### Tier 1 — Player & core combat (9)
+| # | System | Files | State | Notes |
 |---|---|---|---|---|
-| 11 | 7 enemy types | `triangle_chaser.gd` etc. | 🟡 | no formations/dodging — backlog |
-| 12 | Enemy bullets | `enemy_bullet.gd` | 🟢 | — |
-| 13 | bosses × 3 phases × 4 patterns | `boss*.gd` | 🟢 | fuel drops from boss kills (R5b); **R8 SHIPPED (b157fbe): shared `boss_base.gd` + 8 bosses** (3 legacy + hydra/titan/prism/choir/monolith) |
-| 14 | Wave / spawn director + boss cadence | `main.gd` | 🟢 | **REWORKED 2026-12-09**: escort rule (after 3rd boss), first double-boss ~stage 10, double+escort after, bosses become standard enemies after 15 hits, wider points between bosses |
+| 6 | Movement, dash, facing, afterimages | `player.gd` | 🟢 | remapped via Controls; sprint nearly free (backlog) |
+| 7 | Weapons: 4 fire modes + charge shot | `main.gd`, `projectile.gd` | 🟢 | R5a selector fix + fuel per weapon (R5b), 8 boss weapons, R6.5 charge FX |
+| 8 | Dual shields: AEGIS pips + DEFLECTOR | `player.gd`, `main.gd` | 🟢 | R1: aegis 3 / deflector 6, ±75° arc, hold-drain 0.45/s + burn-out |
+| 9 | Stamina / boost (SHIFT) | `player.gd` | 🟢 | — |
+| 10 | Chrono bullet-time | `main.gd`, `bullet_time.gdshader` | 🟢 | R2: F toggle, pool 180 / drain 20 / recharge 16 |
+| 11 | Phantom phase shift | `player.gd`, `world3d.gd` | 🟢 | **R6+F4**: Q intangibility, violet Sierpinski duplicates that FIRE (phantom volley), banked phase charges, 3-D phantom rig |
+| 12 | XP / leveling (per run) | `player.gd` | 🟢 | shield no longer scales w/ level |
+| 13 | Mods / equipment (12) | `game_constants.gd` | 🟢 | 12 tradeoff mods |
+| 14 | Lives + continues + revives | `main.gd` | 🟢 | R4: 3 free then essence buy on confirm (+3 lives), count rides save |
 
-### Economy & progression
-| # | System | Files | State | Notes / planned |
+### Tier 2 — Enemies & director (5)
+| # | System | Files | State | Notes |
 |---|---|---|---|---|
-| 15 | Essence shards + gravity well | `essence_shard.gd`, `meta.gd` | 🟢 | R4 rebalance DONE (+5%/lvl, attunement +10%/rank); income no longer outruns the catalog |
-| 16 | Meta upgrades (12) + shop | `meta.gd` | 🟢 | R4: squared costs base×(rank+1)² + extended ranks (HULL 5 @ w6, DAMAGE 6 @ w9) + essence-continues sink |
-| 17 | Powerup drops (8 types) | `powerup.gd` | 🟢 | no tiers/stacking — backlog |
-| 18 | Save/load/autosave (3 slots) | `meta.gd` | 🟢 | boss-weapon fuel must persist (R5b) |
+| 15 | Enemy archetypes ×10 | legacy kind scripts + `orbiter.gd`/`sniper.gd`/`splitter.gd`/`splinter.gd`/`decoy.gd` | 🟢 | **B3 (2026-12-13)**: orbiter (orbit/spiral, L3+ w2.0), sniper (telegraph shots, L4+ w1.5), splitter→3 splinter fragments (L5+ w1.0), decoy (3 fake shards, L4+ w1.5); level gates + weights in `ambient_pool()` |
+| 16 | Bosses ×8 (3 phases × 4 patterns) | `boss_base.gd`, `boss_*.gd` | 🟢 | R8: 3 legacy + hydra/titan/prism/choir/monolith; fuel drops; `_test_r8_bosses.gd` |
+| 17 | Wave/spawn director + boss cadence | `main.gd`, `background.gd` | 🟢 | escort rule, double-boss ~stage 10; **L1**: `REGION_BIAS` 0.7–1.45× ambient-pool multipliers per region (locked kinds unaffected); `_sync_region()` shared by primary+duo boss paths |
+| 18 | Set-piece vocabulary ×7 | `main.gd` (`_setpiece_script`/`_setpiece_pool`) | 🟢 | **B4+B4b**: pincer, clockwork (L4+ gated), essence rain (2× shards), duel (solo elite challenger); tempo: post-piece cooldown shrinks 60 steps/level past L2 (floor ≈13 s) |
+| 19 | Enemy bullets | `enemy_bullet.gd` | 🟢 | — |
 
-### Presentation
-| # | System | Files | State | Notes / planned |
+### Tier 3 — Economy & progression (5)
+| # | System | Files | State | Notes |
 |---|---|---|---|---|
-| 19 | Fx3d depth-aware renderer | `fx3d.gd` | 🟢 | — |
-| 20 | Particles | `particle.gd` | 🟢 | — |
-| 21 | Juice: shake/hit-stop/flash/banners | `main.gd` | 🟢 | — |
-| 22 | Background 2.5D + NASA photo regions | `background.gd` | 🟢 | — |
-| 23 | Post-processing + bullet-time grade | `main.gd`, `bullet_time.gdshader` | 🟢 | — |
-| 24 | HUD + 8 screens | `hud.gd` | 🟢 | **R6 DONE 2026-12-10**: hit-region layer + hover-select on all menus, themed cyan cursor, click/wheel/RMB routing; OS cursor hidden everywhere (CONFINED in game, HIDDEN in menus) |
-| 25 | SFX (procedural, 15+) | `sfx.gd` | 🟢 | — |
-| 26 | Music | `music.gd`, `main.gd` | 🟡 | boss themes + phase crossfades DONE (6c); no adaptive intensity during normal waves — see M1 below |
+| 20 | Essence shards + gravity well | `essence_shard.gd`, `meta.gd` | 🟢 | R4 rebalance; **F5**: pickup 66→48 reg px |
+| 21 | Powerup drops ×8 + rarity tiers | `powerup.gd` | 🟢 | **B1 (2026-12-13)**: tiers 0–3 (`TIER_MULT [1,2,3,5]`), `_roll_tier()` baseline 8% rare / 22% uncommon, epic caller-supplied (signature/resource 4%/elite 10%/main boss guaranteed ≥rank 3), per-type caps, tier-tinted proxy + pulsing ring + toast |
+| 22 | Meta upgrades ×12 + shop | `meta.gd` | 🟢 | R4: squared costs, extended ranks, essence-continue sink |
+| 23 | Score / high score / records | `main.gd`, `hud.gd`, `records.gd` | 🟢 | R3 corruption fix; **B8**: run stats + achievements |
+| 24 | Difficulty E/N/H + Hyper + Overclock | `game_constants.gd` | 🟢 | overclock tokens = open sink idea |
 
-### Infrastructure
-| # | System | Files | State | Notes / planned |
+### Tier 4 — Presentation / 3-D stack (6)
+| # | System | Files | State | Notes |
 |---|---|---|---|---|
-| 27 | Autoloads (Game, Meta, **Controls**) | `project.godot` | 🟢 | Controls autoload added in R7 (2026-12-10) |
-| 28 | Headless capture test harness | `tests/` | 🟢 | re-run all suites after R6/slot-editing changes (pending) |
-| 29 | Key/mouse remapping | `controls.gd`, settings CONTROLS page | 🟢 | **R7 (2026-12-10)**: 17-action table, capture mode, conflict auto-swap, `keybinds.json`; **+ slot-based secondary-binding editing added post-R6** (TAB/wheel cycles slot, ADD NEW appends, RMB clears targeted slot; press-only capture) |
+| 25 | Fx3d depth-aware renderer | `fx3d.gd`, `world3d.gd` | 🟢 | solid+cage proxies; **P8**: shared mesh cache (0.25→0.071 ms/spawn); **F5**: AABB floor seating + 1.12× cages; per-kind mesh colors incl. B3 family |
+| 26 | Camera & juice | `main.gd`, `world3d.gd` | 🟢 | shake/hit-stop/flash/banners; **P6**: dash lean, hit-stop FOV kick, kill-driven rim heat |
+| 27 | Particles | `particle.gd` | 🟢 | pooled (2048 disc/160 ring); only real perf wall (CPU per-particle) — refactor ruled out at current counts |
+| 28 | Background + regions | `background.gd`, `background_generator.gd` | 🟢 | NASA nebula parallax; **L1** region identity (palette+music+spawn bias+tagged banners) |
+| 29 | Post-processing + bullet-time grade | `main.gd`, `bullet_time.gdshader` | 🟢 | — |
+| 30 | HUD + 8 screens | `hud.gd` | 🟢 | R6 hit-region menus + themed cursor; B2: 10-row settings overlay (row_h 72→44); PHASE pips + drain bar |
 
----
+### Tier 5 — Audio (4)
+| # | System | Files | State | Notes |
+|---|---|---|---|---|
+| 31 | SFX (procedural, 15+) | `sfx.gd` | 🟢 | — |
+| 32 | Music: 4 movements + 8 boss themes | `music.gd`, `assets/music/` | 🟢 | phase crossfades; movement 0 handmade, 1–3 generated |
+| 33 | Adaptive heat layer | `main.gd`, `tools/gen_music_heat.py` | 🟢 | **M1 (2026-12-13)**: `movement_{1,2,3}_heat.wav` stems (phase-locked to base), danger = foes/14×0.55 + lost-shield×0.45, Schmitt trigger (≥0.55 in / ≤0.30 out, 1.6 s ramp); region 0 stemless → off |
+| 34 | Bus mixing + ducking | `audio_bus.gd`, `main.gd` | 🟢 | **B2**: Master/Sfx/Music buses; ducking rides `music_bus_db()` so slider moves mid-duck persist |
+
+Superseded: the pre-2026-12-13 29-row census (kept in git history); ghost replay parked (needs deterministic sim, B9); parked ideas: level-completion transition, boss-weapon sigil drops; D2 live playtest sign-off open.
 
 ## 2. Planned work
 
