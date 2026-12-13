@@ -1,7 +1,33 @@
 # Wave Game — Session State
-Last updated: 2026-12-13 (B4b director polish shipped after B4 vocabulary;
-F4+F5 playtest batch before it; B8 achievements in fa420ac).
+Last updated: 2026-12-13 (L1 regional identity pass shipped — the level-design
+polish pass from the B8 queue; B4b director polish before it).
 Read this first after a context reset.
+
+## L1 — REGIONAL IDENTITY PASS (the level-design polish): DONE (2026-12-13, 3f8adc8)
+- Scope decision: regions were purely cosmetic (photos/palette/music). L1 makes
+  each region shape the encounter mix, mildly — `REGION_BIAS` in background.gd,
+  0.7–1.45x multipliers on the ambient pool only (EAGLE DEPTHS heavies, ORION
+  GATE static defense, WHIRLPOOL fast kinds, TRIFID aggression, ...). Locked
+  kinds are no-ops, so unlock pacing/difficulty are untouched.
+- main.gd: `spawn_enemy()` split into pure `ambient_pool()` (level gates +
+  bias application) + the roll; region-change banner now carries the tag
+  ("ENTERING THE EAGLE DEPTHS - HEAVIES PROWL").
+- **Bugfix found en route**: the duo (boss2) kill path did `level += 1` with
+  NO region sync — bg/music/world3d went stale when the second boss crossed a
+  region boundary. Region sync extracted to `_sync_region() -> bool`, now used
+  by both the primary and duo boss paths (primary keeps its banner side effects).
+- Test: `tests/_test_regions.gd` 15/15 (bias math, lock gating, sync helper,
+  region formula). Sweep green: archetypes / pacing / behaviors / boss_tune /
+  nebulae / save_ver.
+- **Gotcha**: in a `-s` SceneTree harness `main.bg` is Nil inside `_initialize`
+  — `_ready` lands on the first frame, so defer with
+  `process_frame.connect(_run, CONNECT_ONE_SHOT)` (as _test_archetypes does).
+- HUD note: the "WAVE n: REGION" label reads live `bg.region_name()`, not
+  `region_for_wave(level)` — harnesses that force `level` without syncing bg
+  show a mismatched pair; that is a harness artifact, not a game bug.
+- NEXT: roadmap after B8 — remaining M-item is **M1 adaptive music intensity**
+  (layered stems, crossfade on enemy count + HP + boss presence; needs the B2
+  volume work first-ish per ROADMAP).
 
 ## B4 — SET-PIECE VOCABULARY: DONE (2026-12-13)
 - **PINCER** (main.gd `_setpiece_script`, L2+): a VERTICAL squeeze — twin 5-chaser
@@ -134,8 +160,8 @@ Read this first after a context reset.
    · B4 set-piece vocabulary ✓ (pincer + clockwork) · B4b director polish ✓
    (essence rain + duel + tempo, this commit). Ghost REPLAY stays parked per
    §B8 next-up (needs deterministic sim, B9 territory).
-   → NEXT UP: **level-design polish pass** (B7's `_migrate()` chain is open for
-   whatever schema it adds).
+   → NEXT UP: ~~level-design polish pass~~ DONE as **L1 regional identity**
+   (top of this file, 3f8adc8).
 1. **P8 is DONE** (see §P8 below) — the whole P-phase table is complete.
 2. **R8 is ALREADY SHIPPED** (b157fbe, 2026-12-10): boss_base.gd + 5 new bosses wired
    end-to-end. The "R8 boss data rows" note in ROADMAP/SESSION was a stale pointer from a
@@ -433,4 +459,5 @@ P4 — bosses onto boss_base · P5 — pickups/particles/HUD
 
 ## B8 next-up
 Ghost REPLAY (SMB-style ghost ships) needs a deterministic sim — B9 territory.
-Queue: level polish pass, then whatever the roadmap says after B8.
+Queue: ~~level polish pass~~ DONE (L1, 3f8adc8) → next is M1 adaptive music
+intensity (per ROADMAP; wants B2 volume controls first-ish).
