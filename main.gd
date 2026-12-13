@@ -48,6 +48,7 @@ var setpiece_t := 0
 var setpiece_end := 0             # frame of the last scripted spawn (tail waits on this)
 var setpiece_spawned := {}        # kind -> count (test seam)
 var sfx: Dictionary = {}
+var sfx_pool: Dictionary = {}   # B10: name -> Array[AudioStreamPlayer] timbre variants
 var acc := 0.0
 var hud: Hud
 var music_player: AudioStreamPlayer
@@ -86,6 +87,16 @@ var heat_level := 0.0         # smoothed 0..1 follower for the crossfade
 # rapid fire restarts the shot and clips its tail; sized per sound as
 # length / shortest trigger gap, rounded up.
 const POLYPHONY := {"shoot": 4, "enemy_shot": 3, "essence": 3, "boom": 2, "break": 2, "pickup": 2}
+# B10 (T13): SFX variation pools. Frequent sounds get pre-rendered timbre
+# alternates (noise synths re-seed per render); every listed sound also gets
+# per-play pitch jitter unless the caller passes an explicit pitch (combo keeps
+# its exact chain pitch). `denied` is deliberately jitter-free: UI feedback
+# should stay consistent.
+const SFX_VARIANTS := {"boom": 3, "break": 3, "pickup": 3, "crash": 2}
+const SFX_JITTER := {"shoot": 0.06, "boom": 0.045, "break": 0.05, "pickup": 0.06,
+	"essence": 0.05, "enemy_shot": 0.08, "buy": 0.04, "powerup": 0.035,
+	"charge_ready": 0.03, "charge_shot": 0.04, "crash": 0.05, "dash": 0.06,
+	"level_up": 0.02}
 var cam: Camera2D
 var shake := 0.0
 # --- camera director (G1.3): ambient camera life on top of shake/roll ---
@@ -308,6 +319,21 @@ func _ready() -> void:
 		sp.max_polyphony = POLYPHONY.get(k, 1)
 		add_child(sp)
 		sfx[k] = sp
+	# B10: bake timbre-variant pools — entry [0] is always the base player from
+	# `sfx`, so anything reaching for sfx[n] keeps working unchanged.
+	for n in SFX_VARIANTS:
+		if not sfx.has(n):
+			continue
+		var arr: Array = [sfx[n]]
+		for v in range(1, int(SFX_VARIANTS[n])):
+			var vp := AudioStreamPlayer.new()
+			vp.stream = Sfx.variant(String(n))
+			vp.volume_db = -6.0
+			vp.bus = AudioBus.SFX_BUS
+			vp.max_polyphony = POLYPHONY.get(n, 1)
+			add_child(vp)
+			arr.append(vp)
+		sfx_pool[n] = arr
 	_load_settings()
 	_apply_gfx()
 	if bg != null:
@@ -653,9 +679,15 @@ func spawn_converge(center: Vector2, col: Color, n: int = 6, radius: float = 30.
 		add_world(p)
 		particles.append(p)
 
-func play_sound(n: String, pitch: float = 1.0) -> void:
+func play_sound(n: String, pitch: float = 0.0) -> void:
 	if sfx.has(n):
-		var p := sfx[n] as AudioStreamPlayer
+		# B10: pitch <= 0 means "unspecified" -> jitter within +/- SFX_JITTER[n]
+		# (0.0 for unlisted sounds). Explicit pitches pass through untouched.
+		if pitch <= 0.0:
+			var j := float(SFX_JITTER.get(n, 0.0))
+			pitch = 1.0 + (randf_range(-j, j) if j > 0.0 else 0.0)
+		var arr: Array = sfx_pool.get(n, [sfx[n]])
+		var p := arr[randi() % arr.size()] as AudioStreamPlayer
 		p.pitch_scale = pitch
 		p.play()
 		# big moments dip the Music bus so the hit reads through (item 6)

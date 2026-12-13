@@ -5,6 +5,19 @@ extends RefCounted
 
 const RATE := 44100
 
+# B10: re-render a fresh alternate take of a named sound (noise-based synths
+# re-seed per call; `p` shifts the tonal/filter pitch). main.gd bakes these at
+# setup into per-sound variant pools.
+static func variant(name: String, p: float = 1.0) -> AudioStreamWAV:
+	match name:
+		"boom": return boom(p)
+		"break": return break_hit(p)
+		"pickup": return pickup_whoosh(p)
+		"crash": return crash(p)
+		"shoot": return shoot(p)
+		"essence": return essence(p)
+		_: return boom(p)
+
 static func _stream(samples: PackedFloat32Array) -> AudioStreamWAV:
 	var s := AudioStreamWAV.new()
 	s.format = AudioStreamWAV.FORMAT_16_BITS
@@ -16,22 +29,27 @@ static func _stream(samples: PackedFloat32Array) -> AudioStreamWAV:
 	s.data = buf
 	return s
 
+# B10 (T13): every synth takes an optional pitch multiplier `p` (1.0 = base).
+# main.gd pre-renders timbre variants for frequent sounds and jitters pitch per
+# play; explicit callers keep exact pitches.
+
 # Laser zap: fast sine sweep down with a click transient
-static func shoot() -> AudioStreamWAV:
+static func shoot(p: float = 1.0) -> AudioStreamWAV:
 	var n := int(RATE * 0.11)
 	var out := PackedFloat32Array()
 	out.resize(n)
 	var phase := 0.0
 	for i in n:
 		var t := float(i) / float(n)
-		var freq := lerpf(1500.0, 220.0, t)
+		var freq := lerpf(1500.0 * p, 220.0 * p, t)
 		phase += TAU * freq / float(RATE)
 		var env := pow(1.0 - t, 1.6)
 		out[i] = sin(phase) * env * 0.75 + (randf_range(-1.0, 1.0) if i < 20 else 0.0) * 0.15
 	return _stream(out)
 
-# Explosion: noise through a falling low-pass, heavy decay
-static func boom() -> AudioStreamWAV:
+# Explosion: noise through a falling low-pass, heavy decay (noise re-seeds
+# per render — repeated calls already differ in texture)
+static func boom(p: float = 1.0) -> AudioStreamWAV:
 	var n := int(RATE * 0.55)
 	var out := PackedFloat32Array()
 	out.resize(n)
@@ -39,33 +57,33 @@ static func boom() -> AudioStreamWAV:
 	for i in n:
 		var t := float(i) / float(n)
 		var x := randf_range(-1.0, 1.0)
-		var fc := lerpf(1600.0, 70.0, t)
+		var fc := lerpf(1600.0 * p, 70.0 * p, t)
 		var a := 1.0 - exp(-TAU * fc / float(RATE))
 		lp += a * (x - lp)
 		out[i] = lp * pow(1.0 - t, 2.2) * 1.4
 	return _stream(out)
 
 # Wall break: short noise crack + high tick
-static func break_hit() -> AudioStreamWAV:
+static func break_hit(p: float = 1.0) -> AudioStreamWAV:
 	var n := int(RATE * 0.09)
 	var out := PackedFloat32Array()
 	out.resize(n)
 	var phase := 0.0
 	for i in n:
 		var t := float(i) / float(n)
-		phase += TAU * 2400.0 / float(RATE)
+		phase += TAU * 2400.0 * p / float(RATE)
 		out[i] = randf_range(-1.0, 1.0) * (1.0 - t) * 0.45 + sin(phase) * (1.0 - t) * 0.55
 	return _stream(out)
 
 # Power-up: rising triangle arpeggio C5 G5 C6
-static func powerup() -> AudioStreamWAV:
+static func powerup(p: float = 1.0) -> AudioStreamWAV:
 	var notes := [523.25, 783.99, 1046.5]
 	var per := int(RATE * 0.09)
 	var n := per * notes.size()
 	var out := PackedFloat32Array()
 	out.resize(n)
 	for i in n:
-		var f: float = notes[i / per]
+		var f: float = notes[i / per] * p
 		var tt := float(i % per) / float(per)
 		var env := minf(tt * 10.0, 1.0) * (1.0 - tt * 0.6)
 		var tri := 2.0 * absf(2.0 * (float(i) * f / float(RATE) - floor(float(i) * f / float(RATE) + 0.5)) - 1.0)
@@ -73,7 +91,7 @@ static func powerup() -> AudioStreamWAV:
 	return _stream(out)
 
 # Essence pickup: bright rising two-note ding (A5 -> E6, bell-like)
-static func essence() -> AudioStreamWAV:
+static func essence(p: float = 1.0) -> AudioStreamWAV:
 	var n := int(RATE * 0.24)
 	var out := PackedFloat32Array()
 	out.resize(n)
@@ -82,13 +100,13 @@ static func essence() -> AudioStreamWAV:
 	for i in n:
 		var t := float(i) / float(n)
 		var env := (1.0 - t) * (1.0 - t)
-		p1 += TAU * 880.0 / float(RATE)
-		p2 += TAU * 1320.0 / float(RATE)
+		p1 += TAU * 880.0 * p / float(RATE)
+		p2 += TAU * 1320.0 * p / float(RATE)
 		out[i] = (sin(p1) * 0.5 + sin(p2) * 0.4 + sin(p2 * 2.0) * 0.15) * env * 0.55
 	return _stream(out)
 
 # Enemy shot: short descending blip (the star nova's fire)
-static func enemy_shot() -> AudioStreamWAV:
+static func enemy_shot(p: float = 1.0) -> AudioStreamWAV:
 	var n := int(RATE * 0.10)
 	var out := PackedFloat32Array()
 	out.resize(n)
@@ -96,25 +114,25 @@ static func enemy_shot() -> AudioStreamWAV:
 	for i in n:
 		var t := float(i) / float(n)
 		var env := 1.0 - t
-		phase += TAU * (520.0 - 300.0 * t) / float(RATE)
+		phase += TAU * p * (520.0 - 300.0 * t) / float(RATE)
 		out[i] = sin(phase) * env * 0.22
 	return _stream(out)
 
 # Denied: short low buzz (can't afford / maxed)
-static func denied() -> AudioStreamWAV:
+static func denied(p: float = 1.0) -> AudioStreamWAV:
 	var n := int(RATE * 0.12)
 	var out := PackedFloat32Array()
 	out.resize(n)
 	var phase := 0.0
 	for i in n:
 		var t := float(i) / float(n)
-		phase += TAU * 110.0 / float(RATE)
+		phase += TAU * 110.0 * p / float(RATE)
 		var env := (1.0 - t)
 		out[i] = (sin(phase) * 0.5 + sin(phase * 1.5) * 0.3) * env * 0.4
 	return _stream(out)
 
 # Pickup whoosh: rising noise sweep + rising sine, snappy up-and-down envelope
-static func pickup_whoosh() -> AudioStreamWAV:
+static func pickup_whoosh(p: float = 1.0) -> AudioStreamWAV:
 	var n := int(RATE * 0.18)
 	var out := PackedFloat32Array()
 	out.resize(n)
@@ -123,30 +141,30 @@ static func pickup_whoosh() -> AudioStreamWAV:
 	for i in n:
 		var t := float(i) / float(n)
 		var x := randf_range(-1.0, 1.0)
-		var fc := lerpf(400.0, 4200.0, t)
+		var fc := lerpf(400.0 * p, 4200.0 * p, t)
 		var a := 1.0 - exp(-TAU * fc / float(RATE))
 		lp += a * (x - lp)
-		phase += TAU * lerpf(300.0, 1400.0, t) / float(RATE)
+		phase += TAU * lerpf(300.0 * p, 1400.0 * p, t) / float(RATE)
 		var env := sin(t * PI)
 		out[i] = (lp * 0.5 + sin(phase) * 0.5) * env * 0.6
 	return _stream(out)
 
 # Level-up: rising sine run A4 C5 E5 A5
-static func levelup() -> AudioStreamWAV:
+static func levelup(p: float = 1.0) -> AudioStreamWAV:
 	var notes := [440.0, 554.37, 659.25, 880.0]
 	var per := int(RATE * 0.13)
 	var n := per * notes.size()
 	var out := PackedFloat32Array()
 	out.resize(n)
 	for i in n:
-		var f: float = notes[i / per]
+		var f: float = notes[i / per] * p
 		var tt := float(i % per) / float(per)
 		var env := minf(tt * 12.0, 1.0) * (1.0 - tt * 0.4)
 		out[i] = sin(TAU * f * float(i % per) / float(RATE)) * env * 0.5
 	return _stream(out)
 
 # Crash: long noise + falling saw
-static func crash() -> AudioStreamWAV:
+static func crash(p: float = 1.0) -> AudioStreamWAV:
 	var n := int(RATE * 1.1)
 	var out := PackedFloat32Array()
 	out.resize(n)
@@ -155,10 +173,10 @@ static func crash() -> AudioStreamWAV:
 	for i in n:
 		var t := float(i) / float(n)
 		var x := randf_range(-1.0, 1.0)
-		var fc := lerpf(1100.0, 50.0, t)
+		var fc := lerpf(1100.0 * p, 50.0 * p, t)
 		var a := 1.0 - exp(-TAU * fc / float(RATE))
 		lp += a * (x - lp)
-		var freq := lerpf(150.0, 28.0, t)
+		var freq := lerpf(150.0 * p, 28.0 * p, t)
 		phase += TAU * freq / float(RATE)
 		var frac: float = fposmod(phase, 1.0)
 		var saw: float = frac * 2.0 - 1.0
@@ -166,7 +184,7 @@ static func crash() -> AudioStreamWAV:
 	return _stream(out)
 
 # Dash: quick whoosh (bandpassed noise sweep up)
-static func dash() -> AudioStreamWAV:
+static func dash(p: float = 1.0) -> AudioStreamWAV:
 	var n := int(RATE * 0.18)
 	var out := PackedFloat32Array()
 	out.resize(n)
@@ -174,35 +192,35 @@ static func dash() -> AudioStreamWAV:
 	for i in n:
 		var t := float(i) / float(n)
 		var x := randf_range(-1.0, 1.0)
-		var fc := lerpf(400.0, 2400.0, t)
+		var fc := lerpf(400.0 * p, 2400.0 * p, t)
 		var a := 1.0 - exp(-TAU * fc / float(RATE))
 		lp += a * (x - lp)
 		out[i] = lp * sin(t * PI) * 1.1
 	return _stream(out)
 
 # Buy: coin-like double blip
-static func buy() -> AudioStreamWAV:
+static func buy(p: float = 1.0) -> AudioStreamWAV:
 	var notes := [880.0, 1318.5]
 	var per := int(RATE * 0.07)
 	var n := per * notes.size()
 	var out := PackedFloat32Array()
 	out.resize(n)
 	for i in n:
-		var f: float = notes[i / per]
+		var f: float = notes[i / per] * p
 		var tt := float(i % per) / float(per)
 		var env := minf(tt * 15.0, 1.0) * (1.0 - tt * 0.5)
 		out[i] = sin(TAU * f * float(i % per) / float(RATE)) * env * 0.5
 	return _stream(out)
 
 # Charge ready: bright double blip (lock-in)
-static func charge_ready() -> AudioStreamWAV:
+static func charge_ready(p: float = 1.0) -> AudioStreamWAV:
 	var notes := [1046.5, 1567.98]
 	var per := int(RATE * 0.06)
 	var n := per * notes.size()
 	var out := PackedFloat32Array()
 	out.resize(n)
 	for i in n:
-		var f: float = notes[i / per]
+		var f: float = notes[i / per] * p
 		var tt := float(i % per) / float(per)
 		var env := minf(tt * 12.0, 1.0) * (1.0 - tt * 0.5)
 		out[i] = sin(TAU * f * float(i % per) / float(RATE)) * env * 0.5
@@ -211,7 +229,7 @@ static func charge_ready() -> AudioStreamWAV:
 # Combo tick: very short bright blip. Kept short (~55ms) and quiet because it fires on
 # every single kill; the rising PITCH is applied by the caller via pitch_scale, so this is
 # rendered at a base note and pitched up as the chain grows.
-static func combo() -> AudioStreamWAV:
+static func combo(p: float = 1.0) -> AudioStreamWAV:
 	var n := int(RATE * 0.055)
 	var out := PackedFloat32Array()
 	out.resize(n)
@@ -219,13 +237,13 @@ static func combo() -> AudioStreamWAV:
 	var f := 880.0   # A5 - pitched up per chain step by main.gd
 	for i in n:
 		var t := float(i) / float(n)
-		phase += TAU * (f * (1.0 + t * 0.35)) / float(RATE)   # slight upward chirp
+		phase += TAU * (f * p * (1.0 + t * 0.35)) / float(RATE)   # slight upward chirp
 		var env := pow(1.0 - t, 2.2) * minf(t * 30.0, 1.0)   # fast attack, snappy tail
 		out[i] = (sin(phase) * 0.6 + sin(phase * 2.0) * 0.25) * env * 0.5
 	return _stream(out)
 
 # Charge shot: heavy falling zap (saw sweep) + noise crack
-static func charge_shot() -> AudioStreamWAV:
+static func charge_shot(p: float = 1.0) -> AudioStreamWAV:
 	var n := int(RATE * 0.45)
 	var out := PackedFloat32Array()
 	out.resize(n)
@@ -233,12 +251,12 @@ static func charge_shot() -> AudioStreamWAV:
 	var lp := 0.0
 	for i in n:
 		var t := float(i) / float(n)
-		var freq := lerpf(2200.0, 90.0, t * t)
+		var freq := lerpf(2200.0 * p, 90.0 * p, t * t)
 		phase += TAU * freq / float(RATE)
 		var frac: float = fposmod(phase, 1.0)
 		var saw: float = frac * 2.0 - 1.0
 		var x := randf_range(-1.0, 1.0)
-		var a := 1.0 - exp(-TAU * 3000.0 / float(RATE))
+		var a := 1.0 - exp(-TAU * 3000.0 * p / float(RATE))
 		lp += a * (x - lp)
 		var env := pow(1.0 - t, 1.3)
 		out[i] = (saw * 0.55 + lp * 0.8) * env
