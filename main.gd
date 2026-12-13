@@ -2231,15 +2231,20 @@ func spawn_enemy() -> void:
 
 # --- wave director ----------------------------------------------------------
 
-const SETPIECES := ["wall_gauntlet", "swarm", "nova_storm", "pincer", "clockwork"]
+const SETPIECES := ["wall_gauntlet", "swarm", "nova_storm", "pincer", "clockwork", "essence_rain", "duel"]
 
-# B4 pool gate: clockwork's script leans on the level-4 unlocks (bulwark,
-# golem), so it stays out of the roll until then. last_setpiece keeps any
-# archetype from firing back-to-back.
+# B4 pool gates: clockwork's script leans on the level-4 unlocks (bulwark,
+# golem) and duel crowns a single elite (boss archetypes roam from L15, but
+# the ELITE form is safe from L3), so both stay out of the roll until then.
+# essence_rain needs no gate - the director itself is silent below L2 and its
+# script only uses L1+ fodder. last_setpiece keeps any archetype from firing
+# back-to-back.
 func _setpiece_pool() -> Array:
 	var pool: Array = []
 	for k in SETPIECES:
 		if k == "clockwork" and level < 4:
+			continue
+		if k == "duel" and level < 3:
 			continue
 		if k != last_setpiece:
 			pool.append(k)
@@ -2284,6 +2289,31 @@ func _setpiece_script(kind: String) -> Array:
 			s.append([565.0, "nova", W + 80.0, H * 0.82])
 			if level >= 4:
 				s.append([700.0, "golem", -1.0, -1.0])
+		"essence_rain":
+			# B4: the REWARD piece - a gentle rain of fodder whose shards all
+			# pay double (boosted in _setpiece_spawn). Staggered chaser and
+			# dart rows fall from the right edge, a spinner holds the middle
+			# lane, skitters weave between, and a nova closes the piece as the
+			# payday finale.
+			for i in 6:
+				s.append([i * 18.0, "chaser", W + 50.0 + i * 26.0, H * (0.18 + 0.13 * i)])
+			for i in 5:
+				s.append([30.0 + i * 18.0, "dart", -1.0, H * (0.2 + 0.15 * i)])
+			s.append([150.0, "spinner", -1.0, -1.0])
+			for i in 4:
+				s.append([200.0 + i * 18.0, "skitter", W + 50.0 + i * 26.0, H * (0.25 + 0.16 * i)])
+			for i in 3:
+				s.append([260.0 + i * 20.0, "dart", -1.0, H * (0.3 + 0.2 * i)])
+			s.append([430.0, "nova", W + 80.0, H * 0.5])
+		"duel":
+			# B4: one true challenger - a single elite boss archetype takes the
+			# field centre ALONE: no escorts, no body wall. A couple of dart
+			# runners and a late spinner keep the duel honest without turning
+			# it into a brawl. Read the tells, punish the windows.
+			s.append([30.0, "boss_elite", W * 0.66, H * 0.5])
+			for i in 3:
+				s.append([160.0 + i * 30.0, "dart", -1.0, H * (0.3 + 0.2 * i)])
+			s.append([420.0, "spinner", -1.0, -1.0])
 		"pincer":
 			# B4: a VERTICAL pincer - every enemy in this engine drifts
 			# right-to-left, so the squeeze is in y, not x: twin chaser streams
@@ -2342,6 +2372,10 @@ func _start_setpiece() -> void:
 			show_banner("PINCER", "TWO FLANKS FALL - THREAD THE SEAM", Color(1.0, 0.45, 0.5))
 		"clockwork":
 			show_banner("CLOCKWORK", "BREAK THE RING - RIDE THE TICKS", Color(0.95, 0.78, 0.4))
+		"essence_rain":
+			show_banner("ESSENCE RAIN", "EVERY KILL PAYS DOUBLE", Color(1.0, 0.85, 0.35))
+		"duel":
+			show_banner("DUEL", "ONE TRUE CHALLENGER - READ AND PUNISH", Color(0.92, 0.92, 1.0))
 	play_sound("level_up")
 	if world3d != null:
 		world3d.pulse_stars(0.5)
@@ -2359,6 +2393,11 @@ func _setpiece_spawn(kind: String, x: float, y: float) -> void:
 			var i := randi() % int(w.cells.size() - 1)
 			w.cells[i] = false
 			w.cells[i + 1] = false
+	# essence rain's payday: every enemy in this piece pays double essence
+	if setpiece == "essence_rain" and enemies.size() > 0:
+		var e2 = enemies[enemies.size() - 1]
+		if e2.get("shard_base") != null:
+			e2.shard_base = int(e2.shard_base) * 2
 
 func _step_director() -> void:
 	if setpiece != "":
@@ -2371,7 +2410,11 @@ func _step_director() -> void:
 		# ambient drip doesn't stomp the moment
 		if setpiece_i >= setpiece_script.size() and setpiece_t >= setpiece_end + 150:
 			setpiece = ""
-			director_cd = randi_range(1080, 1680)  # 18-28s of drip before the next
+			# pacing polish: the breather shortens as levels deepen - L2 keeps
+			# the original 18-28s of drip, each level beyond L2 shaves 60
+			# steps off the pair, floored at 780 (~13s) so tempo tightens
+			# with the run instead of staying static.
+			director_cd = maxi(780, randi_range(1080, 1680) - maxi(0, level - 2) * 60)
 		return
 	director_cd -= 1
 	if director_cd > 0 or level < 2:

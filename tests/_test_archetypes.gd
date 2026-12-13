@@ -44,7 +44,9 @@ func force_setpiece(kind: String) -> bool:
 	while main.setpiece != kind:
 		main._start_setpiece()
 		guard += 1
-		if guard > 12:
+		# the pool excludes the previous pick, so each roll has a 1/(n-1) shot;
+		# with 7 set pieces 12 rolls miss ~11% of the time. 60 is ~2e-5.
+		if guard > 60:
 			print("TIMEOUT forcing " + kind)
 			return false
 	return true
@@ -83,6 +85,8 @@ func _on_frame() -> void:
 	storm()
 	pincer()
 	clockwork()
+	essence_rain()
+	duel()
 	golem_and_gates()
 	_finish()
 
@@ -215,6 +219,61 @@ func clockwork() -> void:
 	check("clockwork spinner", main.setpiece_spawned.get("spinner", 0), 1)
 	check("clockwork bulwark", main.setpiece_spawned.get("bulwark", 0), 1)
 	check("clockwork golem", main.setpiece_spawned.get("golem", 0), 1)
+
+func essence_rain() -> void:
+	clear_field()
+	main.level = 2
+	# B4: the reward piece rides the director's L2 gate (no extra pool gate)
+	check("essence_rain offered at L2", main._setpiece_pool().has("essence_rain"), true)
+	if not force_setpiece("essence_rain"):
+		return
+	# chasers all spawn on frames 0-90 (i*18); the piece boosts each new
+	# enemy's shard_base x2 at spawn time, so a fresh chaser reads 4 (base 2).
+	# The player never fires in the harness, so nothing dies mid-step.
+	step(100)
+	var dbl := 0
+	for e in main.enemies:
+		if is_kind(e, "triangle_chaser.gd") and int(e.shard_base) == 4:
+			dbl += 1
+	check("rain chasers pay double", dbl, 6)
+	step(340)
+	check("rain chasers", main.setpiece_spawned.get("chaser", 0), 6)
+	check("rain darts", main.setpiece_spawned.get("dart", 0), 8)
+	check("rain skitters", main.setpiece_spawned.get("skitter", 0), 4)
+	check("rain spinner", main.setpiece_spawned.get("spinner", 0), 1)
+	check("rain nova", main.setpiece_spawned.get("nova", 0), 1)
+
+func duel() -> void:
+	clear_field()
+	# pool gate: duel stays out of the roll below L3
+	main.level = 2
+	check("duel gated at L2", main._setpiece_pool().has("duel"), false)
+	main.level = 4
+	check("duel offered at L4", main._setpiece_pool().has("duel"), true)
+	if not force_setpiece("duel"):
+		return
+	# the challenger enters alone on frame 30, seated near field centre -
+	# check the frame it lands, before its own drift can move it out of the
+	# window
+	step(30)
+	var elites := 0
+	var near_mid := false
+	for e in main.enemies:
+		if e.get("elite") == true:
+			elites += 1
+			if absf(e.position.x - 1280.0 * 0.66) < 60.0 and absf(e.position.y - 360.0) < 60.0:
+				near_mid = true
+	check("duel has one elite", elites, 1)
+	check("duel elite mid-field", near_mid, true)
+	step(420)
+	check("duel darts", main.setpiece_spawned.get("dart", 0), 3)
+	check("duel spinner", main.setpiece_spawned.get("spinner", 0), 1)
+	# no second elite ever joins
+	var late_elites := 0
+	for e in main.enemies:
+		if e.get("elite") == true:
+			late_elites += 1
+	check("duel stays solo", late_elites <= 1, true)
 
 func golem_and_gates() -> void:
 	clear_field()

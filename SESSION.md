@@ -1,6 +1,6 @@
 # Wave Game — Session State
-Last updated: 2026-12-13 (B4 set-piece vocabulary shipped; F4+F5 playtest batch
-before it; B8 achievements in fa420ac).
+Last updated: 2026-12-13 (B4b director polish shipped after B4 vocabulary;
+F4+F5 playtest batch before it; B8 achievements in fa420ac).
 Read this first after a context reset.
 
 ## B4 — SET-PIECE VOCABULARY: DONE (2026-12-13)
@@ -22,6 +22,28 @@ Read this first after a context reset.
   any earlier placement; give chasers/mines explicit right-edge coords.
   (2) Snapshot probes must wait past the LAST spawn frame of a set piece
   (pincer bands at frame 75; clockwork ring at frame 50 — mines tick i*8).
+
+## B4b — director polish (essence rain / duel / tempo): DONE (2026-12-13)
+- **ESSENCE RAIN** (L2+): alternating chaser/dart/skitter waves from the right,
+  spinner holds mid, nova finale. `_setpiece_spawn` doubles `shard_base` for
+  every enemy spawned while this piece is active — kills genuinely pay double.
+- **DUEL** (L3+): one elite challenger enters alone at mid-field (frame 30),
+  three dart runners + spinner close the piece. Banner "ONE TRUE CHALLENGER —
+  READ AND PUNISH".
+- **Tempo**: post-setpiece cooldown now shrinks 60 steps per level past L2
+  (floor 780 ≈ 13 s). L2 behavior unchanged (18–28 s) so the old gauntlet
+  timings stay valid.
+- **Harness**: `_test_archetypes.gd` essence_rain()/duel() sections (pool
+  gating, doubled-shard proof at shard_base==4, solo-challenger placement,
+  full spawn counts). Fixed a latent flake: `force_setpiece` re-roll guard
+  12 → 60 (12 missed ~11% of rolls with a 7-piece pool; clockwork timed out).
+  Result: ALL PASS, 55 checks incl. the previously-skipped clockwork ones.
+- **Sweep**: `_test_pacing`/`_test_behaviors`/`_test_weapons` all green
+  (tests/out/sweep_b4b_*.txt).
+- **Captures verified**: tests/_cap_b4b.gd (windowed) → cap_b4b_duel.png
+  (banner + solo challenger, W4) and cap_b4b_rain.png (gold banner + two
+  gold-rimmed chasers raining from the right, W4). The exit-time "4 ObjectDB
+  leaked" warning is the documented pre-existing harness flake.
 
 ## F4+F5 — playtest-feedback batch: DONE (2026-12-13)
 - **F4 phantom volley** (phase shift is now offensive): while phase burns,
@@ -109,8 +131,9 @@ Read this first after a context reset.
 ## RESUME HERE (next session)
 1. **Status**: R6 follow-ups all ✓ (shield 3ff1fa4, R6.5 charge FX, B7 save
    versioning, B8 stats+achievements fa420ac) · F4/F5 playtest batch ✓ (594d56b)
-   · B4 set-piece vocabulary ✓ (pincer + clockwork, this commit). Ghost REPLAY
-   stays parked per §B8 next-up (needs deterministic sim, B9 territory).
+   · B4 set-piece vocabulary ✓ (pincer + clockwork) · B4b director polish ✓
+   (essence rain + duel + tempo, this commit). Ghost REPLAY stays parked per
+   §B8 next-up (needs deterministic sim, B9 territory).
    → NEXT UP: **level-design polish pass** (B7's `_migrate()` chain is open for
    whatever schema it adds).
 1. **P8 is DONE** (see §P8 below) — the whole P-phase table is complete.
