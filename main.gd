@@ -20,6 +20,10 @@ const BOSS_CHOIR := preload("res://boss_choir.gd")
 const BOSS_MONOLITH := preload("res://boss_monolith.gd")
 var bullets: Array = []
 var enemies: Array = []
+# Boss-entrance transition: enemies caught on screen when a boss arrives are
+# handed here instead of being poofed instantly - they glide off the right
+# edge while fading, then free themselves. See the boss-trigger block.
+var dispersing: Array = []
 var powerups: Array = []
 var fuel_pickups: Array = []  # R5b: floating boss-weapon fuel cells
 var particles: Array = []
@@ -801,6 +805,11 @@ func _do_continue() -> void:
 	for e in enemies:
 		e.queue_free()
 	enemies.clear()
+	for d in dispersing:
+		var de: Node = d["e"]
+		if is_instance_valid(de):
+			de.queue_free()
+	dispersing.clear()
 	for eb in enemy_bullets:
 		eb.queue_free()
 	enemy_bullets.clear()
@@ -3120,6 +3129,15 @@ func step_game() -> void:
 		boss = _make_boss(lead_idx)
 		if duo:
 			boss2 = _make_boss(second)
+			# Duo showcase: give the second boss its own lane so the pair never
+			# enters (or anchors) on top of each other. Alternates side per duo
+			# fight so repeated duels don't reuse the same layout, and pushes
+			# its entrance a little further right so they trail in staggered.
+			# Must happen BEFORE add_world - BossBase._ready reads entry_y_frac.
+			var side := 1.0 if duo_count % 2 == 1 else -1.0
+			boss2.entry_y_frac = clampf(boss.entry_y_frac + side * 0.22, 0.16, 0.84)
+			boss2.anchor_frac = boss2.entry_y_frac
+			boss2.enter_x_off += 90.0
 		setpiece = ""          # boss appearance aborts any running set-piece
 		setpiece_script = []
 		boss.game = self
@@ -3133,8 +3151,12 @@ func step_game() -> void:
 			boss2.setup(player.level)
 			boss2.hp = int(ceil(float(boss2.hp) * Game.total_mult("enemy_hp")))
 			boss2.max_hp = boss2.hp
+		# The field empties smoothly: everything on screen is handed to the
+		# dispersing list (glide right + fade) instead of vanishing on the frame
+		# the banner hits. They leave the enemies list now, so nothing targets
+		# or collides with them mid-transition.
 		for e in enemies:
-			e.queue_free()
+			dispersing.append({"e": e, "vx": randf_range(5.0, 9.0), "vy": randf_range(-3.0, -1.0)})
 		enemies.clear()
 		play_sound("level_up")
 		start_boss_music(lead_idx + 1)
@@ -3147,6 +3169,22 @@ func step_game() -> void:
 			world3d.pulse_stars(0.6)
 		add_flash(Color(0.0, 0.0, 0.02), 0.55)
 		add_shake(12.0)
+
+	# Boss-entrance dispersal transition (see the boss-trigger block).
+	for d in dispersing.duplicate():
+		var e: Node2D = d["e"]
+		if not is_instance_valid(e):
+			dispersing.erase(d)
+			continue
+		if e is WaveWall:
+			# The wall draws at its own `x`, not at position - retreat the face.
+			e.x += d["vx"] * 2.0
+		else:
+			e.position += Vector2(d["vx"], d["vy"])
+		e.modulate.a = maxf(e.modulate.a - 0.045, 0.0)
+		if e.modulate.a <= 0.0 or e.position.x > Game.WIDTH + 140.0:
+			e.queue_free()
+			dispersing.erase(d)
 
 	# Bullets
 	for b in bullets.duplicate():
@@ -3194,12 +3232,16 @@ func step_game() -> void:
 				hp_at = cp
 			if e.check_hit(hp_at):
 				play_sound("break")
-				register_kill(10, e.position, Color(1.0, 0.6, 0.3))
+				# WaveWall's NODE sits at the origin (the face rides `x`), so every
+				# effect must use the real seam position — e.position here is (0,0),
+				# the top-left corner (same trap the deflect path documents).
+				var fx_at: Vector2 = Vector2(e.x, hp_at.y) if e is WaveWall else e.position
+				register_kill(10, fx_at, Color(1.0, 0.6, 0.3))
 				if e is WaveWall:
 					# cell shattered — burst at the seam
-					spawn_sparks(b.position, Color(1.0, 0.45, 0.45), 5)
-					spawn_ring(b.position, Color(1.0, 0.5, 0.5), 6.0)
-					spawn_shards(b.position, 1, 1)  # walls are fodder: one small shard
+					spawn_sparks(fx_at, Color(1.0, 0.45, 0.45), 5)
+					spawn_ring(fx_at, Color(1.0, 0.5, 0.5), 6.0)
+					spawn_shards(fx_at, 1, 1)  # walls are fodder: one small shard
 					# signature drop: shattering walls -> firepower
 					if randf() < e.drop_chance * (player.drop_mult() if player else 1.0):
 						_spawn_drop(e.drop_type, b.position, _roll_tier())
@@ -3207,7 +3249,7 @@ func step_game() -> void:
 					# piercing: damage and keep flying — R6.5: bite flash in the
 					# bolt's own colour + a brief floor light (no shake: pierce
 					# bolts can tick several enemies per frame)
-					spawn_ring(e.position, Color(1.0, 0.95, 0.7), 10.0)
+					spawn_ring(fx_at, Color(1.0, 0.95, 0.7), 10.0)
 					spawn_sparks(hp_at, b.color(), 4)
 					world3d.flash_light(hp_at, b.color(), 0.14, 0.3, 0.7)
 				else:

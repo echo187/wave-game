@@ -1,0 +1,152 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+8 boss weapons tabled                          got 8            want 8            OK
+8 fuel rows tabled                             got 8            want 8            OK
+twin_fang: row has boss weapon                 got true         want true         OK
+twin_fang: base/step/price present             got true         want true         OK
+twin_fang: numbers sane                        got true         want true         OK
+nova_burst: row has boss weapon                got true         want true         OK
+nova_burst: base/step/price present            got true         want true         OK
+nova_burst: numbers sane                       got true         want true         OK
+homing_lance: row has boss weapon              got true         want true         OK
+homing_lance: base/step/price present          got true         want true         OK
+homing_lance: numbers sane                     got true         want true         OK
+hydra_volley: row has boss weapon              got true         want true         OK
+hydra_volley: base/step/price present          got true         want true         OK
+hydra_volley: numbers sane                     got true         want true         OK
+lattice_beam: row has boss weapon              got true         want true         OK
+lattice_beam: base/step/price present          got true         want true         OK
+lattice_beam: numbers sane                     got true         want true         OK
+prism_spiral: row has boss weapon              got true         want true         OK
+prism_spiral: base/step/price present          got true         want true         OK
+prism_spiral: numbers sane                     got true         want true         OK
+shard_chorus: row has boss weapon              got true         want true         OK
+shard_chorus: base/step/price present          got true         want true         OK
+shard_chorus: numbers sane                     got true         want true         OK
+null_void: row has boss weapon                 got true         want true         OK
+null_void: base/step/price present             got true         want true         OK
+null_void: numbers sane                        got true         want true         OK
+drop sources unique per fuel                   got 8            want 8            OK
+twin_fang drops from boss.gd                   got boss.gd      want boss.gd      OK
+nova_burst drops from boss_merkaba.gd          got boss_merkaba.gd want boss_merkaba.gd OK
+homing_lance drops from boss_aegis.gd          got boss_aegis.gd want boss_aegis.gd OK
+hydra_volley drops from boss_hydra.gd          got boss_hydra.gd want boss_hydra.gd OK
+lattice_beam drops from boss_titan.gd          got boss_titan.gd want boss_titan.gd OK
+prism_spiral drops from boss_prism.gd          got boss_prism.gd want boss_prism.gd OK
+shard_chorus drops from boss_choir.gd          got boss_choir.gd want boss_choir.gd OK
+null_void drops from boss_monolith.gd          got boss_monolith.gd want boss_monolith.gd OK
+burst spawns 12 cells                          got 12           want 12           OK
+cells are FuelPickup                           got true         want true         OK
+cell carries weapon                            got twin_fang    want twin_fang    OK
+unknown wid spawns nothing                     got 12           want 12           OK
+all cells collected                            got 0            want 0            OK
+12 cells banked                                got 12           want 12           OK
+essence untouched                              got 0            want 0            OK
+no unlock -> no cell drops                     got 0            want 0            OK
+unlocked -> 1 cell per forced roll             got 20           want 20           OK
+cell pays in the unlocked weapon               got twin_fang    want twin_fang    OK
+chance 0 -> no drop                            got 20           want 20           OK
+kill drops bank nothing yet                    got 0            want 0            OK
+kill drops never touch essence                 got 0            want 0            OK
+primary always default                         got 1            want 1            OK
+primary spends no fuel                         got 3            want 3            OK
+secondary twin_fang = 2 bullets                got 2            want 2            OK
+1 cell per volley                              got 2            want 2            OK
+bullet carries weapon_id                       got twin_fang    want twin_fang    OK
+fuel hits 0                                    got 0            want 0            OK
+dry secondary: no bullet                       got 0            want 0            OK
+dry secondary: fuel stays 0                    got 0            want 0            OK
+equip survives burnout                         got twin_fang    want twin_fang    OK
+no-equip secondary: no bullet                  got 0            want 0            OK
+primary still fires w/o equip                  got 1            want 1            OK
+nova volley = 8 bullets                        got 8            want 8            OK
+nova spends 1 cell (not 8)                     got 1            want 1            OK
+pack bought (+base)                            got 24           want 24           OK
+essence spent                                  got 170          want 170          OK
+rank incremented                               got 1            want 1            OK
+rank-2 pack bigger                             got 56           want 56           OK
+broke -> denied                                got 56           want 56           OK
+upgrade row still buys                         got 1            want 1            OK
+slot stores fuel                               got 7            want 7            OK
+slot stores fuel_ranks                         got 1            want 1            OK
+load_slot ok                                   got true         want true         OK
+fuel restored (json floats)                    got 7            want 7            OK
+rank restored                                  got 1            want 1            OK
+negative dropped                               got false        want false        OK
+valid kept                                     got 2            want 2            OK
+non-int dropped                                got false        want false        OK
+unknown cell dropped                           got false        want false        OK
+rank over max dropped                          got false        want false        OK
+rank in range kept                             got 1            want 1            OK
+unknown rank dropped                           got false        want false        OK
+new_game clears fuel                           got 0            want 0            OK
+new_game clears ranks                          got 0            want 0            OK
+unlock stocks starter pack                     got 16           want 16           OK
+starter pack rides the save                    got 16           want 16           OK
+menu equip updates Meta                        got nova_burst   want nova_burst   OK
+menu equip reaches LIVE player                 got nova_burst   want nova_burst   OK
+stock emptied                                  got 0            want 0            OK
+dry secondary: no bullet                       got 0            want 0            OK
+equip kept when dry                            got nova_burst   want nova_burst   OK
+primary fires while dry                        got 1            want 1            OK
+regen: 1 cell after 2.5s                       got 1            want 1            OK
+regen covers every unlock                      got 1            want 1            OK
+regen stops at cap                             got 12           want 12           OK
+uncapped weapon still regens                   got true         want true         OK
+press winds the charge                         got true         want true         OK
+wind starts empty                              got 0.0          want 0.0          OK
+wind reaches full in 0.9s                      got true         want true         OK
+release stops the wind                         got false        want false        OK
+full release: charge volley                    got 2            want 2            OK
+charge spent CHARGE_COST cells                 got 5            want 5            OK
+charge bolts pierce                            got true         want true         OK
+charge dmg beats tap dmg                       got true         want true         OK
+partial release: tap volley                    got 2            want 2            OK
+tap spent 1 cell                               got 4            want 4            OK
+tap bolts do not pierce                        got false        want false        OK
+charge denied when short                       got 0            want 0            OK
+denied charge spends nothing                   got 4            want 4            OK
+charge denied without weapon                   got 0            want 0            OK
+nova charge: 12-way star                       got 12           want 12           OK
+nova charge cost                               got 7            want 7            OK
+lance charge: 3 seekers                        got 3            want 3            OK
+wound before cancel                            got true         want true         OK
+pause cancels the wind                         got false        want false        OK
+cancel zeroes the wind                         got 0.0          want 0.0          OK
+forge rows: 2 per unlock                       got 6            want 6            OK
+power cost r0 = 20                             got 20           want 20           OK
+charge cost r0 = 25                            got 25           want 25           OK
+buy power r0->1                                got true         want true         OK
+power rank is 1                                got 1            want 1            OK
+power spend = 20 cells                         got 180          want 180          OK
+next power cost doubles                        got 40           want 40           OK
+buy power r1->2                                got true         want true         OK
+buy power r2->3                                got true         want true         OK
+power maxed                                    got true         want true         OK
+maxed denies                                   got false        want false        OK
+three ranks spent 140 cells                    got 60           want 60           OK
+ranks capped                                   got 3            want 3            OK
+power mult at max                              got 2.2          want 2.2          OK
+charge mult r0                                 got 3.0          want 3.0          OK
+buy charge r0->1                               got true         want true         OK
+charge mult r1                                 got 5.0          want 5.0          OK
+broke denies                                   got false        want false        OK
+broke: no spend                                got 5            want 5            OK
+unknown weapon denies                          got false        want false        OK
+bogus kind denies                              got false        want false        OK
+power rank scales volley                       got true         want true         OK
+charge stacks power x charge                   got true         want true         OK
+shop forge row buys power                      got 1            want 1            OK
+shop forge row spent cells                     got 80           want 80           OK
+slot stores weapon_up                          got 2            want 2            OK
+load_slot ok                                   got true         want true         OK
+weapon_up restored                             got 2            want 2            OK
+charge restored too                            got 1            want 1            OK
+rank clamped to max                            got 3            want 3            OK
+non-int charge dropped                         got false        want false        OK
+unknown weapon dropped                         got false        want false        OK
+non-dict entry dropped                         got false        want false        OK
+new_game clears weapon_up                      got 0            want 0            OK
+ALL PASS
+WARNING: 10 ObjectDB instances were leaked at exit (run with `--verbose` for details).
+   at: cleanup (core/object/object.cpp:2536)

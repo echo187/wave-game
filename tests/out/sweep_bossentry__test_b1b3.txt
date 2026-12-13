@@ -1,0 +1,86 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+TIER_MULT                                    got [1, 2, 3, 5] want [1, 2, 3, 5] OK
+TIER_NAME size                               got 4          want 4          OK
+TIER_COL size                                got 4          want 4          OK
+mult tier 0                                  got 1          want 1          OK
+mult tier 1                                  got 2          want 2          OK
+mult tier 2                                  got 3          want 3          OK
+mult tier 3                                  got 5          want 5          OK
+mult clamps high                             got 5          want 5          OK
+mult clamps low                              got 1          want 1          OK
+tier tints visual                            OK
+no epic at 0%                                OK
+rare ~8%                                     got 494        in [360..600] OK
+uncommon ~22%                                got 1366       in [1050..1590] OK
+common rest                                  got 4140       in [3800..5500] OK
+epic 100% -> always epic                     OK
+epic ~50% when passed 50                     got 1498       in [1350..1650] OK
+_spawn_drop stamps tier                      got 2          want 2          OK
+stamped mult                                 got 3          want 3          OK
+tier stamina refills                         got true       want true       OK
+tier stamina adds chrono                     OK
+tier0 invincible ~300                        got 300        in [250..305] OK
+tier3 invincible hits 1500 cap               OK
+L2 no orbiter                                OK
+L2 no sniper/decoy/splitter                  OK
+L3 orbiter weight                            got 2.0        in [2.0..2.0] OK
+L3 no sniper/decoy/splitter                  OK
+L4 sniper weight                             got 1.5        in [1.5..1.5] OK
+L4 decoy weight                              got 1.5        in [1.5..1.5] OK
+L4 no splitter                               OK
+L5 splitter weight                           got 1.0        in [1.0..1.0] OK
+spawn orbiter                                OK
+orbiter placed                               got (600.0, 300.0) want (600.0, 300.0) OK
+spawn sniper                                 OK
+sniper placed                                got (600.0, 300.0) want (600.0, 300.0) OK
+spawn splitter                               OK
+splitter placed                              got (600.0, 300.0) want (600.0, 300.0) OK
+spawn decoy                                  OK
+decoy placed                                 got (600.0, 300.0) want (600.0, 300.0) OK
+orbiter hp L1                                got 2          want 2          OK
+orbiter locks on                             got orbit      want orbit      OK
+orbit radius sane                            got 170.0      in [80.0..170.0] OK
+orbit ttl armed                              got 420        want 420        OK
+orbit spirals inward                         OK
+orbit respects floor                         OK
+orbit window expires                         got exit       want exit       OK
+orbiter peels off                            OK
+orbiter dies in 2                            OK
+sniper hp L1                                 got 3          want 3          OK
+charge frames                                got 90         want 90         OK
+sniper holds station                         got aim        want aim        OK
+charge armed                                 got 90         want 90         OK
+orphan fire bails out                        got exit       want exit       OK
+orphan fired nothing                         got 0          want 0          OK
+s2 aiming                                    got aim        want aim        OK
+bullet spawned                               got 1          want 1          OK
+shots_fired                                  got 1          want 1          OK
+shots remaining                              got 2          want 2          OK
+repositions between shots                    got hold       want hold       OK
+splitter hp L4                               got 4          want 4          OK
+splitter drop type                           got shield     want shield     OK
+splitter drifts left                         OK
+splitter stays in bounds                     OK
+splitter still alive                         got true       want true       OK
+splitter dies in 4                           OK
+splinter one-hp                              got 1          want 1          OK
+splinter no drops                            got            want            OK
+splinter homes toward player                 OK
+splinter dies in 1                           OK
+splinter burns out                           OK
+burnout ~= life frames                       got 300        in [295..305] OK
+first lure after ~60f                        got 1          want 1          OK
+lure is fake                                 OK
+lure value                                   got 3          want 3          OK
+lure joins main.shards                       OK
+lure cap is 3                                got 3          want 3          OK
+fake shard collected+removed                 OK
+fake pays no essence                         got 0          want 0          OK
+3-D mesh for orbiter                         OK
+3-D mesh for sniper                          OK
+3-D mesh for splitter                        OK
+3-D mesh for splinter                        OK
+ALL PASS
+WARNING: 6 ObjectDB instances were leaked at exit (run with `--verbose` for details).
+   at: cleanup (core/object/object.cpp:2536)

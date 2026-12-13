@@ -1,7 +1,47 @@
 # Wave Game — Session State
-Last updated: 2026-12-13 (B1 powerup rarity tiers + B3 enemy archetypes 8–10
-shipped; B2 volume sliders before it).
+Last updated: 2026-12-13 (boss-entrance tweaks: duo lanes + smooth dispersal).
 Read this first after a context reset.
+
+## BOSS ENTRANCE TWEAKS — DUO LANES + SMOOTH FIELD CLEAR: DONE (2026-12-13)
+- **Duo separation** (main.gd boss-trigger block): when `boss2` is made, its
+  `entry_y_frac`/`anchor_frac` are set to `boss.entry_y_frac ± 0.22` (side
+  alternates per duo fight via `duo_count % 2`), clamped [0.16, 0.84], and
+  `enter_x_off += 90` so the pair trails in staggered. MUST be set before
+  `add_world(boss2)` — `BossBase._ready` reads `entry_y_frac` for the spawn pos.
+  Most bosses anchored at 0.5 → duos used to enter dead-on top of each other.
+- **Smooth field clear**: boss trigger no longer `queue_free()`s the field
+  instantly. Enemies are moved to a new `dispersing` array (declared beside
+  `enemies`) as `{e, vx: 5-9, vy: -3..-1}` dicts; a per-frame loop in step_game
+  (just before the Bullets section) glides them off the right edge while
+  `modulate.a` fades (−0.045/frame ≈ 22 frames), frees at α≤0 or
+  `position.x > WIDTH+140`. WaveWall special case: move `e.x` (face), not
+  position. Because they leave `enemies` immediately, nothing targets or
+  collides with them mid-transition (player-safe, verified by probe).
+  Continue/respawn clear-list also drains `dispersing`.
+- **Test**: `tests/_probe_boss_entry.gd` — 15 checks ALL PASS (duo spawn,
+  lane offset ≥0.20, anchor follows entry, spawn Y/X separation, glide+fade,
+  dispersal completes, wall retreats, ambush-on-player takes no damage).
+  Regressions: archetypes/behaviors/fuel/b1b3/music_heat/settings ALL PASS.
+  Captures: `tests/out/cap_boss_entry_{early,late,cleared}.png` (windowed run
+  — headless has no viewport texture; gotcha re-confirmed).
+
+## BUGFIX — WaveWall corner ping: DONE (2026-12-13)
+- Symptom (user-reported): bullets "hit nothing" and pinged at the TOP-LEFT
+  corner of the field. Root cause: WaveWall is a Node2D that stays at the
+  origin — its face rides `var x`. The deflect path (main.gd ~3303) was
+  already fixed for exactly this, but the BULLET loop still used `e.position`
+  (= (0,0)) for `register_kill` (kill ring at the corner) and the pierce/charge
+  branch ring. Fast bullets also die ~26px in front of the visible seam
+  (`absf(b.x - x) < 26` band), so impacts read as "nowhere".
+- Fix (main.gd bullet loop): `fx_at := Vector2(e.x, hp_at.y) if e is WaveWall
+  else e.position` feeds register_kill, the cell-shatter sparks/ring/shards,
+  and the pierce ring. Regular enemies unaffected (fx_at == e.position).
+- Test: `tests/_probe_wall_fx.gd` — 6/6 ALL PASS (cell shatters, bullet
+  consumed, wall survives+sweeps, ZERO particles at the corner, fx at the
+  seam). Regression sweep green: archetypes 53, behaviors, fuel, b1b3,
+  music_heat. (`_test_driver.gd` is a helper lib, not standalone.)
+- GOTCHA (again): `var v := w.x` on an untyped `w = load(...).new()` is a
+  PARSE ERROR — no type to infer from. Use `=` in probe/test code.
 
 ## B1 + B3 — POWERUP TIERS + ARCHETYPES 8–10: DONE (2026-12-13)
 - **B1 tiers**: `powerup.gd` gained `tier` (0–3), `TIER_MULT [1,2,3,5]`,
