@@ -1,7 +1,42 @@
 # Wave Game — Session State
-Last updated: 2026-12-13 (B2 volume sliders + M1 adaptive music heat layer
-shipped; L1 regional identity before it).
+Last updated: 2026-12-13 (B1 powerup rarity tiers + B3 enemy archetypes 8–10
+shipped; B2 volume sliders before it).
 Read this first after a context reset.
+
+## B1 + B3 — POWERUP TIERS + ARCHETYPES 8–10: DONE (2026-12-13)
+- **B1 tiers**: `powerup.gd` gained `tier` (0–3), `TIER_MULT [1,2,3,5]`,
+  `TIER_NAME`/`TIER_COL`, `mult()` with clamping, tier-tinted 3-D proxy color,
+  and a pulsing tier ring + glow in `_draw` (both render paths). main.gd:
+  `_roll_tier(epic_pct)` (baseline 8% rare / 22% uncommon, epic caller-supplied),
+  `_spawn_drop(type, pos, tier)` rolled at all four spawn sites (signature drops,
+  resource drops w/ 4% epic, elite bosses 10%, main boss guaranteed epic at
+  harvest rank ≥3 else 35%). Collection grants scale ×2/×3/×5 with per-type caps
+  (invincible ≤1500f, speed ≤1200f, phase banked ×m), stamina tiers add chrono
+  top-up, tier toast on pickup.
+- **B3 archetypes** (5 new scripts, all `class_name` at res:// root):
+  `orbiter.gd` (spiral-in orbit L3+, w 2.0, drops speed), `sniper.gd`
+  (telegraph line + aimed shots, L4+, w 1.5, drops energy), `splitter.gd`
+  (drifter, L5+, w 1.0, drops shield; bursts into 3 `splinter.gd` homing
+  1-HP fragments via main.gd death branch), `decoy.gd` (L4+, w 1.5, emits up to
+  3 fake essence shards, 6s life, collecting one pops it for zero essence).
+  Wired into `ambient_pool()` gates, `_spawn_of`, targeted `update()` dispatch,
+  fake-shard collection branch, and `world3d.gd` (meshes octa/tetra_down/ico/tetra
+  + magenta/red/amber family colors). NOTE: splinter is split-only — it has no
+  `_spawn_of` case by design.
+- Test: `tests/_test_b1b3.gd` — 81 checks ALL PASS (tier table/clamps, roll
+  distribution vs bounds, spawn+grant through step_game with caps, pool gates
+  L2–L5 with exact weights (bg nulled to strip bias), _spawn_of wiring, full
+  orbiter/sniper/splitter/splinter/decoy state machines incl. orphan-fire and
+  burnout paths, fake-shard no-pay collection, 3-D mesh proxies). Regressions:
+  archetypes ALL PASS, behaviors ALL PASS, pacing PASS, p5_drops_sim PASS.
+- **Gotchas**: (1) new `class_name` scripts need an editor rescan
+  (`--headless --editor --quit`) before `-s` harnesses see them — stale
+  `.godot/global_script_class_cache.cfg` = "Identifier not declared" cascade
+  in main.gd. (2) `var x := SOME_ARRAY[idx]` / `:= dynamic_call()` hard-fails
+  parse (Variant inference) — annotate `: Color` / drop the `:`. Same family as
+  the B2 gotcha. (3) headless `-s` tests that error before `quit()` hang
+  forever — always run under `timeout`. (4) `str(Vector2)` is `(600.0, 300.0)`
+  — float formatting in expected strings.
 
 ## B2 + M1 — VOLUME SLIDERS + ADAPTIVE MUSIC INTENSITY: DONE (2026-12-13)
 - **B2**: `vol_master/vol_music/vol_sfx` (0–100, default 100) persisted in

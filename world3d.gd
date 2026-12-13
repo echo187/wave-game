@@ -449,6 +449,15 @@ func _solid_mesh_build(kind: String, n: Node2D = null) -> ArrayMesh:
 			return _solid_mesh_of("dodeca")
 		"skitter":
 			return _solid_mesh_of("hexa")
+		# B3: orbiter / sniper / splitter + splinter fragments keep the family look
+		"orbiter":
+			return _solid_mesh_of("octa")
+		"sniper":
+			return _solid_mesh_of("tetra_down")
+		"splitter":
+			return _solid_mesh_of("ico")
+		"splinter":
+			return _solid_mesh_of("tetra")
 		# R8 bosses: each new boss keeps its 2-D solid identity on the 3-D handoff
 		"hydra":
 			return _solid_mesh_of("hexa")
@@ -505,6 +514,13 @@ func _ent_mat(n: Node2D) -> StandardMaterial3D:
 		base = Color.from_hsv(0.55, 0.85, 1.0)
 	elif kind == "skitter":
 		base = Color.from_hsv(0.45, 0.85, 1.0)
+	# B3 family colours: orbiter magenta, sniper alarm red, splitter/splinter amber
+	elif kind == "orbiter":
+		base = Color.from_hsv(0.87, 0.85, 1.0)
+	elif kind == "sniper":
+		base = Color.from_hsv(0.99, 0.9, 1.0)
+	elif kind == "splitter" or kind == "splinter":
+		base = Color.from_hsv(0.09, 0.9, 1.0)
 	elif kind == "bulwark":
 		base = Color(0.6, 0.78, 1.0)
 	elif kind == "nova":
@@ -852,7 +868,7 @@ func register_entity(n: Node2D) -> void:
 	# structures already read as solids). Parented to the proxy so it inherits
 	# position + basis; its own unshaded material keeps the wire bright.
 	var kind := str(_ent_kind.get(n, {}).get("kind", "dart"))
-	if kind in ["dart", "dodeca", "boss", "aegis", "merkaba", "mine", "chaser", "spinner", "nova", "drop", "striker", "bulwark", "skitter", "hydra", "titan", "prism", "choir", "monolith"]:
+	if kind in ["dart", "dodeca", "boss", "aegis", "merkaba", "mine", "chaser", "spinner", "nova", "drop", "striker", "bulwark", "skitter", "hydra", "titan", "prism", "choir", "monolith", "orbiter", "sniper", "splitter", "splinter"]:
 		var solid := "octa"
 		if kind in ["dodeca", "boss"]:
 			solid = "dodeca"
@@ -875,6 +891,15 @@ func register_entity(n: Node2D) -> void:
 		elif kind == "prism":
 			solid = "octa"
 		elif kind == "monolith":
+			solid = "tetra"
+		# B3: cage solids mirror the 2-D proxy meshes
+		elif kind == "orbiter":
+			solid = "octa"
+		elif kind == "sniper":
+			solid = "tetra_down"
+		elif kind == "splitter":
+			solid = "ico"
+		elif kind == "splinter":
 			solid = "tetra"
 		# cage tint follows the enemy's 2-D identity hue
 		var cage_cols := Color(1.0, 0.85, 0.3)
@@ -903,6 +928,13 @@ func register_entity(n: Node2D) -> void:
 			cage_cols = Color(0.8, 0.7, 1.0)
 		elif kind == "monolith":
 			cage_cols = Color(0.55, 0.3, 0.9)
+		# B3 family tints: orbiter magenta, sniper alarm red, splitter/splinter amber
+		elif kind == "orbiter":
+			cage_cols = Color(1.0, 0.45, 0.9)
+		elif kind == "sniper":
+			cage_cols = Color(1.0, 0.3, 0.3)
+		elif kind == "splitter" or kind == "splinter":
+			cage_cols = Color(1.0, 0.75, 0.3)
 		var cage := MeshInstance3D.new()
 		# P8: cage construction moved to _cage_mesh() - cached per kind (+ drop
 		# type), so repeat spawns share one ArrayMesh instead of rebuilding.

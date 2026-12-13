@@ -2369,10 +2369,18 @@ func ambient_pool() -> Array:
 		pool.append(["nova", 10.0])
 		# G4.1: strikers hold station and burst — pressure without contact
 		pool.append(["striker", 10.0])
+		# B3: orbiters spiral inward on the player — dodge while you shoot
+		pool.append(["orbiter", 2.0])
 	if level >= 4:
 		pool.append(["golem", 8.0])
 		# G4.1: bulwarks are slow HP-sponge walls of a body
 		pool.append(["bulwark", 7.0])
+		# B3: snipers telegraph then fire; decoys lure with fake essence shards
+		pool.append(["sniper", 1.5])
+		pool.append(["decoy", 1.5])
+	if level >= 5:
+		# B3: splinters split into three homing fragments on death
+		pool.append(["splitter", 1.0])
 	if level >= Game.BOSS_ELITE_LEVEL:
 		# from BOSS_ELITE_LEVEL (15) the boss archetypes roam normal waves
 		pool.append(["boss_elite", 4.0])
@@ -2633,6 +2641,14 @@ func _spawn_of(kind: String, at := Vector2(-1.0, -1.0)) -> void:
 			e.setup(player.level)
 		"golem":
 			e = DodecaGolem.new()
+		"orbiter":
+			e = Orbiter.new()
+		"sniper":
+			e = SniperWisp.new()
+		"splitter":
+			e = Splitter.new()
+		"decoy":
+			e = Decoy.new()
 			e.setup(player.level)
 		"boss_elite":
 			# full boss archetypes in normal waves - elite-scaled: modest HP,
@@ -2756,9 +2772,22 @@ func maybe_drop_fuel(pos: Vector2, chance: float = FUEL_KILL_CHANCE) -> void:
 		return
 	spawn_fuel_drop(pos, pool[randi() % pool.size()], 1)
 
-func _spawn_drop(type: String, pos: Vector2) -> void:
+# B1: rarity roll. Base odds: 22% uncommon / 8% rare; epic_pct is source-
+# controlled (boss drops pass 35, or 100 with harvest rank >= 3).
+func _roll_tier(epic_pct: float = 0.0) -> int:
+	var r := randf() * 100.0
+	if r < epic_pct:
+		return 3
+	if r < epic_pct + 8.0:
+		return 2
+	if r < epic_pct + 30.0:
+		return 1
+	return 0
+
+func _spawn_drop(type: String, pos: Vector2, tier: int = 0) -> void:
 	var pu := PowerUp.new()
 	pu.type = type
+	pu.tier = tier   # B1: rarity roll happens at the spawn site
 	pu.game = self  # G3.3b: 3-D proxy registration back-ref
 	add_world(pu)
 	powerups.append(pu)
@@ -3173,7 +3202,7 @@ func step_game() -> void:
 					spawn_shards(b.position, 1, 1)  # walls are fodder: one small shard
 					# signature drop: shattering walls -> firepower
 					if randf() < e.drop_chance * (player.drop_mult() if player else 1.0):
-						_spawn_drop(e.drop_type, b.position)
+						_spawn_drop(e.drop_type, b.position, _roll_tier())
 				if b.type == "charge" or b.pierce:
 					# piercing: damage and keep flying — R6.5: bite flash in the
 					# bolt's own colour + a brief floor light (no shake: pierce
@@ -3205,6 +3234,14 @@ func step_game() -> void:
 					spawn_shards(e.position, e.shard_base, 2)
 					# R5b: unlocked weapons also pay cells from regular kills
 					maybe_drop_fuel(e.position)
+					# B3: splitter bursts into three homing splinters on death
+					if e is Splitter:
+						for _k in 3:
+							var splt := Splinter.new()
+							splt.game = self
+							add_world(splt)
+							enemies.append(splt)
+							splt.position = e.position + Vector2(randf_range(-20.0, 20.0), randf_range(-20.0, 20.0))
 					# golem splits into two darts on death
 					if e is DodecaGolem:
 						for _k in 2:
@@ -3215,13 +3252,13 @@ func step_game() -> void:
 							enemies.append(d)
 							d.position = e.position + Vector2(randf_range(-12.0, 12.0), randf_range(-34.0, 34.0))
 							d.base_y = d.position.y
-					# signature powerup drop for this enemy type
+					# signature powerup drop for this enemy type (B1: rarity-rolled)
 					if randf() < e.drop_chance * (player.drop_mult() if player else 1.0):
-						_spawn_drop(e.drop_type, e.position)
+						_spawn_drop(e.drop_type, e.position, _roll_tier())
 					# sacred-geometry resource drops (energy/health/stamina); HARVEST raises the odds
 					if randf() < 0.12 + 0.05 * Meta.rank_of("harvest"):
 						var rpool := ["energy", "health", "stamina"]
-						_spawn_drop(rpool[randi() % 3], e.position)
+						_spawn_drop(rpool[randi() % 3], e.position, _roll_tier(4.0))
 					# R6: rare phase-shift charge from any kill
 					if randf() < 0.045:
 						_spawn_drop("phase", e.position)
@@ -3243,6 +3280,7 @@ func step_game() -> void:
 	for e in enemies.duplicate():
 		if e is TriangleChaser or e is MerkabaMine or e is StarNova \
 				or e is PrismStriker or e is TetraBulwark or e is HexSkitter \
+				or e is Orbiter or e is SniperWisp or e is Splinter \
 				or e is BossBase:
 			e.update(player.position)
 		else:
@@ -3256,7 +3294,7 @@ func step_game() -> void:
 				spawn_shards(dead_pos, 6, 6, 46.0)
 				if randf() < 0.30:
 					var btypes := ["shield", "health", "energy", "speed"]
-					_spawn_drop(btypes[randi() % btypes.size()], dead_pos)
+					_spawn_drop(btypes[randi() % btypes.size()], dead_pos, _roll_tier(10.0))
 		elif player.invuln == 0 and player.invincible == 0 and e.check_col(player.position):
 			# WaveWall tracks its face with its own `x` (the node itself stays
 			# at the origin), so hand the deflect the real contact point — not
@@ -3400,8 +3438,9 @@ func step_game() -> void:
 			for _k in 120:
 				spawn_particle(Game.CENTER, Color(1.0, 0.784, 0.0))
 			# boss pays out: a ring of rich shards + a guaranteed rare drop
+			# B1: harvest rank >= 3 makes the boss drop EPIC (×5); else 35% epic
 			spawn_shards(Game.CENTER, 8, 10, 80.0)
-			_spawn_drop("invincible", Game.CENTER)
+			_spawn_drop("invincible", Game.CENTER, _roll_tier(100.0 if Meta.rank_of("harvest") >= 3 else 35.0))
 		elif player.invuln == 0 and player.invincible == 0 and boss.check_col(player.position):
 			_end_game(false)
 
@@ -3455,32 +3494,39 @@ func step_game() -> void:
 		if pu.check_collect(player.position):
 			play_sound("powerup")
 			play_sound("pickup")
+			# B1: rarity tier scales the grant (×2/×3/×5), capped per type
+			var m = pu.mult()   # untyped pu (Variant) — plain assign, not :=
 			match pu.type:
 				"shield":
-					player.shield_hp = mini(player.shield_max, player.shield_hp + 1)
-					player.proj_hp = minf(player.proj_max, player.proj_hp + 2)   # R1 (float-safe)
+					player.shield_hp = mini(player.shield_max, player.shield_hp + m)
+					player.proj_hp = minf(player.proj_max, player.proj_hp + 2.0 * m)   # R1 (float-safe)
 				"weapon":
-					player.weapon_powerup += 1
+					player.weapon_powerup += m
 					Meta.recompute(player)
 				"invincible":
-					player.invincible = 300
+					player.invincible = maxi(player.invincible, mini(1500, 300 * m))
 				"speed":
 					player.stamina = player.stamina_max
-					player.speed_boost = 300
+					player.speed_boost = maxi(player.speed_boost, mini(1200, 300 * m))
 				"xp":
-					player.add_xp(50)
+					player.add_xp(50 * m)
 				"health":
-					player.shield_hp = mini(player.shield_max, player.shield_hp + 1)
-					player.proj_hp = minf(player.proj_max, player.proj_hp + 2)   # R1 (float-safe)
+					player.shield_hp = mini(player.shield_max, player.shield_hp + m)
+					player.proj_hp = minf(player.proj_max, player.proj_hp + 2.0 * m)   # R1 (float-safe)
 				"energy":
 					# R2: 72 = 40% of the 180 pool (was 40 of 100 — same relative grant)
-					player.chrono = minf(player.chrono_max, player.chrono + 72.0)
+					player.chrono = minf(player.chrono_max, player.chrono + 72.0 * m)
 				"stamina":
 					player.stamina = player.stamina_max
+					# B1: uncommon+ tiers top up chrono alongside the refill
+					if m > 1:
+						player.chrono = minf(player.chrono_max, player.chrono + 24.0 * float(m - 1))
 				"phase":
 					# R6: bank a phase-shift charge (Q activates the duplicates)
-					player.phase_charges = mini(player.phase_max, player.phase_charges + 1)
-					show_toast("+1 PHASE  [%s]" % Controls.key_label("phase"), Color(0.75, 0.5, 1.0), 1.4)
+					player.phase_charges = mini(player.phase_max, player.phase_charges + m)
+					show_toast("+%d PHASE  [%s]" % [m, Controls.key_label("phase")], Color(0.75, 0.5, 1.0), 1.4)
+			if pu.tier > 0:
+				show_toast("%s %s ×%d" % [PowerUp.TIER_NAME[pu.tier], pu.type.to_upper(), m], PowerUp.TIER_COL[pu.tier], 1.6)
 			pu.queue_free()
 			powerups.erase(pu)
 
@@ -3517,7 +3563,16 @@ func step_game() -> void:
 			if d.length() < 260.0:
 				s.position += d.normalized() * 3.0
 		if s.check_collect(player.position):
-			_collect_shard(s)
+			if s.fake:
+				# B3: decoy lure — shimmer and pop, no essence
+				play_sound("break")
+				spawn_sparks(s.position, Color(0.75, 0.95, 1.0), 5)
+				spawn_ring(s.position, Color(0.6, 0.85, 1.0), 4.0)
+				s.queue_free()
+				if shards.has(s):
+					shards.erase(s)
+			else:
+				_collect_shard(s)
 
 	# Particles
 	for p in particles.duplicate():

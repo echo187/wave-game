@@ -4,6 +4,15 @@ extends Node2D
 var type := "weapon"
 var active := true
 var timer := 0.0
+# B1: tier roll at spawn (main._roll_tier). 0 common ×1 · 1 uncommon ×2 ·
+# 2 rare ×3 · 3 epic ×5. Epic odds come from the source (bosses/harvest).
+var tier := 0
+const TIER_MULT := [1, 2, 3, 5]
+const TIER_NAME := ["", "UNCOMMON", "RARE", "EPIC"]
+const TIER_COL := [Color.WHITE, Color(0.4, 1.0, 0.55), Color(0.72, 0.45, 1.0), Color(1.0, 0.82, 0.25)]
+
+func mult() -> int:
+	return TIER_MULT[clampi(tier, 0, 3)]
 var game  # G3.3b: back-ref to main, set at spawn; used to register the 3-D proxy
 
 # unit cube verts for the stamina drop (Fx3d.poly derives faces/edges itself)
@@ -41,7 +50,11 @@ func entity_visual() -> Dictionary:
 			b = Basis(Vector3.UP, t * 0.3) * Basis(Vector3.FORWARD, t * 0.95)
 		_:
 			pass
-	return {"basis": b, "col": _color(),
+	var vc := _color()
+	if tier > 0:
+		# B1: tier tints the 3-D solid toward its rarity colour
+		vc = vc.lerp(TIER_COL[tier], 0.45)
+	return {"basis": b, "col": vc,
 			"off": Vector3(0.0, sin(t) * 5.0, 0.0),  # px
 			# P5: powerups hover a touch higher than fuel cells - the pickup
 			# hierarchy reads vertically (shard < fuel < powerup).
@@ -105,6 +118,17 @@ func _draw() -> void:
 	var off := sin(timer) * 5.0
 	var c := _color()
 	var cc := Vector2(0.0, off)
+	# B1: tier ring — drawn in BOTH render paths so upgraded drops always read
+	# as upgraded, even when the 3-D proxy owns the solid
+	if tier > 0:
+		var tc: Color = TIER_COL[tier]
+		var pulse := 0.55 + 0.45 * sin(timer * 3.0)
+		var ring: Color = tc
+		ring.a = 0.75 * pulse
+		draw_arc(Vector2.ZERO, 24.0 + float(tier) * 2.0, 0.0, TAU, 36, ring, 2.0)
+		var glow: Color = tc
+		glow.a = 0.12 * pulse
+		draw_circle(Vector2.ZERO, 26.0 + float(tier) * 2.0, glow)
 	# G3.3b: the 3-D proxy owns the solid; 2-D keeps only the type label
 	if game != null and game.world3d != null and game.world3d.has_entity(self):
 		var lc := Color.WHITE

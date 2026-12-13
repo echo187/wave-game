@@ -5,6 +5,8 @@ extends Node2D
 # while. The Magnet mod (applied by main.gd) pulls it in from farther away.
 var value := 1
 var active := true
+# B3: decoy lure — looks identical, pays nothing, shimmers and pops on collect
+var fake := false
 var life := 600.0
 var max_life := 600.0
 var vel := Vector2.ZERO
