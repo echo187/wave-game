@@ -2193,10 +2193,32 @@ func add_bullet(x: Vector2, ang: float, t: String, dmg_override: float = -1.0) -
 	add_world(b)
 	bullets.append(b)
 
+# L1: one source of truth for "the level changed - the region may have moved
+# on": bg photo/palette crossfade, world3d star pulse, music-movement change.
+# Called by the primary boss kill (with its banner side effects) and by the
+# duo path, which used to skip the sync entirely when the SECOND boss died.
+# Returns true when the region actually changed.
+func _sync_region() -> bool:
+	if bg == null or bg.region_for_wave(level) == bg.region_idx:
+		return false
+	bg.set_region(bg.region_for_wave(level))
+	if world3d != null:
+		world3d.set_region(bg.region_idx)
+		world3d.pulse_stars(1.0)
+	# region-family music change: crossfade + make the crossing felt
+	var mov := bg.region_for_wave(level) % MUSIC_MOVEMENTS
+	if mov != music_movement:
+		set_movement(mov, MUSIC_FADE)
+		duck_music(-9.0, 2.4)
+		add_bloom_pulse(1.6)
+		add_flash(Color(0.55, 0.9, 1.0), 0.4)
+	return true
+
 # Weighted spawn table; new enemy types unlock as waves deepen.
 #   dart (L1+) · spinner (L2+) · skitter (L2+) · nova (L3+) · striker (L3+)
 #   golem (L4+) · bulwark (L4+)
-func spawn_enemy() -> void:
+# L1: split from the roll so the regional bias is inspectable and testable.
+func ambient_pool() -> Array:
 	var pool: Array = []
 	pool.append(["wall", 30.0])
 	pool.append(["chaser", 22.0])
@@ -2217,6 +2239,17 @@ func spawn_enemy() -> void:
 	if level >= Game.BOSS_ELITE_LEVEL:
 		# from BOSS_ELITE_LEVEL (15) the boss archetypes roam normal waves
 		pool.append(["boss_elite", 4.0])
+	# L1 regional identity: multiply ambient weights by the current region's
+	# bias (background.gd REGION_BIAS); locked kinds simply aren't in the pool.
+	if bg != null and bg.has_method("bias_for"):
+		var bias: Dictionary = bg.bias_for(bg.region_idx)
+		for e in pool:
+			if bias.has(e[0]):
+				e[1] = float(e[1]) * float(bias[e[0]])
+	return pool
+
+func spawn_enemy() -> void:
+	var pool := ambient_pool()
 	var total := 0.0
 	for e in pool:
 		total += e[1]
@@ -3208,20 +3241,7 @@ func step_game() -> void:
 			var banner_sub := "ENEMIES GROW STRONGER"
 			var banner_col := Color(0.4, 1.0, 1.0)
 			# new region every WAVES_PER_REGION waves: photos + palette crossfade
-			var region_changed := false
-			if bg != null and bg.region_for_wave(level) != bg.region_idx:
-				bg.set_region(bg.region_for_wave(level))
-				region_changed = true
-				if world3d != null:
-					world3d.set_region(bg.region_idx)
-					world3d.pulse_stars(1.0)
-				# region-family music change: crossfade + make the crossing felt
-				var mov := bg.region_for_wave(level) % MUSIC_MOVEMENTS
-				if mov != music_movement:
-					set_movement(mov, MUSIC_FADE)
-					duck_music(-9.0, 2.4)
-					add_bloom_pulse(1.6)
-					add_flash(Color(0.55, 0.9, 1.0), 0.4)
+			var region_changed := _sync_region()   # L1: shared with the duo path
 			if not Meta.is_weapon_unlocked(boss_weapon):
 				Meta.unlock_weapon(boss_weapon)
 				var wname: String = Game.BOSS_WEAPONS[boss_weapon]["name"]
@@ -3229,7 +3249,12 @@ func step_game() -> void:
 				banner_sub = "equip it in the HANGAR"
 				banner_col = Color(0.3, 0.8, 1.0)
 			elif region_changed:
-				banner_sub = "ENTERING THE %s" % bg.region_name()
+				# L1: the region tag tells the player what the crossing FEELS like
+				var tag := bg.bias_tag()
+				if tag != "":
+					banner_sub = "ENTERING THE %s - %s" % [bg.region_name(), tag]
+				else:
+					banner_sub = "ENTERING THE %s" % bg.region_name()
 			show_banner(banner_text, banner_sub, banner_col, 3.0, true)
 			spawn_ring(Game.CENTER, Color(1.0, 1.0, 1.0), 12.0)
 			spawn_ring(Game.CENTER, Color(1.0, 0.784, 0.0), 24.0)
@@ -3260,6 +3285,7 @@ func step_game() -> void:
 			play_sound("level_up")
 			add_shake(16.0)
 			add_hit_stop(6)
+			_sync_region()   # L1: a duo kill can cross a region boundary - stay synced
 			if boss == null:
 				stop_boss_music()
 			spawn_shards(b2_pos, 6, 8, 70.0)

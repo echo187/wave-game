@@ -30,6 +30,24 @@ const REGIONS := [
 const WAVES_PER_REGION := 2   # 10 regions x 2 waves = a 20-wave cycle
 const FADE_TIME := 2.6        # seconds for a region crossfade
 
+# L1 — REGIONAL IDENTITY: mild spawn biases so each region's visual identity
+# also shapes the encounter mix. Multipliers apply to the ambient pool only
+# (main.ambient_pool); entries for kinds not yet unlocked are no-ops. Kept
+# tame (0.7–1.45) so unlock pacing and difficulty stay intact. `tag` rides
+# the region-change banner ("ENTERING THE EAGLE DEPTHS - HEAVIES PROWL").
+const REGION_BIAS := [
+	{"tag": "",                       "mult": {}},										  # CARINA REACH - balanced baseline
+	{"tag": "HEAVIES PROWL",          "mult": {"bulwark": 1.45, "golem": 1.4, "wall": 1.2, "dart": 0.7}},   # EAGLE DEPTHS
+	{"tag": "THE GATES WATCH",        "mult": {"mine": 1.4, "spinner": 1.35, "chaser": 0.8}},			   # ORION GATE
+	{"tag": "THE SWARM THICKENS",     "mult": {"skitter": 1.4, "chaser": 1.25, "wall": 0.75}},			  # CRAB FIELD
+	{"tag": "STRIKERS HOLD THE DARK", "mult": {"striker": 1.45, "nova": 1.3, "dart": 0.8}},			  # DEEP FIELD
+	{"tag": "SWIFT CURRENTS",         "mult": {"dart": 1.45, "skitter": 1.3, "mine": 0.75}},			   # WHIRLPOOL SPIRAL
+	{"tag": "THE EYE FIXES YOU",      "mult": {"striker": 1.35, "bulwark": 1.25, "nova": 1.2, "chaser": 0.8}}, # HELIX EYE
+	{"tag": "SHALLOWS TEEM",          "mult": {"chaser": 1.4, "wall": 1.25, "spinner": 0.8}},			   # LAGOON SHALLOWS
+	{"tag": "EVERY PATH AT ONCE",     "mult": {"spinner": 1.2, "dart": 1.2, "skitter": 1.2, "wall": 0.8}},  # BUTTERFLY STRAIT
+	{"tag": "THE CROSSING BURNS",     "mult": {"chaser": 1.3, "nova": 1.3, "striker": 1.2, "mine": 0.8}},   # TRIFID CROSSING
+]
+
 var photos: Array = []        # Texture2D per region, parallel to REGIONS
 var region_idx := 0           # current region
 var prev_idx := -1            # region fading out (-1 = none)
@@ -59,6 +77,12 @@ func region_for_wave(wave: int) -> int:
 
 func region_name(idx: int = -1) -> String:
 	return str(REGIONS[clampi(idx if idx >= 0 else region_idx, 0, REGIONS.size() - 1)]["name"])
+
+func bias_for(idx: int) -> Dictionary:
+	return REGION_BIAS[clampi(idx, 0, REGION_BIAS.size() - 1)]["mult"]
+
+func bias_tag(idx: int = -1) -> String:
+	return str(REGION_BIAS[clampi(idx if idx >= 0 else region_idx, 0, REGION_BIAS.size() - 1)]["tag"])
 
 # instant = snap (menu / load / new run); otherwise crossfade over FADE_TIME.
 func set_region(idx: int, instant: bool = false) -> void:
