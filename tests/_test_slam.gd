@@ -44,6 +44,12 @@ func _on_frame() -> void:
 		p.facing = 0.0
 		p.mouse_aim = false
 		main.mouse_aim = false
+		# FLAKE FIX (instrumented, true cause): the slam DOES fire on the release
+		# edge — but stamina regen (+0.6/f once idle >= 30) lifts the spent bar
+		# back over the `<= max-35` detector before the next frame samples it,
+		# so the check passed or missed on tick-order luck. Pin the regen
+		# idle-counter every frame: regen stays off, the slam's 35 is exact.
+		p.stamina_idle = 0
 	match f:
 		1:
 			main.start_game()
@@ -64,9 +70,13 @@ func _on_frame() -> void:
 			check("blocked: stamina untouched (2)", p.stamina, 10.0)
 			# --- arm the real trigger path: hold RMB (deflector up) ---
 			p.stamina = p.stamina_max
+			# hygiene: stray ambient damage can't touch the AEGIS mid-trigger
+			# (the gating checks above already ran against a live field)
+			p.invuln = 900
 			mouse(MOUSE_BUTTON_RIGHT, true)
 		5:
 			check("RMB hold projects", p.deflector_up(), true)
+			p.shield_hp = p.shield_max   # top up whatever grazed it since f2
 			# release: the slam polls on the release edge
 			mouse(MOUSE_BUTTON_RIGHT, false)
 		6:
