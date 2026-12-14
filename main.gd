@@ -51,6 +51,12 @@ var setpiece_i := 0
 var setpiece_t := 0
 var setpiece_end := 0             # frame of the last scripted spawn (tail waits on this)
 var setpiece_spawned := {}        # kind -> count (test seam)
+# B12: the director/music MIX brains live in spawn_director.gd / music_director.gd
+# (decisions + tuning constants); this file keeps all the state and the tick.
+const SpawnDirector := preload("res://spawn_director.gd")
+const MusicDirector := preload("res://music_director.gd")
+var spawn_dir: SpawnDirector
+var music_dir: MusicDirector
 var sfx: Dictionary = {}
 var sfx_pool: Dictionary = {}   # B10: name -> Array[AudioStreamPlayer] timbre variants
 var acc := 0.0
@@ -68,9 +74,11 @@ var music_boss_b: AudioStreamPlayer
 var music_boss_active := 0     # 0 = slot a playing, 1 = slot b playing
 var boss_music_idx := -1       # 1..3 while a boss leitmotif is live, -1 otherwise
 var boss_tween: Tween
-const MUSIC_MOVEMENTS := 4
-const MUSIC_VOL := -7.0
-const MUSIC_FADE := 2.5
+# B12: music tuning constants moved to music_director.gd; aliased here so
+# every existing reference keeps working.
+const MUSIC_MOVEMENTS := MusicDirector.MUSIC_MOVEMENTS
+const MUSIC_VOL := MusicDirector.MUSIC_VOL
+const MUSIC_FADE := MusicDirector.MUSIC_FADE
 var music_on := true
 # B2: 0-100 sliders for master / music / SFX (settings.json, default 100).
 # Mapped to bus offsets as a quadratic taper from VOL_DB_FLOOR up to 0 dB;
@@ -290,6 +298,11 @@ func _ready() -> void:
 	heat_player.volume_db = -60.0
 	add_child(heat_player)
 	_init_boss_music_players()
+	# B12: construct the decision brains (back-reference to this node)
+	spawn_dir = SpawnDirector.new()
+	spawn_dir.game = self
+	music_dir = MusicDirector.new()
+	music_dir.game = self
 	music_active = music_player
 	_init_music_tracks()
 	music_player.stream = music_tracks[0]
@@ -735,43 +748,38 @@ func _update_duck(delta: float) -> void:
 # current movement's heat stem fades up over ~2 s (same tempo/chords/loop
 # length as the base, so the crossfade is beat-clean); a Schmitt trigger keeps
 # it lit until the field clearly clears. Boss music owns the mix while it plays.
-const HEAT_ENTER := 0.55
-const HEAT_EXIT := 0.30
-const HEAT_RAMP := 1.6   # seconds for a full 0 -> 1 fade
+# B12: heat tuning constants moved to music_director.gd; aliased here.
+const HEAT_ENTER := MusicDirector.HEAT_ENTER
+const HEAT_EXIT := MusicDirector.HEAT_EXIT
+const HEAT_RAMP := MusicDirector.HEAT_RAMP
 
 func music_danger(foes: int, shield_frac: float) -> float:
-	return clampf(foes / 14.0, 0.0, 1.0) * 0.55 + (1.0 - clampf(shield_frac, 0.0, 1.0)) * 0.45
+	# B12: the formula lives in music_director.gd.
+	return _music_dir().danger(foes, shield_frac)
 
-# Schmitt trigger: true above HEAT_ENTER, false below HEAT_EXIT, else hold.
 func _heat_wanted(danger: float) -> bool:
-	if danger >= HEAT_ENTER:
-		return true
-	if danger <= HEAT_EXIT:
-		return false
-	return heat_on
+	# B12: the Schmitt trigger lives in music_director.gd.
+	return _music_dir().heat_wanted(heat_on, danger)
 
 func _update_music_heat(delta: float) -> void:
 	if heat_player == null:
 		return
-	var want := false
 	var st = null
 	if state == "game" and player and boss_music_idx < 0 and music_on:
-		var mov := bg.region_for_wave(level) % MUSIC_MOVEMENTS
+		var mov := _music_dir().movement_for_wave(level)
 		if mov < heat_tracks.size():
 			st = heat_tracks[mov]
-		if st != null:
-			var frac := 1.0
-			if player.shield_max > 0:
-				frac = clampf(player.shield_hp / float(player.shield_max), 0.0, 1.0)
-			want = _heat_wanted(music_danger(enemies.size(), frac))
-		# keep the stem phase-locked to the base loop (both share loop length)
-		if heat_player.stream != st:
-			if st == null:
-				heat_player.stop()
-				heat_player.stream = null
-			else:
-				heat_player.stream = st
-				heat_player.play(music_player.get_playback_position() if music_player.playing else 0.0)
+	# B12: the mix DECISION (gating + Schmitt trigger) lives in music_director.gd;
+	# this function keeps the phase-lock, ramp and volume plumbing.
+	var want: bool = _music_dir().heat_target()
+	# keep the stem phase-locked to the base loop (both share loop length)
+	if heat_player.stream != st:
+		if st == null:
+			heat_player.stop()
+			heat_player.stream = null
+		else:
+			heat_player.stream = st
+			heat_player.play(music_player.get_playback_position() if music_player.playing else 0.0)
 	heat_on = want
 	heat_level = move_toward(heat_level, 1.0 if want else 0.0, delta / HEAT_RAMP)
 	heat_player.volume_db = lerpf(-60.0, MUSIC_VOL - 4.0, heat_level)
@@ -2484,65 +2492,32 @@ func _sync_region() -> bool:
 #   halo (L3+, B14 torus family) · golem (L4+) · bulwark (L4+)
 #   stella (L4+, B14 stellated family)
 # L1: split from the roll so the regional bias is inspectable and testable.
+# B12: lazy constructors for the decision brains (also built in _ready; the
+# helpers just keep delegators safe if anything calls them earlier).
+func _dir() -> SpawnDirector:
+	if spawn_dir == null:
+		spawn_dir = SpawnDirector.new()
+		spawn_dir.game = self
+	return spawn_dir
+
+func _music_dir() -> MusicDirector:
+	if music_dir == null:
+		music_dir = MusicDirector.new()
+		music_dir.game = self
+	return music_dir
+
 func ambient_pool() -> Array:
-	var pool: Array = []
-	pool.append(["wall", 30.0])
-	pool.append(["chaser", 22.0])
-	pool.append(["mine", 14.0])
-	pool.append(["dart", 16.0])
-	if level >= 2:
-		pool.append(["spinner", 12.0])
-		# G4.1: skitters weave through aimed fire — they pair with spinners
-		pool.append(["skitter", 10.0])
-	if level >= 3:
-		pool.append(["nova", 10.0])
-		# G4.1: strikers hold station and burst — pressure without contact
-		pool.append(["striker", 10.0])
-		# B3: orbiters spiral inward on the player — dodge while you shoot
-		pool.append(["orbiter", 2.0])
-		# B14: torus family — ring wardens with a genuinely passable hole
-		pool.append(["halo", 8.0])
-	if level >= 4:
-		pool.append(["golem", 8.0])
-		# G4.1: bulwarks are slow HP-sponge walls of a body
-		pool.append(["bulwark", 7.0])
-		# B3: snipers telegraph then fire; decoys lure with fake essence shards
-		pool.append(["sniper", 1.5])
-		pool.append(["decoy", 1.5])
-		# B14: stellated family — spiked between volleys, soft in between
-		pool.append(["stella", 6.0])
-	if level >= 5:
-		# B3: splinters split into three homing fragments on death
-		pool.append(["splitter", 1.0])
-	if level >= Game.BOSS_ELITE_LEVEL:
-		# from BOSS_ELITE_LEVEL (15) the boss archetypes roam normal waves
-		pool.append(["boss_elite", 4.0])
-	# L1 regional identity: multiply ambient weights by the current region's
-	# bias (background.gd REGION_BIAS); locked kinds simply aren't in the pool.
-	if bg != null and bg.has_method("bias_for"):
-		var bias: Dictionary = bg.bias_for(bg.region_idx)
-		for e in pool:
-			if bias.has(e[0]):
-				e[1] = float(e[1]) * float(bias[e[0]])
-	return pool
+	# B12: the table (level gating + region bias) lives in spawn_director.gd.
+	return _dir().ambient_pool(level)
 
 func spawn_enemy() -> void:
-	var pool := ambient_pool()
-	var total := 0.0
-	for e in pool:
-		total += e[1]
-	var r := randf() * total
-	var pick := "wall"
-	for e in pool:
-		r -= e[1]
-		if r <= 0.0:
-			pick = e[0]
-			break
-	_spawn_of(pick)
+	# B12: weighted roll lives in spawn_director.gd
+	_spawn_of(_dir().roll(ambient_pool()))
 
 # --- wave director ----------------------------------------------------------
 
-const SETPIECES := ["wall_gauntlet", "swarm", "nova_storm", "pincer", "clockwork", "essence_rain", "duel"]
+# B12: the archetype list lives in spawn_director.gd; aliased here.
+const SETPIECES := SpawnDirector.SETPIECES
 
 # B4 pool gates: clockwork's script leans on the level-4 unlocks (bulwark,
 # golem) and duel crowns a single elite (boss archetypes roam from L15, but
@@ -2551,117 +2526,12 @@ const SETPIECES := ["wall_gauntlet", "swarm", "nova_storm", "pincer", "clockwork
 # script only uses L1+ fodder. last_setpiece keeps any archetype from firing
 # back-to-back.
 func _setpiece_pool() -> Array:
-	var pool: Array = []
-	for k in SETPIECES:
-		if k == "clockwork" and level < 4:
-			continue
-		if k == "duel" and level < 3:
-			continue
-		if k != last_setpiece:
-			pool.append(k)
-	return pool
+	# B12: pool gates + never-twice guard live in spawn_director.gd.
+	return _dir().setpiece_pool(level, last_setpiece)
 
 func _setpiece_script(kind: String) -> Array:
-	var s: Array = []
-	var W := float(Game.WIDTH)
-	var H := float(Game.HEIGHT)
-	match kind:
-		"wall_gauntlet":
-			# four breach walls, staggered, with dart runners threading the seams
-			for i in 4:
-				s.append([i * 150, "wall", -1.0, -1.0])
-				if i < 3:
-					s.append([i * 150 + 70, "dart", -1.0, -1.0])
-		"swarm":
-			# two chaser V-formations bracketing two dart lines
-			var cy := H * 0.5
-			var rows := [[0.0, 0.0], [6.0, -70.0], [6.0, 70.0], [12.0, -140.0], [12.0, 140.0]]
-			for r0 in rows:
-				s.append([r0[0], "chaser", W + 40.0 + r0[0] * 6.0, cy + r0[1]])
-			for i in 5:
-				s.append([150.0 + i * 8.0, "dart", -1.0, H * (0.15 + 0.175 * i)])
-			for r1 in rows:
-				s.append([320.0 + r1[0], "chaser", W + 40.0 + r1[0] * 6.0, cy + r1[1]])
-			for i in 3:
-				s.append([470.0 + i * 10.0, "dart", -1.0, H * (0.3 + 0.2 * i)])
-			# G4.1: skitter echelon trailing the dart lines — three evaders
-			# staggered down the field so aimed fire can't pin them together
-			for i in 3:
-				s.append([500.0 + i * 16.0, "skitter", -1.0, H * (0.35 + 0.15 * i)])
-		"nova_storm":
-			# vanguard of novas raining bullets, spinner sweeping the middle line
-			s.append([0.0, "nova", W + 80.0, H * 0.25])
-			s.append([45.0, "nova", W + 80.0, H * 0.75])
-			s.append([90.0, "nova", W + 80.0, H * 0.5])
-			# G4.1: a striker holds the middle lane so the barrage has an anchor
-			s.append([240.0, "striker", W + 80.0, H * 0.5])
-			s.append([330.0, "spinner", -1.0, -1.0])
-			s.append([520.0, "nova", W + 80.0, H * 0.18])
-			s.append([565.0, "nova", W + 80.0, H * 0.82])
-			if level >= 4:
-				s.append([700.0, "golem", -1.0, -1.0])
-		"essence_rain":
-			# B4: the REWARD piece - a gentle rain of fodder whose shards all
-			# pay double (boosted in _setpiece_spawn). Staggered chaser and
-			# dart rows fall from the right edge, a spinner holds the middle
-			# lane, skitters weave between, and a nova closes the piece as the
-			# payday finale.
-			for i in 6:
-				s.append([i * 18.0, "chaser", W + 50.0 + i * 26.0, H * (0.18 + 0.13 * i)])
-			for i in 5:
-				s.append([30.0 + i * 18.0, "dart", -1.0, H * (0.2 + 0.15 * i)])
-			s.append([150.0, "spinner", -1.0, -1.0])
-			for i in 4:
-				s.append([200.0 + i * 18.0, "skitter", W + 50.0 + i * 26.0, H * (0.25 + 0.16 * i)])
-			for i in 3:
-				s.append([260.0 + i * 20.0, "dart", -1.0, H * (0.3 + 0.2 * i)])
-			s.append([430.0, "nova", W + 80.0, H * 0.5])
-		"duel":
-			# B4: one true challenger - a single elite boss archetype takes the
-			# field centre ALONE: no escorts, no body wall. A couple of dart
-			# runners and a late spinner keep the duel honest without turning
-			# it into a brawl. Read the tells, punish the windows.
-			s.append([30.0, "boss_elite", W * 0.66, H * 0.5])
-			for i in 3:
-				s.append([160.0 + i * 30.0, "dart", -1.0, H * (0.3 + 0.2 * i)])
-			s.append([420.0, "spinner", -1.0, -1.0])
-		"pincer":
-			# B4: a VERTICAL pincer - every enemy in this engine drifts
-			# right-to-left, so the squeeze is in y, not x: twin chaser streams
-			# from the upper and lower bands funnel onto a striker holding the
-			# mid lane while dart runners thread the seam between them. From L4
-			# a bulwark seals the middle behind the piece. Both streams enter
-			# staggered from the right edge - the only side enemies can come from.
-			var cy := H * 0.5
-			for i in 5:
-				s.append([i * 6.0, "chaser", W + 60.0 + i * 30.0, H * 0.12 + i * 24.0])
-			for i in 5:
-				s.append([45.0 + i * 6.0, "chaser", W + 60.0 + i * 30.0, H * 0.88 - i * 24.0])
-			s.append([110.0, "striker", W + 80.0, cy])
-			s.append([140.0, "spinner", -1.0, -1.0])
-			for i in 4:
-				s.append([180.0 + i * 10.0, "dart", -1.0, H * (0.25 + 0.17 * i)])
-			for i in 3:
-				s.append([300.0 + i * 16.0, "skitter", -1.0, H * (0.35 + 0.15 * i)])
-			if level >= 4:
-				s.append([420.0, "bulwark", -1.0, -1.0])
-		"clockwork":
-			# B4: a ring of mines unfolds around the arena core while dart
-			# volleys tick across the field in counter-phase; a bulwark leads
-			# the final march and a golem closes the sequence.
-			var cx := W * 0.5
-			var ccy := H * 0.5
-			for i in 6:
-				var a := TAU * float(i) / 6.0
-				s.append([i * 8.0, "mine", cx + cos(a) * 280.0, ccy + sin(a) * 210.0])
-			for i in 3:
-				s.append([120.0 + i * 8.0, "dart", -1.0, H * (0.3 + 0.2 * i)])
-			s.append([260.0, "spinner", -1.0, -1.0])
-			for i in 3:
-				s.append([340.0 + i * 8.0, "dart", -1.0, H * (0.7 - 0.2 * i)])
-			s.append([440.0, "bulwark", -1.0, -1.0])
-			s.append([540.0, "golem", -1.0, -1.0])
-	return s
+	# B12: the scripted tables live in spawn_director.gd.
+	return _dir().script(kind)
 
 func _start_setpiece() -> void:
 	var pool := _setpiece_pool()
@@ -2672,21 +2542,9 @@ func _start_setpiece() -> void:
 	setpiece_t = 0
 	setpiece_spawned = {}
 	setpiece_end = int(float(setpiece_script[setpiece_script.size() - 1][0]))
-	match setpiece:
-		"wall_gauntlet":
-			show_banner("WALL GAUNTLET", "SHOOT THE GAPS - RIDE THE SEAMS", Color(1.0, 0.5, 0.35))
-		"swarm":
-			show_banner("SWARM INBOUND", "HOLD FORMATION - CLEAR THE PATH", Color(0.5, 1.0, 0.6))
-		"nova_storm":
-			show_banner("NOVA STORM", "BARRAGE AHEAD - WEAVE THE BRIGHTS", Color(0.75, 0.6, 1.0))
-		"pincer":
-			show_banner("PINCER", "TWO FLANKS FALL - THREAD THE SEAM", Color(1.0, 0.45, 0.5))
-		"clockwork":
-			show_banner("CLOCKWORK", "BREAK THE RING - RIDE THE TICKS", Color(0.95, 0.78, 0.4))
-		"essence_rain":
-			show_banner("ESSENCE RAIN", "EVERY KILL PAYS DOUBLE", Color(1.0, 0.85, 0.35))
-		"duel":
-			show_banner("DUEL", "ONE TRUE CHALLENGER - READ AND PUNISH", Color(0.92, 0.92, 1.0))
+	# B12: banner copy lives in spawn_director.gd
+	var b: Dictionary = _dir().banner(setpiece)
+	show_banner(str(b["title"]), str(b["sub"]), b["col"])
 	play_sound("level_up")
 	if world3d != null:
 		world3d.pulse_stars(0.5)

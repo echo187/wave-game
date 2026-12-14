@@ -432,7 +432,7 @@ feel untouched). Order: G4a → G4b → G4c → G4d → G4e.
 | B9 | Colorblind palettes | S | Low | 2–3 presets in settings (v7 T12; also v5 settings remainder) |
 | B10 | SFX variation pools | S | L-M | pitch/texture variants per boom/pickup (v7 T13) |
 | B11 | Shield system depth | S-M | Med | overshield / shield slam / last-stand — pairs with R1 + B1 (v7 T14) |
-| B12 | `main.gd` boundary refactor | M | Low | ~2,400 lines; extract `spawn_director.gd` / `music_director.gd` before M1 or accept discipline |
+| ~~B12~~ | ~~`main.gd` boundary refactor~~ **DONE 2026-12-13** | — | — | Shipped as the *brain split*: `spawn_director.gd` (ambient pool gates, setpiece pool/tables/banner copy, weighted pick) + `music_director.gd` (danger formula, Schmitt trigger, movement map, heat-target decision, MUSIC/HEAT constants). `main.gd` keeps all state + tick loop and its old methods/constants are thin delegators/aliases (`SETPIECES`, `MUSIC_VOL`, `HEAT_*`), so every call site and all 38 suites were untouched. Full state ownership move rejected: tests hold ~150 direct `main.<music state>` refs and GDScript has no property forwarding. `_test_b12.gd` 41/41; main.gd 3,814 → 3,672 lines. |
 | B13 | Map / progression system | M | Med | ✅ DONE 2026-12-13 — radar already existed; shipped the run track (region-cycle timeline + boss-charge bar + NG+ door) (v5 item 8) |
 | B14 | New enemy families | M | Med | torus / stellated forms (v5 P2) |
 | B15 | Test re-runs | S | — | ~~full headless suite after R6 + slot tests~~ **DONE 2026-12-10** (R2 session): full sweep green; slot semantics covered in `_test_controls.gd` |

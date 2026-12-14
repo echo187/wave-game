@@ -1,10 +1,42 @@
 # Wave Game — Session State
-Last updated: 2026-12-13 (B13 DONE — run track; full sweep green; next: B12 then D2 playtest).
+Last updated: 2026-12-13 (B12 DONE — director/music brain split; next: D2 live playtest).
 Read this first after a context reset.
 
 ## BACKLOG RUN 2026-12-13 (user: "lets do all of it") — IN PROGRESS
 Order of attack: B10 ✅ → B5 ✅ → B9 ✅ → B11 ✅ → B6 ✅ → transitions+sigil drops ✅ (S10)
-→ B14 ✅ → B13 ✅ → B12 (only if main.gd still sane) → D2 live playtest (user).
+→ B14 ✅ → B13 ✅ → B12 ✅ → D2 live playtest (user).
+Backlog code items are DONE. Only D2 (live playtest — user) remains.
+
+### _test_slam flake — SOLVED 2026-12-13 (test-only fix, game untouched)
+The ~40-75% "slam fired on release" failures were NEVER the full-AEGIS gate
+(instrumented runs: shield 3/3 intact, slam fired every time). True cause: the
+detector waited for `stamina <= max-35`, but stamina regen (+0.6/f past the
+30-frame idle gate) lifted the spent bar back over the threshold before the
+next frame sampled it — pass/fail was tick-order luck. Fix: the test pins
+`p.stamina_idle = 0` every frame (regen off, cost exact) + keeps invuln/top-up
+hygiene so the AEGIS can't drop mid-trigger. Result: 8/8 runs exit 0.
+**Gate stays FULL AEGIS by design — do not loosen it to fix tests.**
+
+### B12 — main.gd boundary refactor: DONE (2026-12-13)
+Shipped as the **brain split** — decisions moved out, state stayed:
+- `spawn_director.gd` (RefCounted, `game` back-ref): ambient pool gates + region
+  bias, setpiece pool gates + never-twice guard, all 7 scripted spawn tables,
+  `pick`/`roll` weighted selection, banner copy (`BANNERS`), `SETPIECES`.
+- `music_director.gd` (RefCounted, `game` back-ref): `MUSIC_MOVEMENTS/VOL/FADE`
+  + `HEAT_ENTER/EXIT/RAMP` constants, `danger()` formula, `heat_wanted()` Schmitt
+  trigger, `movement_for_wave()`, `heat_target()` one-frame mix decision.
+- `main.gd` keeps ALL state (setpiece*, music players/tracks/heat/duck/boss slots)
+  and the tick loop; old methods/constants are thin delegators/aliases
+  (`ambient_pool`, `spawn_enemy`, `_setpiece_*`, `_start_setpiece`, `music_danger`,
+  `_heat_wanted`, `_update_music_heat`, `SETPIECES`, `MUSIC_*`, `HEAT_*`), built
+  lazily via `_dir()`/`_music_dir()` helpers + in `_ready`.
+- **Full state-ownership move REJECTED on purpose:** tests hold ~150 direct
+  `main.<music state>` refs (heat_player, duck_db, music_on...) and GDScript has
+  no property forwarding — moving state would mean magic `_get/_set` or touching
+  dozens of suites. Brain split gives the boundary with zero call-site churn.
+- main.gd 3,814 → 3,672 lines. `tests/_test_b12.gd`: **41/41, exit 0**.
+- Driver T1–T6 ok. Full sweep: see below.
+- Gotcha caught in review: banner typo "PINCHER" → "PINCER" before commit.
 
 ### B13 — map / progression: DONE (2026-12-13)
 Scope decision (v5 item 8 "wave track vs radar"): the radar branch was already

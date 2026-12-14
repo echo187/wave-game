@@ -1,0 +1,201 @@
+extends RefCounted
+# B12: the SPAWN DIRECTOR's brain, lifted out of main.gd.
+#
+# main.gd keeps ALL director state (setpiece, setpiece_*, director_cd,
+# last_setpiece, spawn_timer) and the tick loop - this script owns only the
+# DECISIONS: which kinds the ambient pool offers at a level, which set-pieces
+# are rollable, the scripted spawn tables themselves, the weighted pick, and
+# the banner copy. main.gd's same-named methods are thin delegators, so every
+# existing call site (and the whole test suite) is untouched.
+#
+# `game` is a back-reference to main, injected at construction.
+
+var game  # main
+
+const SETPIECES := ["wall_gauntlet", "swarm", "nova_storm", "pincer", "clockwork", "essence_rain", "duel"]
+
+# Banner copy per set-piece archetype: {title, sub, col}.
+const BANNERS := {
+	"wall_gauntlet": {"title": "WALL GAUNTLET", "sub": "SHOOT THE GAPS - RIDE THE SEAMS", "col": Color(1.0, 0.5, 0.35)},
+	"swarm":         {"title": "SWARM INBOUND", "sub": "HOLD FORMATION - CLEAR THE PATH", "col": Color(0.5, 1.0, 0.6)},
+	"nova_storm":    {"title": "NOVA STORM",    "sub": "BARRAGE AHEAD - WEAVE THE BRIGHTS", "col": Color(0.75, 0.6, 1.0)},
+	"pincer":        {"title": "PINCER",        "sub": "TWO FLANKS FALL - THREAD THE SEAM", "col": Color(1.0, 0.45, 0.5)},
+	"clockwork":     {"title": "CLOCKWORK",     "sub": "BREAK THE RING - RIDE THE TICKS", "col": Color(0.95, 0.78, 0.4)},
+	"essence_rain":  {"title": "ESSENCE RAIN",  "sub": "EVERY KILL PAYS DOUBLE", "col": Color(1.0, 0.85, 0.35)},
+	"duel":          {"title": "DUEL",          "sub": "ONE TRUE CHALLENGER - READ AND PUNISH", "col": Color(0.92, 0.92, 1.0)},
+}
+
+# Ambient spawn table for a level: [kind, weight] rows gated by unlock level,
+# then multiplied by the current region's bias (background.gd REGION_BIAS).
+# Locked kinds simply aren't in the pool.
+func ambient_pool(level: int) -> Array:
+	var pool: Array = []
+	pool.append(["wall", 30.0])
+	pool.append(["chaser", 22.0])
+	pool.append(["mine", 14.0])
+	pool.append(["dart", 16.0])
+	if level >= 2:
+		pool.append(["spinner", 12.0])
+		# G4.1: skitters weave through aimed fire - they pair with spinners
+		pool.append(["skitter", 10.0])
+	if level >= 3:
+		pool.append(["nova", 10.0])
+		# G4.1: strikers hold station and burst - pressure without contact
+		pool.append(["striker", 10.0])
+		# B3: orbiters spiral inward on the player - dodge while you shoot
+		pool.append(["orbiter", 2.0])
+		# B14: torus family - ring wardens with a genuinely passable hole
+		pool.append(["halo", 8.0])
+	if level >= 4:
+		pool.append(["golem", 8.0])
+		# G4.1: bulwarks are slow HP-sponge walls of a body
+		pool.append(["bulwark", 7.0])
+		# B3: snipers telegraph then fire; decoys lure with fake essence shards
+		pool.append(["sniper", 1.5])
+		pool.append(["decoy", 1.5])
+		# B14: stellated family - spiked between volleys, soft in between
+		pool.append(["stella", 6.0])
+	if level >= 5:
+		# B3: splinters split into three homing fragments on death
+		pool.append(["splitter", 1.0])
+	if level >= Game.BOSS_ELITE_LEVEL:
+		# from BOSS_ELITE_LEVEL (15) the boss archetypes roam normal waves
+		pool.append(["boss_elite", 4.0])
+	# L1 regional identity: multiply ambient weights by the current region's
+	# bias (background.gd REGION_BIAS); locked kinds simply aren't in the pool.
+	if game != null and game.bg != null and game.bg.has_method("bias_for"):
+		var bias: Dictionary = game.bg.bias_for(game.bg.region_idx)
+		for e in pool:
+			if bias.has(e[0]):
+				e[1] = float(e[1]) * float(bias[e[0]])
+	return pool
+
+# Rollable set-pieces at a level: pool gates (clockwork leans on the L4
+# unlocks, duel crowns an elite) and the never-twice-in-a-row guard.
+func setpiece_pool(level: int, last: String) -> Array:
+	var pool: Array = []
+	for k in SETPIECES:
+		if k == "clockwork" and level < 4:
+			continue
+		if k == "duel" and level < 3:
+			continue
+		if k != last:
+			pool.append(k)
+	return pool
+
+# Weighted pick over a [kind, weight] table; r is in [0, total).
+func pick(pool: Array, r: float) -> String:
+	var total := 0.0
+	for e in pool:
+		total += e[1]
+	var left := r
+	var choice := "wall"
+	for e in pool:
+		left -= e[1]
+		if left <= 0.0:
+			choice = str(e[0])
+			break
+	return choice
+
+# Random weighted roll over a [kind, weight] table (the spawn_enemy path).
+func roll(pool: Array) -> String:
+	var total := 0.0
+	for e in pool:
+		total += e[1]
+	return pick(pool, randf() * total)
+
+func banner(kind: String) -> Dictionary:
+	return BANNERS.get(kind, {"title": kind.to_upper(), "sub": "", "col": Color.WHITE})
+
+# The scripted spawn table for a set-piece: [frame, kind, x, y] rows;
+# x/y of -1 mean "edge default". Pure data - the director steps it.
+func script(kind: String) -> Array:
+	var s: Array = []
+	var W := float(Game.WIDTH)
+	var H := float(Game.HEIGHT)
+	match kind:
+		"wall_gauntlet":
+			# four breach walls, staggered, with dart runners threading the seams
+			for i in 4:
+				s.append([i * 150, "wall", -1.0, -1.0])
+				if i < 3:
+					s.append([i * 150 + 70, "dart", -1.0, -1.0])
+		"swarm":
+			# two chaser V-formations bracketing two dart lines
+			var cy := H * 0.5
+			var rows := [[0.0, 0.0], [6.0, -70.0], [6.0, 70.0], [12.0, -140.0], [12.0, 140.0]]
+			for r0 in rows:
+				s.append([r0[0], "chaser", W + 40.0 + r0[0] * 6.0, cy + r0[1]])
+			for i in 5:
+				s.append([150.0 + i * 8.0, "dart", -1.0, H * (0.15 + 0.175 * i)])
+			for r1 in rows:
+				s.append([320.0 + r1[0], "chaser", W + 40.0 + r1[0] * 6.0, cy + r1[1]])
+			for i in 3:
+				s.append([470.0 + i * 10.0, "dart", -1.0, H * (0.3 + 0.2 * i)])
+			# G4.1: skitter echelon trailing the dart lines - three evaders
+			# staggered down the field so aimed fire can't pin them together
+			for i in 3:
+				s.append([500.0 + i * 16.0, "skitter", -1.0, H * (0.35 + 0.15 * i)])
+		"nova_storm":
+			# vanguard of novas raining bullets, spinner sweeping the middle line
+			s.append([0.0, "nova", W + 80.0, H * 0.25])
+			s.append([45.0, "nova", W + 80.0, H * 0.75])
+			s.append([90.0, "nova", W + 80.0, H * 0.5])
+			# G4.1: a striker holds the middle lane so the barrage has an anchor
+			s.append([240.0, "striker", W + 80.0, H * 0.5])
+			s.append([330.0, "spinner", -1.0, -1.0])
+			s.append([520.0, "nova", W + 80.0, H * 0.18])
+			s.append([565.0, "nova", W + 80.0, H * 0.82])
+			if game != null and game.level >= 4:
+				s.append([700.0, "golem", -1.0, -1.0])
+		"essence_rain":
+			# B4: the REWARD piece - a gentle rain of fodder whose shards all
+			# pay double (boosted in main._setpiece_spawn).
+			for i in 6:
+				s.append([i * 18.0, "chaser", W + 50.0 + i * 26.0, H * (0.18 + 0.13 * i)])
+			for i in 5:
+				s.append([30.0 + i * 18.0, "dart", -1.0, H * (0.2 + 0.15 * i)])
+			s.append([150.0, "spinner", -1.0, -1.0])
+			for i in 4:
+				s.append([200.0 + i * 18.0, "skitter", W + 50.0 + i * 26.0, H * (0.25 + 0.16 * i)])
+			for i in 3:
+				s.append([260.0 + i * 20.0, "dart", -1.0, H * (0.3 + 0.2 * i)])
+			s.append([430.0, "nova", W + 80.0, H * 0.5])
+		"duel":
+			# B4: one true challenger - a single elite boss archetype takes the
+			# field centre ALONE: no escorts, no body wall.
+			s.append([30.0, "boss_elite", W * 0.66, H * 0.5])
+			for i in 3:
+				s.append([160.0 + i * 30.0, "dart", -1.0, H * (0.3 + 0.2 * i)])
+			s.append([420.0, "spinner", -1.0, -1.0])
+		"pincer":
+			# B4: a VERTICAL pincer - the squeeze is in y, not x.
+			var cy2 := H * 0.5
+			for i in 5:
+				s.append([i * 6.0, "chaser", W + 60.0 + i * 30.0, H * 0.12 + i * 24.0])
+			for i in 5:
+				s.append([45.0 + i * 6.0, "chaser", W + 60.0 + i * 30.0, H * 0.88 - i * 24.0])
+			s.append([110.0, "striker", W + 80.0, cy2])
+			s.append([140.0, "spinner", -1.0, -1.0])
+			for i in 4:
+				s.append([180.0 + i * 10.0, "dart", -1.0, H * (0.25 + 0.17 * i)])
+			for i in 3:
+				s.append([300.0 + i * 16.0, "skitter", -1.0, H * (0.35 + 0.15 * i)])
+			if game != null and game.level >= 4:
+				s.append([420.0, "bulwark", -1.0, -1.0])
+		"clockwork":
+			# B4: a ring of mines unfolds around the arena core while dart
+			# volleys tick across the field in counter-phase.
+			var cx := W * 0.5
+			var ccy := H * 0.5
+			for i in 6:
+				var a := TAU * float(i) / 6.0
+				s.append([i * 8.0, "mine", cx + cos(a) * 280.0, ccy + sin(a) * 210.0])
+			for i in 3:
+				s.append([120.0 + i * 8.0, "dart", -1.0, H * (0.3 + 0.2 * i)])
+			s.append([260.0, "spinner", -1.0, -1.0])
+			for i in 3:
+				s.append([340.0 + i * 8.0, "dart", -1.0, H * (0.7 - 0.2 * i)])
+			s.append([440.0, "bulwark", -1.0, -1.0])
+			s.append([540.0, "golem", -1.0, -1.0])
+	return s
