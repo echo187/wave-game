@@ -305,3 +305,26 @@ const CHARGE_MAX := 3
 # with the player (fixed-step ticks between their volleys; 42 = ~0.7 s).
 const PHANTOM_FIRE_EVERY := 42
 const PHANTOM_DMG := 1     # each phantom bullet's fixed damage
+
+# --- B14: new enemy families (torus + stellated) -----------------------------
+# HALO (torus family): the ring warden's hole is GENUINE empty space - the
+# pure zone test decides safe passage (inside the hole), ring contact (the
+# band) and misses (outside). Both player contact and bullet authority route
+# through it, so bullets visibly fly through the hole too.
+const HALO_HOLE_R := 34.0   # clear inner radius (arena px)
+const HALO_TUBE := 13.0     # ring band half-width
+func halo_zone(dist: float, hole_r: float = HALO_HOLE_R, tube: float = HALO_TUBE) -> String:
+	if dist < hole_r:
+		return "safe"
+	if dist < hole_r + tube:
+		return "hit"
+	return "outside"
+
+# STELLA (stellated family): spike cycle. The warden hangs SOFT (vulnerable)
+# for most of the cycle, then locks its thorns out - bullets shatter off the
+# spikes and its contact radius grows. Pure so the cadence is testable and
+# renders/audio can telegraph off the same clock.
+const STELLA_PERIOD := 240.0     # frames per full cycle (~4 s at 60 fps)
+const STELLA_SPIKE_FRAC := 0.40  # share of the cycle spent spiked
+func stella_spiked(frame: float) -> bool:
+	return fposmod(frame, STELLA_PERIOD) < STELLA_PERIOD * STELLA_SPIKE_FRAC

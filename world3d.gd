@@ -479,6 +479,14 @@ func _solid_mesh_build(kind: String, n: Node2D = null) -> ArrayMesh:
 			# G3.3: stellated-star stand-in (octa core + 6 axis spikes)
 			var sd: Dictionary = _star_data()
 			return _faceted_mesh(sd["verts"], sd["faces"], [])
+		"halo":
+			# B14: torus family - a REAL torus; the hole is gameplay, not
+			# decoration, so it has to survive the 3-D handoff at full size.
+			var td: Dictionary = _torus_data(1.0, 0.34, 44, 8)
+			return _faceted_mesh(td["verts"], td["faces"], [])
+		"stella":
+			# B14: stellated family - true small stellated dodecahedron.
+			return _stellated_mesh()
 		"boss":
 			# Solstice's retired 2-D identity was a chroma DODECA core; the proxy
 			# must match or the boss silently changes solid on the 3-D handoff.
@@ -537,6 +545,11 @@ func _ent_mat(n: Node2D) -> StandardMaterial3D:
 		base = Palette.hsv("bulwark", 0.5917, 0.4, 1.0)
 	elif kind == "nova":
 		base = Palette.hsv("nova", 0.13, 0.9, 1.0)
+	# B14 family colours: halo amber-gold, stella violet (palette-seam aware)
+	elif kind == "halo":
+		base = Palette.hsv("halo", 0.11, 0.9, 1.0)
+	elif kind == "stella":
+		base = Palette.hsv("stella", 0.83, 0.85, 1.0)
 	elif kind == "dodeca":
 		base = Color.from_hsv(fposmod(0.95 + float(Time.get_ticks_msec()) / 1000.0 * 0.04, 1.0), 0.9, 1.0)
 	elif kind in ["boss", "aegis", "merkaba", "hydra", "titan", "prism", "choir", "monolith"]:
@@ -1250,6 +1263,25 @@ func _drop_mesh(t: String) -> ArrayMesh:
 			return _faceted_mesh(td["verts"], td["faces"], [])
 		_:
 			return _solid_mesh_of("octa")  # weapon dart / xp gem / default
+
+# B14: stellated enemy family. Geometry is SHARED with the 2-D fx3d stellated
+# primitive (dodeca core + a thorn tip at each of the 12 face centres), but the
+# spike-face winding gets corrected against the core face normal here - the 2-D
+# renderer shades off stored normals, the faceted 3-D mesh derives them from
+# winding, and a flipped tri would read as a hole in the hull.
+func _stellated_mesh() -> ArrayMesh:
+	var d: Dictionary = Fx3d._stellated_data()
+	var verts: Array = d["verts"]
+	var faces: Array = []
+	for sf in d["spike_faces"]:
+		var idx: Array = (sf["idx"] as Array).duplicate()
+		var a: Vector3 = verts[int(idx[0])]
+		var b: Vector3 = verts[int(idx[1])]
+		var c: Vector3 = verts[int(idx[2])]
+		if (b - a).cross(c - a).dot(sf["n"]) < 0.0:
+			idx.reverse()
+		faces.append({"idx": idx})
+	return _faceted_mesh(verts, faces, [])
 
 func _cube_mesh() -> ArrayMesh:
 	var verts: Array = [

@@ -1,12 +1,43 @@
 # Wave Game — Session State
-Last updated: 2026-12-13 (S10 DONE — transitions + sigil drops; backlog run in progress).
+Last updated: 2026-12-13 (B14 DONE — halo + stella families; full sweep green; backlog run in progress).
 Read this first after a context reset.
 
 ## BACKLOG RUN 2026-12-13 (user: "lets do all of it") — IN PROGRESS
 Order of attack: B10 ✅ → B5 ✅ → B9 ✅ → B11 ✅ → B6 ✅ → transitions+sigil drops ✅ (S10)
-→ B14 → B13 → B12 (only if main.gd still sane) → D2 live playtest (user).
+→ B14 ✅ → B13 → B12 (only if main.gd still sane) → D2 live playtest (user).
 Ghost replay stays parked (needs deterministic sim — document plan, don't
 half-build).
+
+### B14 — new enemy families (halo + stella): DONE (2026-12-13)
+Two new families, each with one signature mechanic. Pool is now 16 archetypes.
+**Halo** (`halo.gd`, kind `"halo"`, L3+, weight 8) — gold torus (96px, largest
+ordinary enemy) built from the existing `_torus_data` rig, tumbles on two axes.
+The hole is GENUINE empty space: pure `Game.halo_zone(dist, hole_r, tube)` →
+`"safe"/"hit"/"outside"` routes BOTH `check_col` and `check_hit` — the player
+can slip through the middle unharmed and shots fly through it; only the ring
+band hurts / takes damage. Drops `shield`; shard_base 3; hp 4 + lvl/2.
+**Stella** (`stella.gd`, kind `"stella"`, L4+, weight 6) — true small stellated
+dodecahedron, geometry SHARED with the fx3d stellated primitive
+(`Fx3d._stellated_data`, winding corrected against core face normals). Spike
+cycle via pure `Game.stella_spiked(frame)` (240f period, 40% spiked): soft =
+vulnerable, small hull; spiked = thorns shatter bullets (`check_hit` false +
+flash), contact radius 28→40, hull ×1.16 + hot red. Fires a slow 6-way radial
+thorn ring (`radial_burst()`, fixed 4.4 speed — deliberately multiplier-free so
+the pattern stays a readable dodge puzzle at NG+). Drops `stamina`; shard_base 4.
+Wiring: pure helpers appended to `game_constants.gd`; mesh cases +
+palette-seam tints (`Palette.hsv("halo"/"stella", …)`) in `world3d.gd`; pool
+entries, `_spawn_of` branches, target-taking update dispatch in `main.gd`.
+Both ride the B6 elite roll (armored/champion tint + double essence) for free.
+Tests: `tests/_test_b14.gd` 44/44 exit 0 (zone boundaries, duty-cycle purity,
+hole-passage both paths, thorn invuln, hexagram burst via stub game, mesh
+hole/winding/cache, pool gating, live `_spawn_of` + proxy registration).
+Visual: `tests/_cap_b14.gd` → `_cap_b14_soft.png` / `_cap_b14_spiked.png`.
+**Sweep:** all 38 suites green — 37 under `-s` (exit 0, zero FAILs) +
+`_test_driver` via its scene runner (T1–T6 ok). Full green 2026-12-13.
+**Harness gotchas (2):** (1) new `class_name` scripts need one
+`--headless --import` rescan before `-s` runs resolve them; (2)
+`_test_driver.gd` is NOT a `-s` test — run
+`res://tests/_driver_run.tscn` or it hangs forever under `-s`.
 
 ### B6 — NG+ / endless scaling: DONE (2026-12-13, commits 1489d3e + a7393bf)
 **Part 1 — endless elites** (1489d3e): from L20 ordinary spawns roll ARMORED

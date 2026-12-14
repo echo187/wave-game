@@ -2478,7 +2478,8 @@ func _sync_region() -> bool:
 
 # Weighted spawn table; new enemy types unlock as waves deepen.
 #   dart (L1+) · spinner (L2+) · skitter (L2+) · nova (L3+) · striker (L3+)
-#   golem (L4+) · bulwark (L4+)
+#   halo (L3+, B14 torus family) · golem (L4+) · bulwark (L4+)
+#   stella (L4+, B14 stellated family)
 # L1: split from the roll so the regional bias is inspectable and testable.
 func ambient_pool() -> Array:
 	var pool: Array = []
@@ -2496,6 +2497,8 @@ func ambient_pool() -> Array:
 		pool.append(["striker", 10.0])
 		# B3: orbiters spiral inward on the player — dodge while you shoot
 		pool.append(["orbiter", 2.0])
+		# B14: torus family — ring wardens with a genuinely passable hole
+		pool.append(["halo", 8.0])
 	if level >= 4:
 		pool.append(["golem", 8.0])
 		# G4.1: bulwarks are slow HP-sponge walls of a body
@@ -2503,6 +2506,8 @@ func ambient_pool() -> Array:
 		# B3: snipers telegraph then fire; decoys lure with fake essence shards
 		pool.append(["sniper", 1.5])
 		pool.append(["decoy", 1.5])
+		# B14: stellated family — spiked between volleys, soft in between
+		pool.append(["stella", 6.0])
 	if level >= 5:
 		# B3: splinters split into three homing fragments on death
 		pool.append(["splitter", 1.0])
@@ -2764,6 +2769,14 @@ func _spawn_of(kind: String, at := Vector2(-1.0, -1.0)) -> void:
 		"nova":
 			e = StarNova.new()
 			e.setup(player.level)
+		"halo":
+			# B14 torus family: ring warden — the hole is safe passage
+			e = HaloWarden.new()
+			e.setup(player.level if player != null else 1)
+		"stella":
+			# B14 stellated family: thorn-cycle warden with radial volleys
+			e = StellaWarden.new()
+			e.setup(player.level if player != null else 1)
 		"golem":
 			e = DodecaGolem.new()
 		"orbiter":
@@ -3475,6 +3488,7 @@ func step_game() -> void:
 		if e is TriangleChaser or e is MerkabaMine or e is StarNova \
 				or e is PrismStriker or e is TetraBulwark or e is HexSkitter \
 				or e is Orbiter or e is SniperWisp or e is Splinter \
+				or e is HaloWarden or e is StellaWarden \
 				or e is BossBase:
 			e.update(player.position)
 		else:
