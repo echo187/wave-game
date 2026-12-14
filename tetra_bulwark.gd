@@ -1,6 +1,9 @@
 class_name TetraBulwark
 extends Node2D
 
+var elite_kind := ""   # B6: "" | "armored" | "champion" (set by main)
+var elite_speed := 1.0 # B6: champion multiplier applied to enemy_speed
+
 # G4.1 slow-tank archetype: a huge indigo dodecahedron that crawls toward the
 # player's line. No shots — its threat is mass and soak; drops health.
 var game  # back-ref to main (world entities live in the bullet-time SubViewport)
@@ -36,7 +39,7 @@ func _process(_delta: float) -> void:
 	queue_redraw()
 
 func update(target: Vector2) -> void:
-	position.x -= 0.55 * Game.total_mult("enemy_speed")
+	position.x -= 0.55 * Game.total_mult("enemy_speed") * elite_speed
 	phase += 0.02
 	base_y = move_toward(base_y, target.y, 0.4)
 	position.y = clampf(base_y + sin(phase) * 12.0, 40.0, Game.HEIGHT - 40.0)

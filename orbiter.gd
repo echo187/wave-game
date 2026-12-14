@@ -1,6 +1,9 @@
 class_name Orbiter
 extends Node2D
 
+var elite_kind := ""   # B6: "" | "armored" | "champion" (set by main)
+var elite_speed := 1.0 # B6: champion multiplier applied to enemy_speed
+
 # B3 archetype 8: the violet ring-drone. Flies in, locks onto the player's
 # live position and orbits, spiralling inward. Short orbit window, then it
 # peels off screen-left. Threads between shots — kill it while it circles.
@@ -40,7 +43,7 @@ func _process(_delta: float) -> void:
 	queue_redraw()
 
 func update(target: Vector2) -> void:
-	var sp := Game.total_mult("enemy_speed")
+	var sp := Game.total_mult("enemy_speed") * elite_speed
 	centre = target
 	match state:
 		"enter":

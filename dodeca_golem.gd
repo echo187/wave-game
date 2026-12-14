@@ -1,6 +1,9 @@
 class_name DodecaGolem
 extends Node2D
 
+var elite_kind := ""   # B6: "" | "armored" | "champion" (set by main)
+var elite_speed := 1.0 # B6: champion multiplier applied to enemy_speed
+
 var game  # back-ref to main (set at spawn; parent is the bullet-time SubViewport)
 
 # A slow crimson dodecahedron tank. High HP, drops Shield, and splits into
@@ -38,7 +41,7 @@ func _process(_delta: float) -> void:
 	queue_redraw()
 
 func update() -> void:
-	position.x -= 0.85 * Game.total_mult("enemy_speed")
+	position.x -= 0.85 * Game.total_mult("enemy_speed") * elite_speed
 	# Depth staging (G1.1): floor-anchored scale + horizon haze.
 	var st := Fx3d.stage(position.y)
 	df = st.x

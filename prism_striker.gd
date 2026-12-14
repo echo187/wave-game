@@ -1,6 +1,9 @@
 class_name PrismStriker
 extends Node2D
 
+var elite_kind := ""   # B6: "" | "armored" | "champion" (set by main)
+var elite_speed := 1.0 # B6: champion multiplier applied to enemy_speed
+
 # G4.1 strafe-burst archetype: the cyan down-tetra flies in, holds station at
 # the right edge, strafes vertically and fires 3-round aimed bursts. Pressure
 # without contact — the player must chase it down or eat the volley.
@@ -58,7 +61,7 @@ func _process(_delta: float) -> void:
 	queue_redraw()
 
 func update(target: Vector2) -> void:
-	var sp := Game.total_mult("enemy_speed")
+	var sp := Game.total_mult("enemy_speed") * elite_speed
 	match state:
 		"enter":
 			position.x -= 3.4 * sp

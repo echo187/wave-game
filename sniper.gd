@@ -1,6 +1,9 @@
 class_name SniperWisp
 extends Node2D
 
+var elite_kind := ""   # B6: "" | "armored" | "champion" (set by main)
+var elite_speed := 1.0 # B6: champion multiplier applied to enemy_speed
+
 # B3 archetype 9: the ember lance-wisp. Holds the right edge, paints a red
 # sight-line for ~1.5 s, then fires a fast aimed shot. Three shots, then it
 # slips away. The charge line is the tell — move before it snaps.
@@ -51,7 +54,7 @@ func update(p: Vector2) -> void:
 	target = p
 	match state:
 		"enter":
-			position.x = move_toward(position.x, HOLD_X, 2.6 * Game.total_mult("enemy_speed"))
+			position.x = move_toward(position.x, HOLD_X, 2.6 * Game.total_mult("enemy_speed") * elite_speed)
 			if position.x <= HOLD_X + 1.0:
 				state = "aim"
 				charge = CHARGE_FRAMES
@@ -61,12 +64,12 @@ func update(p: Vector2) -> void:
 				_fire()
 		"hold":
 			hold -= 1
-			position.y = move_toward(position.y, hold_y, 2.2 * Game.total_mult("enemy_speed"))
+			position.y = move_toward(position.y, hold_y, 2.2 * Game.total_mult("enemy_speed") * elite_speed)
 			if hold <= 0:
 				state = "aim"
 				charge = CHARGE_FRAMES
 		"exit":
-			position.x += 3.4 * Game.total_mult("enemy_speed")
+			position.x += 3.4 * Game.total_mult("enemy_speed") * elite_speed
 			if position.x > Game.WIDTH + 80.0:
 				active = false
 	position.y = clampf(position.y, 40.0, Game.HEIGHT - 40.0)

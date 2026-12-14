@@ -540,6 +540,9 @@ func _ent_mat(n: Node2D) -> StandardMaterial3D:
 	elif kind == "drop":
 		if n.has_method("_color"):
 			base = n._color()
+	# B6: elite tint (armored ember / champion gold) — kind is set by main
+	# BEFORE add_world, because the proxy material bakes at registration.
+	base = Game.elite_tint(base, str(n.get("elite_kind")) if n != null else "")
 	# G3.2b: emission was 1.6x full albedo + bloom = every facet fused into one
 	# glowing square. Albedo carries the colour, emission is just seasoning.
 	mat.albedo_color = base * 0.55

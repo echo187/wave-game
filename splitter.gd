@@ -1,6 +1,9 @@
 class_name Splitter
 extends Node2D
 
+var elite_kind := ""   # B6: "" | "armored" | "champion" (set by main)
+var elite_speed := 1.0 # B6: champion multiplier applied to enemy_speed
+
 # B3 archetype 10a: the amber icosahedron. Slow, fat, and it bursts into three
 # splinters on death. Killing it is only half the problem.
 var game  # back-ref to main (world entities live in the bullet-time SubViewport)
@@ -36,7 +39,7 @@ func _process(_delta: float) -> void:
 	queue_redraw()
 
 func update() -> void:
-	var sp := Game.total_mult("enemy_speed")
+	var sp := Game.total_mult("enemy_speed") * elite_speed
 	position.x -= 1.6 * sp
 	phase += 0.03
 	base_y += sin(phase * 0.7) * 0.6

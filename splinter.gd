@@ -1,6 +1,9 @@
 class_name Splinter
 extends Node2D
 
+var elite_kind := ""   # B6: "" | "armored" | "champion" (set by main)
+var elite_speed := 1.0 # B6: champion multiplier applied to enemy_speed
+
 # B3 archetype 10b: the shard-bites. One hitpoint, no drops, and they home —
 # softly. Spawned by the splitter's death (main.gd), they burn out after a
 # few seconds if nothing reaches the player.
@@ -45,7 +48,7 @@ func update(target: Vector2) -> void:
 		return
 	# soft homing: steer toward the player, capped speed
 	var want: Vector2 = (target - position).normalized() * 3.4
-	vel = vel.lerp(want, 0.04) * Game.total_mult("enemy_speed")
+	vel = vel.lerp(want, 0.04) * Game.total_mult("enemy_speed") * elite_speed
 	position += vel
 	position.x = clampf(position.x, -40.0, Game.WIDTH + 40.0)
 	position.y = clampf(position.y, 12.0, Game.HEIGHT - 12.0)

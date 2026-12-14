@@ -1,6 +1,9 @@
 class_name HexSkitter
 extends Node2D
 
+var elite_kind := ""   # B6: "" | "armored" | "champion" (set by main)
+var elite_speed := 1.0 # B6: champion multiplier applied to enemy_speed
+
 # G4.1 dodge archetype: the emerald cube drifts toward the player's line and
 # slips sideways whenever a player bullet homes in on it. Can't hit it,
 # can't stop it.
@@ -40,7 +43,7 @@ func _process(_delta: float) -> void:
 	queue_redraw()
 
 func update(target: Vector2) -> void:
-	var sp := Game.total_mult("enemy_speed")
+	var sp := Game.total_mult("enemy_speed") * elite_speed
 	position.x -= 2.2 * sp
 	position.x += dodge.x
 	dodge.x *= 0.78

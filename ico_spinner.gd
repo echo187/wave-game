@@ -1,6 +1,9 @@
 class_name IcoSpinner
 extends Node2D
 
+var elite_kind := ""   # B6: "" | "armored" | "champion" (set by main)
+var elite_speed := 1.0 # B6: champion multiplier applied to enemy_speed
+
 var game  # back-ref to main (set at spawn; parent is the bullet-time SubViewport)
 
 # A violet icosahedron that weaves in a wide sine. Medium HP, drops Speed.
@@ -40,7 +43,7 @@ func _process(_delta: float) -> void:
 	queue_redraw()
 
 func update() -> void:
-	position.x -= 2.2 * Game.total_mult("enemy_speed")
+	position.x -= 2.2 * Game.total_mult("enemy_speed") * elite_speed
 	phase += 0.07
 	position.y = base_y + sin(phase) * 140.0
 	# Depth staging (G1.1): ride the perspective floor — small + hazy near

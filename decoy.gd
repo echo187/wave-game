@@ -1,6 +1,9 @@
 class_name Decoy
 extends Node2D
 
+var elite_kind := ""   # B6: "" | "armored" | "champion" (set by main)
+var elite_speed := 1.0 # B6: champion multiplier applied to enemy_speed
+
 # B3 archetype 10c: the false-light moth. Looks like a fat essence drop and
 # trails fake shards that shimmer and pop for nothing when collected. Shoot it
 # before your magnet economy learns to trust it.
@@ -42,7 +45,7 @@ func _process(_delta: float) -> void:
 	queue_redraw()
 
 func update() -> void:
-	var sp := Game.total_mult("enemy_speed")
+	var sp := Game.total_mult("enemy_speed") * elite_speed
 	position.x -= 1.4 * sp
 	phase += 0.04
 	position.y = clampf(base_y + sin(phase) * 26.0, 30.0, Game.HEIGHT - 30.0)

@@ -1,6 +1,9 @@
 class_name OctaDart
 extends Node2D
 
+var elite_kind := ""   # B6: "" | "armored" | "champion" (set by main)
+var elite_speed := 1.0 # B6: champion multiplier applied to enemy_speed
+
 var game  # back-ref to main (set at spawn; parent is the bullet-time SubViewport)
 
 # A fast octahedron that darts across in a tight zigzag. Fragile, quick, drops XP.
@@ -41,7 +44,7 @@ func _process(_delta: float) -> void:
 	queue_redraw()
 
 func update() -> void:
-	position.x -= 4.6 * Game.total_mult("enemy_speed")
+	position.x -= 4.6 * Game.total_mult("enemy_speed") * elite_speed
 	phase += 0.16
 	position.y = base_y + sin(phase) * 70.0
 	if position.x < -60.0:

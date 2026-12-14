@@ -131,6 +131,41 @@ func overclock_mult(key: String) -> float:
 func total_mult(key: String) -> float:
 	return diff_mult(key) * mode_mult(key) * overclock_mult(key)
 
+# --- B6 (v7 T10): endless escalation. From ELITE_FROM_LEVEL on, ordinary
+# spawns may roll as an ELITE variant: ARMORED (2x hp) or CHAMPION (1.3x hp,
+# 25% faster). The chance climbs by ELITE_P_STEP per level
+# past the floor, capped at ELITE_P_CAP. Elites pay double essence.
+const ELITE_FROM_LEVEL := 20
+const ELITE_P_BASE := 0.10
+const ELITE_P_STEP := 0.02
+const ELITE_P_CAP := 0.50
+const ELITE_ARMORED_HP := 2.0
+const ELITE_CHAMP_HP := 1.3
+const ELITE_CHAMP_SPEED := 1.25
+
+func elite_chance(level: int) -> float:
+	if level < ELITE_FROM_LEVEL:
+		return 0.0
+	return minf(ELITE_P_CAP, ELITE_P_BASE + ELITE_P_STEP * float(level - ELITE_FROM_LEVEL))
+
+# Pure given (level, r, force): the test hook pins a kind for deterministic
+# checks; r in [0,1) is the roll against the escalating chance.
+func elite_roll(level: int, r: float, force := "") -> String:
+	if force == "armored" or force == "champion":
+		return force
+	if r >= elite_chance(level):
+		return ""
+	return "armored" if randf() < 0.5 else "champion"
+
+# B6 elite tint at the _ent_mat chokepoint: armored sinks to ember-red,
+# champion goes gold. Hue-shift only; luminance family stays readable.
+func elite_tint(base: Color, kind: String) -> Color:
+	if kind == "armored":
+		return base.lerp(Color(0.55, 0.12, 0.12), 0.55)
+	if kind == "champion":
+		return base.lerp(Color(1.0, 0.78, 0.15), 0.60)
+	return base
+
 func cycle_mode() -> void:
 	var idx := MODE_ORDER.find(mode)
 	mode = MODE_ORDER[(idx + 1) % MODE_ORDER.size()]

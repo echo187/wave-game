@@ -20,6 +20,8 @@ const BOSS_CHOIR := preload("res://boss_choir.gd")
 const BOSS_MONOLITH := preload("res://boss_monolith.gd")
 var bullets: Array = []
 var enemies: Array = []
+var elite_toasted := false  # B6: one "ELITE VARIANT" toast per run
+var elite_force := ""       # B6 test hook: pin the elite kind, "" = roll
 # Boss-entrance transition: enemies caught on screen when a boss arrives are
 # handed here instead of being poofed instantly - they glide off the right
 # edge while fading, then free themselves. See the boss-trigger block.
@@ -2090,6 +2092,7 @@ func start_game() -> void:
 	next_boss_score = 1400  # synced with Game.BOSS_FIRST
 	reset_combo()
 	level = 1
+	elite_toasted = false   # B6
 	sync_region(true)
 	spawn_timer = 0
 	director_cd = 600
@@ -2761,6 +2764,13 @@ func _spawn_of(kind: String, at := Vector2(-1.0, -1.0)) -> void:
 			e.hp = 26 + level * 2
 			e.max_hp = e.hp
 			e.radius = 42.0
+	# B6: endless elite roll. The kind must be set BEFORE add_world — world3d
+	# bakes the elite tint into the proxy material at registration. Walls and
+	# roaming boss-elites (e.elite) are excluded.
+	var ek := ""
+	if not (e is WaveWall) and e.get("elite") != true:
+		ek = Game.elite_roll(level, randf(), elite_force)
+		e.elite_kind = ek
 	e.game = self
 	add_world(e)
 	enemies.append(e)
@@ -2771,6 +2781,28 @@ func _spawn_of(kind: String, at := Vector2(-1.0, -1.0)) -> void:
 		e.hp = int(ceil(float(e.hp) * Game.total_mult("enemy_hp")))
 	if e.get("drop_chance") != null:
 		e.drop_chance = clampf(float(e.drop_chance) * Game.total_mult("drop_chance"), 0.0, 1.0)
+	if ek != "":
+		_apply_elite(e, ek)
+
+# B6: apply an elite variant's stats. Armored soaks (2x hp, ember tint);
+# champion presses (1.3x hp, 25% speed via the archetype's elite_speed).
+# Either way it pays double essence, and the spawn announces it in gold.
+# (Hitbox growth deferred: hit_radius() is a hardcoded per-archetype method,
+# not a field — the tint + hp are the elite identity for now.)
+func _apply_elite(e, kind: String) -> void:
+	if kind == "armored":
+		e.hp = int(ceil(float(e.hp) * Game.ELITE_ARMORED_HP))
+	elif kind == "champion":
+		e.hp = int(ceil(float(e.hp) * Game.ELITE_CHAMP_HP))
+		if e.get("elite_speed") != null:
+			e.elite_speed = Game.ELITE_CHAMP_SPEED
+	if e.get("shard_base") != null:
+		e.shard_base = int(e.shard_base) * 2
+	if world3d != null:
+		spawn_ring(e.position, Color(1.0, 0.8, 0.2), 10.0)
+	if not elite_toasted:
+		elite_toasted = true
+		show_toast("ELITE VARIANT - " + kind.to_upper(), Color(1.0, 0.8, 0.2), 2.5)
 
 func _collect_shard(s) -> void:
 	var val := int(float(s.value) * Game.total_mult("essence") * (player.essence_mult() if player else 1.0))

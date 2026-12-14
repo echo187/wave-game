@@ -1,6 +1,9 @@
 class_name MerkabaMine
 extends Node2D
 
+var elite_kind := ""   # B6: "" | "armored" | "champion" (set by main)
+var elite_speed := 1.0 # B6: champion multiplier applied to enemy_speed
+
 var game  # back-ref to main (set at spawn; parent is the bullet-time SubViewport)
 
 var active := true
@@ -60,7 +63,7 @@ func _process(_delta: float) -> void:
 
 func update(target: Vector2) -> void:
 	var sp := 2.2 if generation == 1 else 1.2
-	position.x -= sp * power * Game.total_mult("enemy_speed")
+	position.x -= sp * power * Game.total_mult("enemy_speed") * elite_speed
 	position.y += clampf((target.y - position.y) * 0.02, -1.6, 1.6) * power
 	angle += 3.0
 	if position.x < -60.0:

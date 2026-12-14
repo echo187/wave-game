@@ -1,6 +1,9 @@
 class_name TriangleChaser
 extends Node2D
 
+var elite_kind := ""   # B6: "" | "armored" | "champion" (set by main)
+var elite_speed := 1.0 # B6: champion multiplier applied to enemy_speed
+
 var game  # back-ref to main (set at spawn; parent is the bullet-time SubViewport)
 
 var active := true
@@ -39,7 +42,7 @@ func _process(_delta: float) -> void:
 	queue_redraw()
 
 func update(target: Vector2) -> void:
-	position.x -= 3.0 * power * Game.total_mult("enemy_speed")
+	position.x -= 3.0 * power * Game.total_mult("enemy_speed") * elite_speed
 	position.y += clampf((target.y - position.y) * 0.03, -2.6, 2.6) * power
 	angle += 5.0
 	if position.x < -60.0:
