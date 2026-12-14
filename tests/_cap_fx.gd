@@ -25,8 +25,11 @@ func _on_frame():
 			main.step_game()                  # pump the queue -> card on screen
 		elif shot == "hole":
 			main.spawn_blackhole(main.player.position + Vector2(220.0, -40.0))
+			# runtime load(): a static OctaDart ref poisons -s compilation (autoload
+			# ids don't resolve before autoloads exist — ROADMAP §4 rule 3)
+			var dart_script := load("res://octa_dart.gd")
 			for k in 6:
-				var d := OctaDart.new()
+				var d = dart_script.new()
 				d.game = main
 				d.position = main.player.position + Vector2(float(160 + 60 * k), -140.0 + 55.0 * k)
 				main.add_world(d)

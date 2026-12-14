@@ -3,10 +3,15 @@ Last updated: 2026-12-14 (docs consolidation: ROADMAP v17.1 matrix, archive in `
 Read this first after a context reset. Everything older lives in `docs/HISTORY.md` + git log.
 
 ## RESUME HERE
-- **IN FLIGHT (WIP, untested):** #36 black hole polish — `Sfx.hole()` + `Sfx.hole_collapse()`
-  synths added to sfx.gd, registered in main.gd defs, spawn plays "hole", reap plays
-  "hole_collapse"; flee-AI (panic struggle + tangential wobble) added to blackhole.gd.
-  **First task: run the test sweep (`run_test.bat`) + eyeball a capture, then commit as done.**
+- **#36 black hole polish: DONE (verified + committed).** Sfx `hole`/`hole_collapse` synths,
+  spawn/reap hooks, flee-AI (panic struggle + tangential wobble, net-inward verified).
+  Test pins updated 16→18 (`_test_audio`, `_test_sfxvar`); new `_test_blackhole.gd`
+  (14 checks: drag, wobble gating, core grind, no-check_hit skip, bullet vaporise,
+  collapse+reap); `_cap_fx.gd` hole-shot harness fixed (runtime `load()` for OctaDart —
+  static class refs poison -s compile, ROADMAP §4 rule 3). Sweep 43/43 green.
+  Capture eyeballed: `CAP_SHOT=hole tests/_cap_fx.gd` — hole + 6 darts render correctly.
+- **Next (quick-win shortlist order):** #15 archetypes (miner / shield-bearer / zigzagger,
+  S each, proven G4.1 pattern), then #8 perfect-deflect parry, #12 level-up choice card.
 - The roadmap is now a **per-system evaluation matrix** (ROADMAP §2) covering systems 1–37
   with complexity ratings and effort/impact-tagged enhancements, plus a **quick-win
   shortlist** (§3). User's plan: walk 1–37 slowly, polish + enhance each system one at
