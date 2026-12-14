@@ -26,9 +26,14 @@ Read this first after a context reset.
   benign noise: b12/b14 Nil-fixture SCRIPT ERRORs + nebulae save_png-null in
   headless — all pre-existing, tests pass through them.
 - Capture scripts: tests/_cap_powjump.gd -> tests/out/cap_powjump_{pow,jump}.png.
-  Hop A/B pixel probe (cap_hop_a_grounded/b_apex) was INCONCLUSIVE (teal
-  threshold caught star noise) — user to eyeball hop height in-game; HOP_PX
-  is the knob.
+- **BUGFIX (same day, user report "ship isn't actually jumping"):** world3d's
+  entity sync DROPPED the `off` vector in the mode_3d branch
+  (`(w + cam.basis*off) if not mode_3d else (w + UP*lift)`) — the hop arc and
+  all pickup bobs (shard/fuel/powerup, ±3-5px) were computed but never
+  rendered in the 3-D rig. Fixed: mode_3d branch now adds `off` (already in
+  world units, Y-up). New guard `tests/_check_hop3d.gd` (headless, measures
+  ship proxy Y grounded vs apex: 0.10 -> 0.439, lift 0.339 ~= HOP_PX*FLOOR_S).
+  HOP_PX is still the height knob if the user wants it bigger.
 - User confirmed wall brightness reads fine 2026-12-14 (closes the open item
   below).
 

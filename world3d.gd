@@ -1204,8 +1204,12 @@ func _sync_entity_proj() -> void:
 		# a flat exchange of stickers on the floor.
 		if mode_3d and (kind == "bullet" or kind == "ebullet"):
 			lift += 0.05 if kind == "bullet" else 0.025
+		# 2026-12-14 thruster-jump fix: mode_3d used to DROP `off` entirely
+		# (only the 2-D camera-basis path applied it), so the ship's hop arc was
+		# computed but never rendered in the 3-D rig. `off` is already in world
+		# units here (arena px * FLOOR_S), Y-up - add it to the seated position.
 		mi.global_position = (w + cam.basis * off) if not mode_3d \
-				else (w + Vector3.UP * lift)
+				else (w + Vector3.UP * lift + off)
 		mi.basis = rot.scaled(Vector3.ONE * k)
 		# G3.7: the sigil rig rides the proxy transform automatically (children);
 		# only spin/colour/state need driving from the boss itself.
