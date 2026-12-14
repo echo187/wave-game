@@ -63,6 +63,12 @@ func _exit_tree() -> void:
 	if game != null and game.world3d != null:
 		game.world3d.unregister_entity(self)
 
+# 2026-12-14 thruster fix: altitude (arena px) the hull had when this shot
+# was fired. While the ship hops/hovers the 2-D sim never moves, so without
+# this the 3-D head would streak out from UNDER the lifted hull. Kept for
+# the whole flight - the bolt keeps the altitude it left the ship at.
+var lift_px := 0.0
+
 func proxy_px() -> float:
 	# P2: 3-D floor camera sits ~10 units away; the old 10-12px values were
 	# near-invisible at that distance (chaser reads at 68px ~40 screen px).
@@ -70,7 +76,9 @@ func proxy_px() -> float:
 	# reads as a solid energy head. Charge bolts stay the heaviest.
 	match type:
 		"charge":
-			return 52.0
+			# 2026-12-14 (user: "charge shot graphics a bit bigger"): 52 -> 64,
+			# ~23% heavier read at the floor camera without dwarfing the hull.
+			return 64.0
 		"hyper":
 			return 44.0
 		"homing_lance":
@@ -84,7 +92,12 @@ func proxy_px() -> float:
 
 func entity_visual() -> Dictionary:
 	# fast spin reads as energy; head colour is the weapon-type colour
-	return {"basis": Basis(Vector3.UP, float(Time.get_ticks_msec()) / 1000.0 * 6.0), "col": color()}
+	var v := {"basis": Basis(Vector3.UP, float(Time.get_ticks_msec()) / 1000.0 * 6.0), "col": color()}
+	if lift_px > 0.0:
+		# fired from the air: ride the shared "off" contract (arena px, Y-up)
+		# so the 3-D rig seats the head at the hull's altitude, not the floor.
+		v["off"] = Vector3(0.0, lift_px, 0.0)
+	return v
 
 func _draw() -> void:
 	# G3.3b: the 3-D octa proxy owns the head; 2-D keeps only the soft trail

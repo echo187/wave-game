@@ -1,6 +1,16 @@
 # Wave Game — Session State
-Last updated: 2026-12-14 (thruster hover + slam shipped; HOP_PX now 75; commit b150509 + thrust commit).
+Last updated: 2026-12-14 (chain v2 + airborne bolt origin + bigger charge bolt).
 Read this first after a context reset.
+
+## BULLET VISUALS, 2026-12-14 (part 3)
+- **Airborne fire origin**: projectiles carry `lift_px` (arena px) stamped at
+  spawn from `player.air_h` in all three player-shot paths (`add_bullet`,
+  `fire_charge`, `_add_boss_bullet`); `entity_visual()` emits it as `"off"`
+  so the 3-D head leaves the lifted hull and keeps that altitude for the
+  flight. 2-D hit logic untouched. Grounded shots carry zero (no `off` key).
+- **Charge bolt bigger**: proxy_px 52 -> 64 (~23%) per user ask; knobs are
+  the match table in projectile.gd `proxy_px()`.
+- **Tests**: new tests/_test_bulletvis.gd — 6 checks, 0 fails.
 
 ## THRUSTER HOVER + SLAM, 2026-12-14 (part 2)
 - **One SPACE press routes by state** via `player.thrust_press()` (returns

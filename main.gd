@@ -2289,6 +2289,7 @@ func _add_boss_bullet(x: Vector2, ang: float, t: String, dm: float) -> void:
 	b.type = t
 	b.weapon_id = player.equipped_weapon
 	b.game = self  # G3.3b: 3-D proxy registration back-ref
+	b.lift_px = player.air_h  # fired mid-hop/hover: head leaves the lifted hull
 	# R8 speeds: lances 15, void cores crawl, beams lumber, the rest run
 	var spd := 19.0
 	if t == "homing_lance":
@@ -2433,6 +2434,7 @@ func fire_charge() -> void:
 	b.position = nose
 	b.type = "charge"
 	b.game = self  # G3.3b: 3-D proxy registration back-ref
+	b.lift_px = player.air_h  # fired mid-hop/hover: head leaves the lifted hull
 	b.vel = Vector2.from_angle(a) * 26.0
 	b.dmg = int(ceil((14 + player.level * 2) * player.damage_mult * player.dmg_mult()))
 	b.life = 90
@@ -2454,6 +2456,7 @@ func add_bullet(x: Vector2, ang: float, t: String, dmg_override: float = -1.0) -
 	b.type = t
 	b.weapon_id = player.equipped_weapon
 	b.game = self  # G3.3b: 3-D proxy registration back-ref
+	b.lift_px = player.air_h  # fired mid-hop/hover: head leaves the lifted hull
 	# R8: lattice beams crawl, void orbs drift, everything else runs
 	var sp := 18.0 if t == "normal" else (12.0 if t == "lattice_beam" else (14.0 if t == "null_void" else 22.0))
 	b.vel = Vector2.from_angle(ang) * sp
