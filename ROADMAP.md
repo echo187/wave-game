@@ -1,4 +1,4 @@
-# Sacred Geometry — Development Roadmap (v16 — slim, 2026-12-10)
+# Sacred Geometry — Development Roadmap (v17 — slim, 2026-12-14)
 
 > **START HERE (next session):** §FORWARD ROADMAP at the bottom of this file +
 > SESSION.md. P1–P8 all SHIPPED (3-D conversion + perf done); the content track
@@ -208,7 +208,7 @@ No known bugs outstanding. R1/R2 numbers still want a live playtest sign-off (D2
 
 ---
 
-## 1. System census (1–34) — current state (2026-12-13, post-B1/B2/B3/B4/B4b/B8/L1/M1)
+## 1. System census (1–37) — current state (2026-12-14)
 
 ### Tier 0 — Foundation (5)
 | # | System | Files | State | Notes |
@@ -268,180 +268,104 @@ No known bugs outstanding. R1/R2 numbers still want a live playtest sign-off (D2
 | 33 | Adaptive heat layer | `main.gd`, `tools/gen_music_heat.py` | 🟢 | **M1 (2026-12-13)**: `movement_{1,2,3}_heat.wav` stems (phase-locked to base), danger = foes/14×0.55 + lost-shield×0.45, Schmitt trigger (≥0.55 in / ≤0.30 out, 1.6 s ramp); region 0 stemless → off |
 | 34 | Bus mixing + ducking | `audio_bus.gd`, `main.gd` | 🟢 | **B2**: Master/Sfx/Music buses; ducking rides `music_bus_db()` so slider moves mid-duck persist |
 
+### Tier 1b — Added 2026-12-14 (35–37)
+| # | System | Files | State | Notes |
+|---|---|---|---|---|
+| 35 | Thruster chain (hover / boost / SPACE jump) | `player.gd`, `main.gd` | 🟢 | keybind scheme v4; hover fuel drain; jump = burst impulse |
+| 36 | Singularity black hole powerup | `blackhole.gd` (84 L, self-driven) | 🟢 | "hole" drop, pull r=300, collapses ~2.2 s, consumes ships+bullets |
+| 37 | Tutorial hint system | `main.gd` TUT_CARDS, `hud.gd`, `meta.tut_seen` | 🟢 | one-time cards (thruster/weapon/energy/fuel/pow/hole), world freezes while up, key-only dismiss + 0.8 s grace, toggle row + NEW GAME hidden key |
+
 Superseded: the pre-2026-12-13 29-row census (kept in git history); ghost replay parked (needs deterministic sim, B9); parked ideas: level-completion transition, boss-weapon sigil drops; D2 live playtest sign-off open.
 
-## 2. Planned work
+## 2. System evaluation & enhancement matrix (v17, 2026-12-14)
 
-**Work order (head of queue first):**
+Walk 1–37 one at a time. **Complexity** = cost to safely *change* the system:
+`S` = small/self-contained · `M` = multi-file or state-touching · `H` = big file
+(main.gd 3,924 / world3d.gd 2,590 / hud.gd 1,774) or perf-sensitive.
+Enhancements are tagged **[E = effort S/M/L · I = impact H/M/L]**; ★ = quick win.
 
-| # | Item | C | W | Status |
-|---|---|---|---|---|
-| — | ~~R1~~ dual shields (aegis + hold-RMB deflector) | M | HIGH | ✅ 2026-12-10 |
-| — | ~~R2~~ chrono toggle + bigger pool (180/20/16) | S | MED | ✅ 2026-12-10 |
-| — | ~~R5a~~ weapon selector fix (live-player equip) | M | HIGH | ✅ 2026-12-10 |
-| 4 | ~~R4~~ essence rebalance + sinks | M | HIGH | ✅ 2026-12-10 |
-| 5 | ~~R5b~~ boss-weapon unique fuel (table-driven) | M | HIGH | ✅ 2026-12-10 (+R5c) |
-| 6 | ~~R8~~ boss overhaul + 5 new bosses | L-XL | HIGH | ✅ 2026-12-10 (b157fbe) — verified green 2026-12-12 |
-| 7 | **M1** adaptive music intensity (normal waves) | M–L | MED–HIGH | open — biggest presentation gap |
-| — | ~~R3~~ high score derived from slots + autosave | S | HIGH | ✅ 2026-12-10 |
-| — | ~~R6~~ mouse menus + themed cursor + wheel/RMB | M | MED | ✅ 2026-12-10 |
-| — | ~~R7~~ Controls remapping + slot-based secondaries | L | HIGH | ✅ 2026-12-10 |
+### Tier 0 — Foundation
+| # | System | Cx | Enhancements [E·I] |
+|---|---|---|---|
+| 1 | Autoloads | S (global) | save-watchdog / crash-safe restore [M·M] · autoload config validation at boot [S·S] |
+| 2 | Save/load + migration | M | rotating backup slot (last-good copy) [S·M]★ · corruption diff report on load [M·L] |
+| 3 | Remapping / controls | M | gamepad bind pass [M·H]★ · input-profile presets (kbd / mouse+kb / pad) [M·M] |
+| 4 | Settings (graphics+audio) | M (UI lives in main.gd) | extract settings UI into its own script (debt that unblocks #30) [M·M] · remember per-monitor fullscreen bounds [S·L] |
+| 5 | Test harnesses (43 suites) | S | single runner script w/ per-suite timeout + summary line [S·M] · capture-harness registry doc [S·S] |
 
-### M1 — Adaptive music intensity during normal waves · C M–L · W MED–HIGH
+### Tier 1 — Player & core combat
+| # | System | Cx | Enhancements [E·I] |
+|---|---|---|---|
+| 6 | Movement / dash | M–H (core feel) | input buffering + coyote-time polish [S·M] · gamepad move (pairs #3) [M·H]★ · 8-way dash aim indicator [S·L] |
+| 7 | Weapons (4 modes + charge) | H | weapon mastery XP per run [M·M] · alt-fire variants (burst/charge mods) [M·H] · per-weapon muzzle FX pass [S·M] |
+| 8 | Dual shields | M | **perfect-deflect parry**: deflect inside the flash window reflects enemy bullets [M·H]★ · shield-break slow-mo beat [S·M] |
+| 9 | Stamina | S | regen-rank meta upgrade (ties #22) [S·M] |
+| 10 | Chrono bullet-time | M | kill-streak refunds drain [S·M] · time-trail visuals [S·L] |
+| 11 | Phantom phase shift | M–H | near-miss phase meter (graze to bank charges) [M·M] · phantom volley aim upgrade [M·M] |
+| 12 | XP / leveling | S | **level-up choice card**: pause + pick 1 of 3 run buffs [M·H]★ |
+| 13 | Mods (12) | M (data-driven) | synergy tags + tooltip matrix [S·M] · rare 4th-slot mod drop [M·M] |
+| 14 | Lives / continues | S–M | last-life adrenaline aura (slight slow + dmg boost) [M·M] |
 
-Boss themes with phase crossfades already shipped (6c). Missing piece: the region/ambient
-tracks are static during normal waves — no danger-driven intensity. Plan: layered stems per
-region (calm / combat / danger), crossfade on enemy count + player HP + boss presence; needs
-user volume control first-ish (see backlog B2) and care in `main.gd` (boundary refactor B12).
-Supersedes v5 item 7 (MIDI-style music) and v7 T2; original specs in `roadmap-old.md`.
+### Tier 2 — Enemies & director
+| # | System | Cx | Enhancements [E·I] |
+|---|---|---|---|
+| 15 | Enemy archetypes ×10 | **S each** (70–135 L scripts, proven G4.1 pattern) | new archetypes: zigzagger / miner (lays mines) / shield-bearer [S·H]★ each · elite tinted variants w/ affix [M·H] |
+| 16 | Bosses ×8 | M each (boss_base 311 + ~120/script) | NG+ boss affixes [M·H]★ · death cinematic beat (0.3 s slow-mo + shard burst) [S·M] · name-card on entrance [S·M] |
+| 17 | Wave director | M (spawn_director 201 + main glue) | soft dynamic difficulty band (rubber-banding) [M·M] · pacing debug overlay [S·L] |
+| 18 | Set pieces ×7 | S–M (table-driven rows) | new pieces: ambush-warp / mini-rush / cache-vault [S·M–H]★ each |
+| 19 | Enemy bullets | S | reflectable bullets (pairs #8 parry) [M·H] · Hyper density patterns [M·M] |
 
-### ~~R1 — Shield rework~~ · ✅ SHIPPED 2026-12-10 (dual shields — supersedes Option A)
+### Tier 3 — Economy & progression
+| # | System | Cx | Enhancements [E·I] |
+|---|---|---|---|
+| 20 | Essence shards | S (91 L) | magnet-radius meta rank [S·M] · pickup streak bonus [S·M] |
+| 21 | Powerup drops ×9 | S–M (201 L, tiered) | new types: orbital drone / static field [S·M] each · tier visual variants [S·L] |
+| 22 | Meta shop ×12 + ARSENAL | M (hud.gd) | rotating stock / sale rows [S–M·M–L] · slot-locker for favorite builds [M·M] |
+| 23 | Score / records / stats | S (207 L) | end-of-run summary screen w/ sparkline [M·M] · PB toast [S·L] |
+| 24 | Difficulty / Hyper / Overclock | M | **overclock essence sink** (spend tokens on run perks) [M·H]★ · custom challenge rules [L·M] |
 
-User direction turned the single-pool Option A into a **dual shield system**:
+### Tier 4 — Presentation / 3-D stack
+| # | System | Cx | Enhancements [E·I] |
+|---|---|---|---|
+| 25 | Fx3d renderer | H (1,047 L, perf) | distance LOD for cages [M·M] · perf/wireframe mode toggle [S·L] |
+| 26 | Camera & juice | H (main + world3d) | boss-scale FOV shifts [S·M] · idle camera breathing [S·L] |
+| 27 | Particles | S to touch / L to refactor | budget-aware quality presets [S·M] |
+| 28 | Background + regions | S–M | per-region hazard props (ice drift, asteroids) [M·M] · wormhole-tinted bg per region [S·M] |
+| 29 | Post-processing | M | damage vignette pulse [S·M] · boss-phase chromatic kick [S·L] |
+| 30 | HUD + 8 screens | H (1,774 L) | split settings/shop into sub-scripts (enables #4) [L·M] · minimal-HUD toggle for shots [S·L] |
 
-- **AEGIS** — the small always-on pip shield: base 3, slow trickle recharge (1 pip / 4s,
-  140f with the AEGIS mod). The old `+(level-1)` growth is gone (**F1 fixed**; LV14 stays 3).
-- **DEFLECTOR** — the powerful front shield, **HOLD RMB** (default, via Controls/R7) to
-  project a **±75° frontal arc**. Base 6 charges; each frontal hit absorbed costs 1 charge
-  (the enemy still dies, **no i-frames, combo survives** — a successful block, not a hit).
-  Hits from behind/broadside fall through to the aegis. Recharge is slow (1 charge / 5s,
-  200f with AEGIS) and runs **only while not projected** — tap-blocking beats tanking.
-- **Scaling**: HULL PLATING grows both pools (+1/rank; glass −1 / heavy +2 on both);
-  `shield_bonus` feeds both (deflector ×2). Level-up / respawn / continue refill both;
-  shield + health pickups grant +1 aegis and +2 deflector charges.
-- keybinds.json migrates **v2 → v3** (an empty shield binding claims RMB; everything else survives).
-- HUD: amber DEFLECTOR bar + "HOLD RMB" hint above the bottom-left panel (white-hot pulse while
-  projected); the ship draws a bright amber frontal arc; pip row relabeled AEGIS.
-- Verified: `tests/_test_shield.gd` 16/16 (incl. live enemy/bullet absorption and the
-  behind-you fall-through), `_test_controls.gd` + v3-migration checks, mods + chrono green.
-- **Same-day drain follow-up (see §0)**: hold-drain 0.45/s (full bar ≈ 13 s, HULL slows it),
-  burn-out drops the arc + red-flash warning, wave-wall grind fixed (1 pip + 1 cell shattered),
-  and the **int-truncation instant-empty bug fixed** (`proj_hp` is float; `mini`→`minf`).
-  Suite now 21 checks, zero flakes (dynamic-frame style).
+### Tier 5 — Audio
+| # | System | Cx | Enhancements [E·I] |
+|---|---|---|---|
+| 31 | SFX (procedural) | S (286 L) | positional stereo pan [S·M] · UI family (hover/click) [S·L] |
+| 32 | Music | M (gen pipeline) | handmade movement-0 stem for region 0 [M·M] |
+| 33 | Adaptive heat layer | S–M (shipped M1) | tuning pass w/ playtest [S·L] |
+| 34 | Bus mixing | S (87 L) | SFX sidechain duck under boss stingers [S·L] |
 
-### ~~R2 — Chrono: toggle instead of hold, bigger pool~~ · ✅ SHIPPED 2026-12-10
+### Added 2026-12-14
+| # | System | Cx | Enhancements [E·I] |
+|---|---|---|---|
+| 35 | Thruster chain | M (recent, player+main) | air-control tuning pass [S·M] · plume FX region-tinted [S·M] · fuel-saver mastery rank [M·M] |
+| 36 | Singularity black hole | **S** (84 L, self-driven — ideal sandbox) | infall audio + entity stretch FX [S·M] · **enemy flee-the-hole AI** [S·H]★ · meta: pull-radius/rank upgrades [S·M] |
+| 37 | Tutorial hints | M (hud draw + save) | polish batch: slide/fade anims [S·M] · "hint n of m" counter [S·M] · re-read screen for seen cards [S·M] · always-visible toggle row on NEW GAME [S·M]★ · re-trigger after 2 wipes on a wave [S·M] · card pacing (never mid-boss) [S·M] · keycap glyphs [S·M] |
 
-- **F = toggle**: press ON (drains), press again OFF; auto-OFF at 0 via Controls `just_pressed`.
-- **Bigger meter**: base 100 → **180**, drain **20/s**, full bar ≈ **9 s**; recharge 9 → **16/s**
-  (scaled with the pool — see session addendum). Energy pickup 40 → **72**.
-- RMB mirror **removed** (`_mouse_button` chrono branch deleted); chrono = `[F]` only, remappable.
-- keybinds.json migrated v1 → v2 (mouse entries dropped from chrono on load).
-- Verified by `tests/_test_chrono.gd` (8/8) + updated `_test_controls.gd`.
+## 3. Quick-win shortlist (cheap × high impact) — suggested walk order
 
-### ~~R4 — Essence economy rebalance + new sinks~~ · ✅ SHIPPED 2026-12-10
+1. **#36 black hole**: flee-AI + infall audio — brand-new system, S effort, huge feel [S·H]
+2. **#15 archetypes**: miner / shield-bearer / zigzagger — proven pattern, S each [S·H]
+3. **#8 parry**: perfect-deflect window reflects bullets — pairs with #19 [M·H]
+4. **#12 level-up choice card** — the strongest new-player hook [M·H]
+5. **#24 overclock sink** — closes the open-economy loop [M·H]
+6. **#37 tutorial polish batch** — 7 small cards-of-work, big onboarding payoff [M·H]
+7. **#18 set pieces ×3** — table-driven, S each [S·M–H]
+8. **#3+#6 gamepad** — one pass through Controls unlocks pad play [M·H]
+9. **#16 boss affixes (NG+)** — replayability, rides B6 [M·H]
+10. **#2 backup save slot** — cheap insurance for the save system [S·M]
 
-Original spec (kept for reference): · C M · W HIGH
-
-- **Income down** (F4: catalog fully bought ~wave 15): shard level-scaling +10%/lvl → +5%/lvl
-  (or flat); enemy payouts trimmed ~30–40%; attunement +15%/rank → +10%/rank.
-- **Costs up**: `base × (rank+1)` → `base × (rank+1)²`, bases ~1.5× → catalog ≈ 15–20k.
-- **Sinks**: ship now = boss-weapon fuel (R5b) + extended upgrade ranks (HULL 3→5, DAMAGE 4→6,
-  gated by wave/level) + essence-bought game-over continues. Follow-ups: consumables,
-  cosmetics, overclock tokens (full brainstorm in `roadmap-old.md`).
-
-### ~~R5 — Boss weapon selector fix + unique fuel~~ · ✅ ALL SHIPPED 2026-12-10 (R5a + R5b + R5c)
-
-- **R5a fix first** (F5) — **DONE 2026-12-10**: live push added in `_handle_weapons_acts` (main.gd) — equip now writes `player.equipped_weapon` immediately, run-start copy unchanged; repro+verification in `tests/_test_weapons.gd` (18 checks: run-start copy, mid-run equip via the real menu path, per-weapon bullet count/type/weapon_id, default fallback). Full sweep green (`_test_driver` has a PRE-EXISTING parse error at line 27, not in the §4 list; `_test_shield` flake-watched: 1 load-induced fail, 5/5 clean reruns).
-- **R5a original spec** (F5): menu equips write `Meta.equipped_weapon` but firing reads
-  `player.equipped_weapon`, copied only at run start. Push equips into the live player
-  immediately (equip + run start), and verify at runtime that `weapon_id` actually changes
-  bullet behaviour in `projectile.gd`/fire code — runtime repro is step 1.
-- **R5b fuel** (unique per weapon): TWIN FANG → Fang Cells, NOVA BURST → Nova Charges,
-  HOMING LANCE → Lance Cores. Guaranteed drop burst from that boss's kill (+ small elite
-  chance); essence-bought shop rows; 1 fuel/volley, at 0 fall back to default blaster;
-  persisted in meta slots. HUD fuel counter by weapon name. Build **table-driven**
-  (fuel → weapon → drop source → price) so R8's 5 weapons are pure data. Balance: keep 2×
-  boss bonus; fuel makes spam costly. (D3 open: starting grant, burst size, prices.)
-
-### ~~R8 — Boss roster expansion: 5 new bosses + overhaul~~ · ✅ SHIPPED 2026-12-10 (b157fbe)
-
-**Shipped**: `boss_base.gd` shared brain + boss_hydra/titan/prism/choir/monolith.gd; 8
-BOSS_WEAPONS ids + FUEL_ROWS rows; spawn/pattern/fire-match arms wired in main.gd;
-`tests/_test_r8_bosses.gd` (fuel-table consistency, per-boss patterns/2× identity, elite
-form, starter packs) green — re-run verified 2026-12-12. Original spec follows.
-
-Depends on R5a/R5b + R4 + R7. First step: extract a **shared boss base class** (phase /
-pattern / telegraph / drops) from the 3 existing bosses so all 8 share one brain; per-boss
-behavior scripts only. Each new boss: unique Fx3d geometry identity, 3 phases × 4 patterns,
-telegraphs, arena tint + music cue, elite form for the post-wave-15 pool, unique weapon with
-its own fuel (R5b data row), essence-buyable in hangar. Placeholder lineup: Fractal Hydra,
-Lattice Titan, Vortex Prism, Shard Choir, Monolith Null. Extend `tests/` boss determinism +
-`_cap*` capture per boss.
-
-### G4 — Everything exists in 3-D (flat-layer conversion) · C L · W HIGH · open
-
-User order 2026-12-10: "converting this game and all its assets, background, everything so
-that it exists in this 3-D plane." Audit result: the world3d.gd stage (camera, key/fill
-lights, stars, nebulae, arena rim) + every gameplay entity proxy are already real 3-D, and
-the 2-D gradient backdrop is retired. What still floats as flat 2-D *above* the 3-D scene:
-
-- **G4a — particles → 3-D** · ✅ SHIPPED 2026-12-10: `world3d` pools all particles
-  into two additive MultiMeshes (disc billboards for dots/trails/spark-streaks,
-  annulus for shockwave rings), packed onto the gameplay plane every frame via
-  `arena_to_world`; fades premultiplied into instance RGB; 2048+160 capacity.
-  2-D `_draw` kept as the no-world3d fallback. Verified: `tests/_cap22.gd`
-  capture + T1–T6 suite green.
-  `particle.gd` (dots/trails/sparks/rings, `_draw` circles &
-  arcs) → pooled billboards in `world3d` (disc-texture MultiMesh for dots/trails/sparks,
-  annulus for rings, additive + bloom-friendly, per-instance color+scale). 2-D sim (pos/vel/
-  life) unchanged so tests stay green; `_draw` kept only as the no-world3d fallback.
-- **G4b — atmosphere → 3-D**: `atmosphere.gd` foreground veils + boost warp streaks →
-  real 3-D geometry streaming past the gameplay plane.
-- **G4c — WaveWall**: the last 2-D entity ("cell barrier by design"). Decide: real 3-D
-  wall grid on the plane, or keep 2-D with a written rationale.
-- **G4d — main.gd flat effects**: trails/rings/flash layers drawn on the 2-D world canvas
-  → 3-D (screen shake & hit-stop are camera/sim effects and stay as-is).
-- **G4e — retire the 2-D world canvas**: once nothing world-space draws in 2-D, the world
-  layer's z-stacking goes away; 3-D becomes the primary render surface. Bullet-time grade
-  (`bullet_time.gdshader` SubViewport) retargets to the 3-D output. HUD/menus stay a 2-D
-  overlay by design (Max Payne rule).
-
-Invariant: simulation stays 2-D internally (determinism tests, capture scripts, and game
-feel untouched). Order: G4a → G4b → G4c → G4d → G4e.
-
-### Decisions log
-
-- **D1 ✅** shield Option A: hits while projected consume 1 pip + i-frames; no can't-fire tradeoff.
-- **D1b ✅** pool = base 6, cap 9, no level scaling; difficulty `shield_bonus` kept.
-- **D4 ✅** cursor: cyan aim-crosshair motif — **shipped with R6**.
-- **D5 ✅** high score derived from slots — **shipped with R3**.
-- **D2 ✅** chrono numbers SHIPPED as proposed (180 / 20 per s / ~9 s, recharge 16) —
-  **live playtest sign-off 2026-12-13: "feels great"** (user, post-backlog build).
-- **D3 ⏳** fuel economy (starting grant, burst size, price/10 units) — settle when R5b is built.
-
-### Code findings still live (full F1–F7 table in `roadmap-old.md`)
-
-- ~~**F1** unbounded shield scaling~~ → **resolved by R1**. ~~**F2** chrono hold-only, 100 pool~~ → **resolved by R2**.
-- ~~**F4** essence income outruns ~3,840 catalog~~ → **resolved by R4** (2026-12-10). ~~**F5** equip never reaches live player~~ → **resolved by R5a**.
-- (F3 high score, F6 hardcoded keys, F7 keyboard-only menus — all resolved by R3/R7/R6.)
-
----
-
-## 3. Open backlog (consolidated from v7 T-items / v5 / v6 — details in `roadmap-old.md`)
-
-| # | Item | C | I | Notes |
-|---|---|---|---|---|
-| B1 | Powerup tiers / rarity | M | Med | 8 flat types; rarity colors ×2/×3/×5, stacking caps, epic = boss-only (v7 T4) |
-| B2 | Audio volume sliders | S | Med | Music/SFX/Master → `settings.json`; pairs with M1 (v7 T6) |
-| B3 | Enemy archetypes 8–10 | S each | Med-H | orbiter / sniper / splitter-mini / decoy — proven G4.1 harness (v7 T7) |
-| B4 | Set-piece vocabulary | S-M | Med | pincer / essence rain / duel / clockwork — `setpiece_script` rows (v7 T8) |
-| B5 | Stamina rebalance | S | L-M | drain² speed-scaled or burst-dash (v7 T9) |
-| B6 | NG+ / endless scaling | M | Med | needs B7 first (v7 T10) |
-| B7 | Save schema versioning | S | Low* | *gates B6/B8; `"ver": N` + migration chain (v7 T5) — do before either |
-| B8 | Achievements / run stats | M | L-M | needs B7 (v7 T11) |
-| B9 | Colorblind palettes | S | Low | 2–3 presets in settings (v7 T12; also v5 settings remainder) |
-| B10 | SFX variation pools | S | L-M | pitch/texture variants per boom/pickup (v7 T13) |
-| B11 | Shield system depth | S-M | Med | overshield / shield slam / last-stand — pairs with R1 + B1 (v7 T14) |
-| ~~B12~~ | ~~`main.gd` boundary refactor~~ **DONE 2026-12-13** | — | — | Shipped as the *brain split*: `spawn_director.gd` (ambient pool gates, setpiece pool/tables/banner copy, weighted pick) + `music_director.gd` (danger formula, Schmitt trigger, movement map, heat-target decision, MUSIC/HEAT constants). `main.gd` keeps all state + tick loop and its old methods/constants are thin delegators/aliases (`SETPIECES`, `MUSIC_VOL`, `HEAT_*`), so every call site and all 38 suites were untouched. Full state ownership move rejected: tests hold ~150 direct `main.<music state>` refs and GDScript has no property forwarding. `_test_b12.gd` 41/41; main.gd 3,814 → 3,672 lines. |
-| B13 | Map / progression system | M | Med | ✅ DONE 2026-12-13 — radar already existed; shipped the run track (region-cycle timeline + boss-charge bar + NG+ door) (v5 item 8) |
-| B14 | New enemy families | M | Med | torus / stellated forms (v5 P2) |
-| B15 | Test re-runs | S | — | ~~full headless suite after R6 + slot tests~~ **DONE 2026-12-10** (R2 session): full sweep green; slot semantics covered in `_test_controls.gd` |
-
-Graphics items G0–G3 are complete or superseded by the G3 true-3-D sweep (2026-12-09);
-G1.1 depth layers / G1.2 reflections are moot now that entities render in real 3-D.
-All graphics checklists preserved in `roadmap-old.md`.
-
----
+### Still-open roadmap items (pre-v17)
+- **G4** full 3-D conversion of everything · C L · W HIGH · open
+- **D2** live playtest sign-off · open
+- Ghost replay — parked (needs deterministic sim)
 
 ## 4. Verify — how testing is done (read before writing any test)
 Headless capture per `SESSION.md` (`_cap.gd` + `--script`), PNG ≈190KB+ = real render. All scripts parse clean before a capture run.
