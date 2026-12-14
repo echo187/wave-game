@@ -1,12 +1,54 @@
 # Wave Game — Session State
-Last updated: 2026-12-13 (B11 DONE — both parts; "do all of it" backlog run in progress).
+Last updated: 2026-12-13 (B6 DONE — both parts; "do all of it" backlog run in progress).
 Read this first after a context reset.
 
 ## BACKLOG RUN 2026-12-13 (user: "lets do all of it") — IN PROGRESS
-Order of attack: B10 ✅ → B5 ✅ → B9 ✅ → B11 ✅ → B6 → transitions+sigil drops →
+Order of attack: B10 ✅ → B5 ✅ → B9 ✅ → B11 ✅ → B6 ✅ → transitions+sigil drops →
 B14 → B13 → B12 (only if main.gd still sane) → D2 live playtest (user).
 Ghost replay stays parked (needs deterministic sim — document plan, don't
 half-build).
+
+### B6 — NG+ / endless scaling: DONE (2026-12-13, commits 1489d3e + a7393bf)
+**Part 1 — endless elites** (1489d3e): from L20 ordinary spawns roll ARMORED
+(2x hp, ember tint) or CHAMPION (1.3x hp, +25% speed, gold tint); chance
+10%+2%/lvl cap 50% (`elite_chance/roll/tint` pure helpers in game_constants,
+`elite_force` test hook); both pay double essence via `shard_base` x2.
+Mechanical `elite_kind`/`elite_speed` vars on all 14 archetypes (default 1.0 =
+no behavior change); tint bakes at the `world3d._ent_mat` chokepoint (one line,
+rides the B9 palette seam); gold ring + once-per-run toast from main; roll
+happens BEFORE `add_world` so tint is right at proxy registration.
+**Deferred (documented in code):** armored hitbox growth — `hit_radius()` is a
+hardcoded per-archetype method, not a field; tint + hp carry elite identity.
+
+**Part 2 — ascension / NG+** (a7393bf):
+- `game_constants.gd`: `ng_plus` var + `ng_mult(ng, key)` PURE (enemy_hp
+  +35%/lvl, essence +20%/lvl, spawn_rate -6%/lvl floor 0.6 — NOTE spawn_rate
+  multiplies the spawn INTERVAL, lower = denser), `can_ascend(level)`,
+  NG_MAX 9, NG_FROM_LEVEL 20; folded into `total_mult` (single seam, zero
+  call-site churn). Unknown keys = 1.0: lives/continues/speed never bend.
+- `meta.gd`: `ng_plus` rides the save — **SAVE_VER 1 → 2** (migration is the
+  generic tagging loop; missing field defaults 0 in `_apply`, junk keeps ours,
+  over-cap clamps). `ascend(game)` guards on META's own ng_plus (NOT
+  Game.can_ascend — Game.ng_plus is only the mirrored copy; caught by test).
+  `new_game()` wipes it. Resets continues_bought/active_slot/autosave_lane.
+- `main.gd`: `Game.ng_plus = Meta.ng_plus` in start_game (mirrors onto the
+  multiplier path; _apply→start_game covers the load path too). Pause menu
+  gains "ascend" after "new_game": denial toasts fire on FIRST press (cap /
+  below floor), legal ascends take the two-press confirm, then
+  `Meta.ascend(self)` + level_up + gold toast + `start_game()`.
+- `hud.gd`: ASCEND row label; pause status line wears `NG+n` when > 0.
+- Tests: `tests/_test_ng.gd` — 37 checks green. `_test_save_ver.gd` had two
+  hardcoded migration targets (1) → now `SV` (schema bump fallout, expected).
+- Sweep after part 2: save_ver/b6/highscore/economy/continue/controls/
+  settings/mods/stamina/combo/palette/pacing/weapons/b11/slam all exit 0.
+
+**Pre-existing flake (NOT a B6 regression):** `_test_shield` "chaser destroyed
+by deflect" fails ~30% on clean HEAD (bisected 2/4 at 63b633d before B6 edits).
+Likely the frame-window timing quirk documented in the test — worth a look
+when something touches _test_shield.
+
+**Harness note:** under `-s` runs, vars fetched via `root.get_node("Game")`
+are VARIANTS — `var x := g.some_string` fails to infer; annotate explicitly.
 
 ### B11 — shield depth: DONE (2026-12-13, commits 91263bd + next)
 **Part 1 — overshield + last stand** (91263bd):
