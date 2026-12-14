@@ -622,11 +622,54 @@ func _draw_menu_shop() -> void:
 	_center(f, cx, 172.0, "ESSENCE   %d" % Meta.essence, 24, eg)
 	_center(f, cx, 172.0, "ESSENCE   %d" % Meta.essence, 24, Color(0.85, 0.95, 1.0))
 	var list := Meta.UPGRADES
-	var y := 224.0
+	var forge: Array = game._forge_rows()
 	var row_h := 45.0
+	var n_fuel := Game.FUEL_ROWS.size()
+	# Layout pre-pass (2026-12-14): the shop outgrew one screen, so content now
+	# scrolls under the fixed header/footer. Row baselines are unscrolled; the
+	# draw pass below offsets everything by `sc`.
+	var yu0 := 224.0
+	var cur := yu0 + list.size() * row_h
+	var fu0 := -1.0
+	if n_fuel > 0:
+		fu0 = cur + 40.0
+		cur = fu0 + n_fuel * row_h
+	var fo0 := -1.0
+	if not forge.is_empty():
+		fo0 = cur + 40.0
+		cur = fo0 + forge.size() * row_h
+	var nu0 := cur + 40.0  # ARSENAL / NUKE row — always present
+	var content_bot := nu0 + row_h + 16.0
+	var view_top := 208.0
+	var view_bot := float(Game.HEIGHT) - 64.0
+	# Keep the selected row on screen; ease toward the target so wheel/keys glide.
+	var sel_i := clampi(game.shop_index, 0, list.size() + n_fuel + forge.size())
+	var sel_y := yu0 + sel_i * row_h
+	if sel_i >= list.size() + n_fuel + forge.size():
+		sel_y = nu0
+	elif sel_i >= list.size() + n_fuel:
+		sel_y = fo0 + float(sel_i - list.size() - n_fuel) * row_h
+	elif sel_i >= list.size():
+		sel_y = fu0 + float(sel_i - list.size()) * row_h
+	var target: float = game.shop_scroll
+	if sel_y - target < view_top + 26.0:
+		target = sel_y - view_top - 26.0
+	elif sel_y - target > view_bot - 26.0:
+		target = sel_y - view_bot + 26.0
+	target = clampf(target, 0.0, maxf(0.0, content_bot - view_bot))
+	game.shop_scroll = lerpf(game.shop_scroll, target, 0.45)
+	if absf(game.shop_scroll - target) < 0.6:
+		game.shop_scroll = target
+	var sc: float = game.shop_scroll
+	var y := yu0 - sc
 	for i in list.size():
 		var u: Dictionary = list[i]
 		var id: String = u["id"]
+		# cull: a row only draws when its whole band fits the scroll window, so
+		# nothing bleeds under the fixed header or footer text
+		if y - 21.0 < view_top - 4.0 or y + 24.0 > view_bot + 8.0:
+			y += row_h
+			continue
 		_hot_add(Rect2(170.0, y - 21.0, float(Game.WIDTH) - 340.0, row_h), {"list": "shop", "index": i})
 		var sel: bool = (i == game.shop_index)
 		var rk := Meta.rank_of(id)
@@ -657,10 +700,15 @@ func _draw_menu_shop() -> void:
 	# R5b: fuel rows continue the same list — buy packs of cells for the boss
 	# weapons (one cell is spent per volley; dry = the default blaster fires)
 	if not Game.FUEL_ROWS.is_empty():
-		_center(f, cx, y + 12.0, "—  FUEL CELLS  -  boss weapons burn one cell per shot  —", 14, Color(0.55, 0.7, 0.9))
+		if y + 12.0 >= view_top - 4.0 and y + 12.0 <= view_bot + 8.0:
+			_center(f, cx, y + 12.0, "—  FUEL CELLS  -  boss weapons burn one cell per shot  —", 14, Color(0.55, 0.7, 0.9))
 		y += 40.0
 		var fi := 0
 		for row in Game.FUEL_ROWS:
+			if y - 21.0 < view_top - 4.0 or y + 24.0 > view_bot + 8.0:
+				y += row_h
+				fi += 1
+				continue
 			var wid: String = str(row["id"])
 			var idx := Meta.UPGRADES.size() + fi
 			_hot_add(Rect2(170.0, y - 21.0, float(Game.WIDTH) - 340.0, row_h), {"list": "shop", "index": idx})
@@ -692,12 +740,17 @@ func _draw_menu_shop() -> void:
 			fi += 1
 	# R5c: FORGE rows — convert CELLS into per-weapon POWER / CHARGE ranks.
 	# They only exist for unlocked boss weapons and extend the same list.
-	var forge: Array = game._forge_rows()
+	# (the forge list itself is computed in the layout pre-pass above)
 	if not forge.is_empty():
-		_center(f, cx, y + 12.0, "—  FORGE  -  convert cells into weapon ranks  -", 14, Color(1.0, 0.65, 0.35))
+		if y + 12.0 >= view_top - 4.0 and y + 12.0 <= view_bot + 8.0:
+			_center(f, cx, y + 12.0, "—  FORGE  -  convert cells into weapon ranks  -", 14, Color(1.0, 0.65, 0.35))
 		y += 40.0
 		var gi := 0
 		for fr in forge:
+			if y - 21.0 < view_top - 4.0 or y + 24.0 > view_bot + 8.0:
+				y += row_h
+				gi += 1
+				continue
 			var wid: String = str(fr["id"])
 			var kind: String = str(fr["kind"])
 			var idx := Meta.UPGRADES.size() + Game.FUEL_ROWS.size() + gi
@@ -730,9 +783,47 @@ func _draw_menu_shop() -> void:
 				_diamond(560.0 + k * 18.0, y - 2.0, 5.0, pc)
 			y += row_h
 			gi += 1
+	# ARSENAL (2026-12-14): one consumable row — stocked NUKEs materialise as
+	# drops at each fresh run start (main.start_game spends Meta.nuke_stock).
+	if y + 12.0 >= view_top - 4.0 and y + 12.0 <= view_bot + 8.0:
+		_center(f, cx, y + 12.0, "—  ARSENAL  -  consumables that spawn at your next run start  -", 14, Color(1.0, 0.85, 0.3))
+	y += 40.0
+	var nidx := list.size() + n_fuel + forge.size()
+	var nvis: bool = y - 21.0 >= view_top - 4.0 and y + 24.0 <= view_bot + 8.0
+	if nvis:
+		_hot_add(Rect2(170.0, y - 21.0, float(Game.WIDTH) - 340.0, row_h), {"list": "shop", "index": nidx})
+	if nvis:
+		var nsel: bool = (nidx == game.shop_index)
+		var nmaxed: bool = Meta.nuke_stock >= Meta.NUKE_MAX
+		if nsel:
+			var nband := Color(0.09, 0.06, 0.0)
+			nband.a = 0.55
+			draw_rect(Rect2(170.0, y - 21.0, float(Game.WIDTH) - 340.0, row_h), nband)
+			_diamond(160.0, y, 6.0, Color(1.0, 0.85, 0.3))
+			_diamond(float(Game.WIDTH) - 160.0, y, 6.0, Color(1.0, 0.85, 0.3))
+		var nnc := Color(1.0, 1.0, 1.0) if nsel else Color(0.88, 0.92, 1.0)
+		draw_string(f, Vector2(192.0, y - 2.0), "NUKE", HORIZONTAL_ALIGNMENT_LEFT, 320, 18, nnc)
+		draw_string(f, Vector2(192.0, y + 16.0), "erupts: clears every ship + bullet  ·  stock %d" % Meta.nuke_stock, HORIZONTAL_ALIGNMENT_LEFT, 320, 13, Color(0.6, 0.7, 0.85))
+		var nafford: bool = Meta.essence >= Meta.NUKE_PRICE
+		var nrc := Color(1.0, 0.85, 0.3) if nafford and not nmaxed else (Color(0.5, 0.55, 0.65) if nmaxed else Color(0.9, 0.4, 0.4))
+		var nrtxt := "MAX" if nmaxed else ("BUY  %d" % Meta.NUKE_PRICE)
+		_right(f, 792.0, y - 2.0, nrtxt, 16, nrc)
+		# stock pips: one diamond per stocked nuke
+		for k in Meta.NUKE_MAX:
+			var nfilled := k < Meta.nuke_stock
+			_diamond(560.0 + k * 18.0, y - 2.0, 5.0, Color(0.2, 0.25, 0.35) if not nfilled else Color(1.0, 0.85, 0.2))
+	y += row_h
+	# Scroll thumb: the list always overflows at 12 upgrades, but keep it honest
+	if content_bot > view_bot:
+		var span := view_bot - view_top
+		var frac := span / maxf(1.0, content_bot - view_top + 40.0)
+		var th := maxf(36.0, span * frac)
+		var ty := view_top + (span - th) * clampf(game.shop_scroll / maxf(1.0, content_bot - view_bot), 0.0, 1.0)
+		draw_rect(Rect2(float(Game.WIDTH) - 16.0, view_top, 4.0, span), Color(1.0, 1.0, 1.0, 0.07))
+		draw_rect(Rect2(float(Game.WIDTH) - 16.0, ty, 4.0, th), Color(0.0, 0.8, 1.0, 0.45))
 	var c := Color(1.0, 1.0, 1.0)
 	c.a = pulse
-	_center(f, cx, y + 20.0, "%s/%s  select      %s / %s  buy      %s / ESC  back" % [Controls.key_label("move_up"), Controls.key_label("move_down"), Controls.key_label("move_right"), Controls.key_label("confirm"), Controls.key_label("hangar")], 18, c)
+	_center(f, cx, float(Game.HEIGHT) - 34.0, "%s/%s  select      %s / %s  buy      %s / ESC  back" % [Controls.key_label("move_up"), Controls.key_label("move_down"), Controls.key_label("move_right"), Controls.key_label("confirm"), Controls.key_label("hangar")], 18, c)
 
 func _draw_menu_slots(is_load: bool) -> void:
 	var f := ThemeDB.fallback_font

@@ -1,6 +1,30 @@
 # Wave Game — Session State
-Last updated: 2026-12-14 (chain v2 + airborne bolt origin + bigger charge bolt).
+Last updated: 2026-12-14 (shop scroll + buyable NUKE + wordless nuke FX).
 Read this first after a context reset.
+
+## SHOP v2, 2026-12-14 (scrolling shop + NUKE consumable, commits a2f9a62→next)
+- **Wordless nuke** (a2f9a62): the POW! pickup became a pure FX eruption —
+  `_pow_burst` kills EVERY enemy ship arena-wide + vaporises all enemy fire;
+  bosses take a 20×-tier bite instead of dying. Drop label is just `*`.
+  The comic "POW!" HUD glyph is deleted (no state, no draw code, no tests).
+- **Shop scrolling**: `_draw_menu_shop` does a layout pre-pass (unscrolled
+  row baselines yu0/fu0/fo0/nu0 + section headers), eases `game.shop_scroll`
+  toward a selection-follow target (lerpf 0.45), draws rows offset by `sc`,
+  and CULLS any row/whose band doesn't fit the window [view_top, view_bot]
+  so nothing bleeds under the fixed header/footer. Scrollbar thumb right edge.
+  `shop_scroll` resets to 0 on shop open. Wheel works free (routes via
+  move_up/down → selection follow). GOTCHA: `var x := game.some_var` fails
+  to infer (Variant) — annotate `: float` explicitly.
+- **NUKE purchase**: new ARSENAL section, last row of the shop list (index =
+  upg+fuel+forge). `Meta.nuke_stock` (cap 3, price 400, `buy_nuke()`) rides
+  the save ("nuke_stock" key, junk-discipline restore, old saves → 0).
+  `start_game()` spends ALL stock AFTER the pickup-array clear, spawning each
+  as a grabbable "pow" drop ahead of the player (380+90i, mid ± 110).
+- Capture: `tests/_cap_shop.gd` (CAP_SHOT=top|bot). NOTE: shop draws under
+  `state = "hangar"`, not "menu". Autoloads aren't globals in `-s` scripts —
+  use `root.get_node("Meta")`.
+- Status: `_test_powjump` FAILS: 0, `_test_thrust` OK. Visuals confirmed top
+  and bottom of the scroll range.
 
 ## SLAM v2, 2026-12-14 (part 4, commit 09fe38e)
 - **Wall breach**: `WaveWall.slam_breach(cx, cy, r)` shatters EVERY solid

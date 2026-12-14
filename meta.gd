@@ -38,6 +38,20 @@ var unlocked_weapons: Array = []
 var equipped_weapon := ""
 var fuel := {}  # R5b: wid -> cells remaining (only keys present are owned)
 var fuel_ranks := {}  # R5b: wid -> packs bought; scales pack size + price
+
+# NUKE (2026-12-14): consumable arena-clear drops bought with essence. Stock
+# rides the save and is spent at every fresh run start: each unit materialises
+# as a grabbable "pow" drop just ahead of the spawn point. Deliberately pricey.
+var nuke_stock := 0
+const NUKE_MAX := 3
+const NUKE_PRICE := 400
+
+func buy_nuke() -> bool:
+	if nuke_stock >= NUKE_MAX or essence < NUKE_PRICE:
+		return false
+	essence -= NUKE_PRICE
+	nuke_stock += 1
+	return true
 var weapon_up := {}  # R5c: wid -> {"power": rank, "charge": rank} (bought with cells)
 var continues_bought := 0  # R4: essence-bought continues this run (scales the price)
 var ng_plus := 0  # B6 part 2: ascension level. Rides the save (schema v2); mirrored
@@ -144,6 +158,7 @@ func new_game() -> void:
 	equipped_weapon = ""
 	fuel = {}
 	fuel_ranks = {}
+	nuke_stock = 0
 	weapon_up = {}
 	continues_bought = 0
 	ng_plus = 0  # ascension is earned per profile: NEW GAME wipes it
@@ -340,6 +355,7 @@ func _capture(game) -> Dictionary:
 		"equipped_weapon": equipped_weapon,
 		"fuel": fuel,
 		"fuel_ranks": fuel_ranks,
+		"nuke_stock": nuke_stock,
 		"weapon_up": weapon_up,
 		"continues_bought": continues_bought,
 		"ng_plus": ng_plus,
@@ -489,6 +505,13 @@ func _apply(parsed: Dictionary, game) -> void:
 			if (typeof(v) == TYPE_INT or typeof(v) == TYPE_FLOAT) and v >= 0 and int(v) <= fuel_max_rank(str(k)) and _is_fuel_row(str(k)):
 				clean_fr[str(k)] = int(v)
 	fuel_ranks = clean_fr
+	# NUKE stock rides the save with the same junk discipline; old saves without
+	# the key simply start at zero (no migration needed)
+	var nsk = parsed.get("nuke_stock", 0)
+	if typeof(nsk) == TYPE_INT or typeof(nsk) == TYPE_FLOAT:
+		nuke_stock = clampi(int(nsk), 0, NUKE_MAX)
+	else:
+		nuke_stock = 0
 	# R4: bought-continue count rides the save (reload can't re-buy it free)
 	var cb = parsed.get("continues_bought", 0)
 	if typeof(cb) == TYPE_INT or typeof(cb) == TYPE_FLOAT:

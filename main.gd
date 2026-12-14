@@ -170,6 +170,7 @@ var equip_index := 0
 var hangar_from_title := false  # hangar opened from the title (no live run behind it)
 var pu_drought := 0
 var shop_index := 0
+var shop_scroll := 0.0  # 2026-12-14: the shop outgrew one screenful — hud scrolls content under a fixed header/footer
 var menu_mode := "main"  # "main" | "shop" | "load" | "save"
 var menu_index := 0
 var confirm_opt := ""  # option awaiting a second press (destructive actions)
@@ -1589,6 +1590,7 @@ func _select_option(opt: String) -> void:
 		"upgrades":
 			confirm_opt = ""
 			menu_mode = "shop"
+			shop_scroll = 0.0  # always enter the shop at the top
 			play_sound("pickup")
 		"settings":
 			confirm_opt = ""
@@ -1676,8 +1678,8 @@ func _forge_rows() -> Array:
 
 func _handle_shop_acts(acts: Array) -> void:
 	# R5b/R5c: the shop is one list — the 12 upgrades, the fuel rows, then the
-	# forge rows for whatever boss weapons are unlocked
-	var n := Meta.UPGRADES.size() + Game.FUEL_ROWS.size() + _forge_rows().size()
+	# forge rows for whatever boss weapons are unlocked, then the NUKE row
+	var n := Meta.UPGRADES.size() + Game.FUEL_ROWS.size() + _forge_rows().size() + 1
 	shop_index = clampi(shop_index, 0, n - 1)
 	if acts.has("move_up"):
 		shop_index = (shop_index + n - 1) % n
@@ -1698,13 +1700,20 @@ func _handle_shop_acts(acts: Array) -> void:
 				play_sound("buy")
 			else:
 				play_sound("denied")
-		else:
+		elif shop_index < Meta.UPGRADES.size() + Game.FUEL_ROWS.size() + _forge_rows().size():
 			var frow: Dictionary = _forge_rows()[shop_index - Meta.UPGRADES.size() - Game.FUEL_ROWS.size()]
 			var fid: String = str(frow["id"])
 			var kind: String = str(frow["kind"])
 			if Meta.buy_weapon_up(fid, kind):
 				play_sound("buy")
 				show_toast("%s %s RANK %d" % [Game.BOSS_WEAPONS[fid]["name"], kind.to_upper(), Meta.weapon_up_rank(fid, kind)], Game.BOSS_WEAPONS[fid]["color"], 1.8)
+			else:
+				play_sound("denied")
+		else:
+			# NUKE: last row of the list — stock a consumable arena-clearer
+			if Meta.buy_nuke():
+				play_sound("buy")
+				show_toast("NUKE STOCKED  %d/%d — spawns at your next run start" % [Meta.nuke_stock, Meta.NUKE_MAX], Color(1.0, 0.85, 0.3), 2.2)
 			else:
 				play_sound("denied")
 	elif acts.has("back"):
@@ -2134,6 +2143,13 @@ func start_game() -> void:
 		boss.queue_free()
 		boss = null
 	stop_boss_music()   # a run can end mid-boss: never leak the leitmotif
+	# NUKE: spend the stocked units at every fresh run start — each materialises
+	# as a grabbable arena-clear drop just ahead of the player's spawn point.
+	# (After the pickup-array clear above, or the spawns would be wiped.)
+	var nukes := Meta.nuke_stock
+	Meta.nuke_stock = 0
+	for ni in nukes:
+		_spawn_drop("pow", Vector2(380.0 + 90.0 * ni, Game.HEIGHT * 0.5 + float(ni - 1) * 110.0))
 	autosave_t = 0.0   # a fresh run doesn't checkpoint until it has actually been played
 	score = 0
 	next_boss_from = 0
