@@ -32,10 +32,16 @@ func _on_frame():
 				main.add_world(d)
 				main.enemies.append(d)
 				darts.append(d)
-		elif shot == "warp":
+		elif shot.begins_with("warp"):
 			main.level = 3
-			main.warp_t = 1.15                # mid-transition
+			var phase := shot.trim_prefix("warp")   # "", 1, 2, 3
+			var prog: float = {"": 0.35, "1": 0.25, "2": 0.50, "3": 0.80}.get(phase, 0.35)
+			# the live sim keeps stepping warp_t from frame 8 to the frame-60
+			# capture (~0.4 s), so overshoot and let it drain into the target phase
+			main.warp_t = minf(main.WARP_DUR, main.WARP_DUR * (1.0 - prog) + 0.4)
 			main.show_toast("ENTERING THE WORMHOLE", Color(0.6, 0.85, 1.0), 2.4)
+			if prog >= 0.42:  # banner fires in the blackout phase (sim not pumped headless)
+				main.show_banner("WAVE 4", "ENEMIES GROW STRONGER", Color(0.4, 1.0, 1.0), 2.6, true)
 	if f == 60:
 		var img := root.get_viewport().get_texture().get_image()
 		img.save_png("res://tests/out/cap_fx_%s.png" % shot)

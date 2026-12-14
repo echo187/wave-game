@@ -1,6 +1,33 @@
 # Wave Game — Session State
-Last updated: 2026-12-14 (tutorial cards + singularity black hole + wormhole transitions).
+Last updated: 2026-12-14 (tutorial-dismiss hardening + 3-act wormhole rework).
 Read this first after a context reset.
+
+## TUTORIAL/WARP REWORK, 2026-12-14 (follow-up to the cards+hole+warp commit)
+- **Tutorial dismiss hardened**: `_unhandled_input` used to close a card on
+  ANY unhandled input — including mouse motion, so a stray click/move while
+  shooting insta-killed it. Now: the card swallows ALL input; only a real
+  key press (not echo) closes it, and only after a 0.8 s grace (`tut_at`).
+- **Wormhole is now a 3-act sequence** (`game.WARP_DUR = 3.4`, was 2.6 flat
+  overlay). hud._draw_warp phases by prog = 1 - warp_t/WARP_DUR:
+  act 1 (0-42%) a black disk opens with burning rim + spiral streaks being
+  sucked in; act 2 (42-60%) full blackout with faint arcs/drifting stars;
+  act 3 (60-100%) iris opens (giant-stroke annulus trick: draw_arc at
+  hole+cover with width cover*2) revealing the NEW level, rim glow + outward
+  streaks. hud draw order moved: warp UNDER banner/toast/card so the wave
+  banner reads over the black.
+- **Wave banner deferred**: boss kill stores `warp_banner = [text, sub, col]`
+  instead of show_banner; step_game fires it (with a level_up sting) once
+  warp_t <= WARP_DUR*0.55, i.e. as the blackout lands. Flags reset in
+  start_game.
+- GOTCHAS: (1) `hypot()` is NOT a Godot global — use Vector2(w,h).length();
+  (2) hud's `var game` is untyped, so `game.WARP_DUR` is Variant — annotate
+  chained vars `: float` or parse-error cascades; (3) `-s` + `--headless`
+  can't resolve the `Game` autoload identifier (harmless noise for branches
+  that don't touch it; windowed `-s` runs are the way for captures);
+  (4) tests/_test_driver.gd is NOT a SceneTree script — don't run it with
+  -s or Godot pops an alert; (5) capture drift: the live sim keeps stepping
+  warp_t between frame-8 setup and frame-60 snap (~0.4 s) — _cap_fx overshoots
+  warp_t to compensate. CAP_SHOT=warp1|warp2|warp3 = the three acts.
 
 ## TUTORIAL + SINGULARITY + WORMHOLE, 2026-12-14
 - **Tutorial system**: one-time how-to cards (main.gd TUT_CARDS: thruster,
@@ -18,7 +45,8 @@ Read this first after a context reset.
   dragged 70 px/s + bitten every 6th tick, life 7 s, fade in/out. Reaped in
   step_game; cleared in start_game.
 - **Wormhole transition**: boss kill sets warp_t = 2.6 + toast; hud._draw_warp
-  draws expanding rings + radial star streaks + white-out flash.
+  draws expanding rings + radial star streaks + white-out flash. (SUPERSEDED
+  same day by the 3-act rework above — WARP_DUR 3.4, phased disk/blackout/iris.)
 - **Tests**: tests/_cap_fx.gd (CAP_SHOT=tut|hole|warp -> out/cap_fx_*.png,
   verified numerically). Sweep green: powjump, settings, economy, save_ver,
   ng, thrust, controls, slam, fuel.

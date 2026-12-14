@@ -24,7 +24,10 @@ var bullets: Array = []
 var enemies: Array = []
 var blackholes: Array = []  # Singularity drops: self-driven black holes
 var elite_toasted := false  # B6: one "ELITE VARIANT" toast per run
+const WARP_DUR := 3.4       # wormhole transition length, seconds (phases in hud._draw_warp)
 var warp_t := 0.0           # wormhole transition clock (boss kill -> next level)
+var warp_banner: Array = [] # wave banner held back until the blackout phase
+var warp_banner_done := true
 var tut_show := ""          # one-time tutorial card currently on screen
 var tut_queue: Array = []   # tutorial ids waiting to be shown
 var tut_at := 0             # wall-clock ms the current card opened
@@ -985,9 +988,14 @@ func _want_mouse_mode() -> int:
 	return Input.MOUSE_MODE_HIDDEN
 
 func _unhandled_input(event: InputEvent) -> void:
-	# A tutorial card eats the next input and closes
+	# A tutorial card swallows every input while it is up (no accidental closes
+	# from firing clicks or stray mouse motion). Only a real key press, and only
+	# after a 0.8 s grace so the press that opened the card can't insta-close it.
 	if tut_show != "":
-		tut_show = ""
+		if event is InputEventKey:
+			var k := event as InputEventKey
+			if k.pressed and not k.echo and Time.get_ticks_msec() - tut_at > 800:
+				tut_show = ""
 		get_viewport().set_input_as_handled()
 		return
 	if event is InputEventMouseMotion:
@@ -2144,6 +2152,8 @@ func start_game() -> void:
 		bh.queue_free()
 	blackholes.clear()
 	warp_t = 0.0
+	warp_banner = []
+	warp_banner_done = true
 	tut_show = ""
 	tut_queue.clear()
 	mouse_aim = false
@@ -3263,6 +3273,13 @@ func step_game() -> void:
 	# Wormhole clock runs on; a tutorial card freezes the world until dismissed
 	if warp_t > 0.0:
 		warp_t = maxf(0.0, warp_t - STEP)
+		# Wave banner fires once the wormhole fully covers the screen, so it
+		# reads over the black instead of competing with the boss death show.
+		if not warp_banner_done and warp_t <= WARP_DUR * 0.55:
+			warp_banner_done = true
+			if warp_banner.size() == 3:
+				show_banner(str(warp_banner[0]), str(warp_banner[1]), warp_banner[2], 2.6, true)
+				play_sound("level_up")
 	if tut_show != "":
 		return
 	if not tut_queue.is_empty():
@@ -3702,7 +3719,7 @@ func step_game() -> void:
 			play_sound("level_up")
 			add_shake(20.0)
 			add_hit_stop(8)
-			warp_t = 2.6   # wormhole transition into the next level
+			warp_t = WARP_DUR   # wormhole transition into the next level
 			show_toast("ENTERING THE WORMHOLE", Color(0.6, 0.85, 1.0), 2.4)
 			add_bloom_pulse(2.0)
 			# G3.4: the death throes get a real 3-D light burst + brief defocus
@@ -3732,7 +3749,8 @@ func step_game() -> void:
 					banner_sub = "ENTERING THE %s - %s" % [bg.region_name(), tag]
 				else:
 					banner_sub = "ENTERING THE %s" % bg.region_name()
-			show_banner(banner_text, banner_sub, banner_col, 3.0, true)
+			warp_banner = [banner_text, banner_sub, banner_col]  # held for the blackout phase
+			warp_banner_done = false
 			spawn_ring(Game.CENTER, Color(1.0, 1.0, 1.0), 12.0)
 			spawn_ring(Game.CENTER, Color(1.0, 0.784, 0.0), 24.0)
 			spawn_sparks(Game.CENTER, Color(1.0, 0.85, 0.4), 12)

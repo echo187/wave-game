@@ -213,6 +213,10 @@ func _draw() -> void:
 	# vignette over gameplay + hud, under the banner
 	if vignette_tex:
 		draw_texture_rect(vignette_tex, Rect2(0, 0, float(Game.WIDTH), float(Game.HEIGHT)), false)
+	# Wormhole transition sits UNDER the banner/toast/card so the wave
+	# banner reads over the blackout phase (2026-12-14 rework).
+	if game.warp_t > 0.0:
+		_draw_warp(ThemeDB.fallback_font)
 	# banner always on top
 	_draw_banner()
 	# small autosave toast: top of screen, fades out, never a giant banner
@@ -221,9 +225,7 @@ func _draw() -> void:
 		var tc: Color = game.toast_col
 		tc.a = clampf(game.toast_t / 0.5, 0.0, 1.0)  # fade over the last 0.5s
 		_center(tf, float(Game.WIDTH) / 2.0, 26.0, game.toast_text, 13, tc)
-	# Singularity wormhole transition + one-time tutorial card: over everything
-	if game.warp_t > 0.0:
-		_draw_warp(ThemeDB.fallback_font)
+	# one-time tutorial card: over everything
 	if game.tut_show != "":
 		_draw_tut_card(ThemeDB.fallback_font)
 	# R6: hover-select runs last, against the rects registered this frame
@@ -231,25 +233,65 @@ func _draw() -> void:
 
 # --- wormhole transition + tutorial card (2026-12-14) --------------------------------
 func _draw_warp(f: Font) -> void:
-	# Boss kill -> wormhole: rings and star streaks race outward, then a white
-	# flash carries the player into the next level. Pure overlay; the sim runs on.
+	# Boss kill -> wormhole, in three acts (game.WARP_DUR seconds total):
+	#   act 1 (0-42%): a black hole opens at the centre and SWALLOWS the level -
+	#     disk grows with a burning rim while star streaks spiral inward.
+	#   act 2 (42-60%): full blackout; the wave banner fires on top (main.gd),
+	#     faint accretion arcs and drifting stars keep the dark alive.
+	#   act 3 (60-100%): the iris opens - black annulus shrinks off-screen, rim
+	#     glow + outward streaks reveal the NEW level underneath (sim already on).
 	var w := float(Game.WIDTH)
 	var h := float(Game.HEIGHT)
 	var c := Vector2(w / 2.0, h / 2.0)
-	var prog: float = 1.0 - game.warp_t / 2.6   # 0 -> 1 over the transition
-	for k in 5:
-		var rr := 14.0 + 760.0 * fposmod(prog * 1.15 + 0.2 * k, 1.0)
-		var al := 0.55 * (1.0 - rr / 800.0) * clampf(prog * 3.0, 0.0, 1.0)
-		draw_arc(c, rr, 0.0, TAU, 72, Color(0.55, 0.8, 1.0, al), 2.5)
-	for i in 48:
-		var a := TAU * i / 48.0 + 0.3 * sin(i * 12.9898)
-		var r0 := 30.0 + 850.0 * fposmod(prog * 1.3 + float(i) * 0.041, 1.0)
-		var p0 := c + Vector2.from_angle(a) * r0
-		var p1: Vector2 = c + Vector2.from_angle(a) * (r0 + 40.0 + 140.0 * prog)
-		draw_line(p0, p1, Color(0.7, 0.9, 1.0, 0.5 * clampf(prog * 2.5, 0.0, 1.0)), 2.0)
-	var fl := clampf((prog - 0.72) / 0.28, 0.0, 1.0)
-	if fl > 0.0:
-		draw_rect(Rect2(0.0, 0.0, w, h), Color(0.9, 0.95, 1.0, 0.9 * fl * fl))
+	var cover: float = Vector2(w, h).length() * 0.62 + 60.0   # radius that fully covers the screen
+	var prog: float = 1.0 - game.warp_t / float(game.WARP_DUR)   # 0 -> 1 over the transition
+	var t := Time.get_ticks_msec() / 1000.0
+	if prog < 0.42:
+		# --- act 1: the hole opens ---
+		var p := prog / 0.42
+		var rr := cover * p * p   # ease-in swell: slow then ravenous
+		draw_rect(Rect2(0.0, 0.0, w, h), Color(0.0, 0.0, 0.02, 0.4 * p))
+		for i in 64:
+			var sa := TAU * i / 64.0 + 0.37 * float(i)
+			var ph := fposmod(p * 1.6 + float(i) * 0.0617, 1.0)
+			var r0 := cover * (1.15 - 0.95 * ph)
+			var r1 := r0 + 26.0 + 150.0 * ph
+			var a0 := sa + ph * 2.4      # streaks wind as they fall in
+			var a1 := sa + (ph + 0.09) * 2.4
+			draw_line(c + Vector2.from_angle(a0) * r0, c + Vector2.from_angle(a1) * r1,
+					Color(0.55, 0.8, 1.0, 0.5 * (1.0 - ph) * clampf(p * 3.0, 0.0, 1.0)), 2.0)
+		draw_circle(c, rr, Color(0.0, 0.0, 0.03, 0.97))
+		for k in 3:
+			var rot := t * (1.2 + 0.5 * k) * (1.0 if k % 2 == 0 else -1.0)
+			draw_arc(c, rr + 4.0 + 6.0 * k, rot, rot + PI * 1.2, 48,
+					Color(0.4, 0.75, 1.0, (0.5 - 0.13 * k) * clampf(p * 2.0, 0.0, 1.0)), 3.0 - 0.7 * k)
+		draw_arc(c, rr, 0.0, TAU, 96, Color(0.65, 0.9, 1.0, 0.85 * clampf(p * 2.0, 0.0, 1.0)), 2.0)
+	elif prog < 0.60:
+		# --- act 2: blackout inside the hole ---
+		var q := (prog - 0.42) / 0.18
+		draw_rect(Rect2(0.0, 0.0, w, h), Color(0.0, 0.0, 0.02))
+		for k in 4:
+			var rot := -t * (0.9 + 0.3 * k)
+			draw_arc(c, cover * (0.25 + 0.17 * k), rot, rot + PI * 0.9, 40,
+					Color(0.3, 0.55, 0.9, 0.22 * clampf(q * 3.0, 0.0, 1.0)), 2.0)
+		for i in 42:
+			var sa := TAU * fposmod(float(i) * 0.618 + 0.11, 1.0)
+			var sr := cover * (0.15 + 0.8 * fposmod(float(i) * 0.377 + t * 0.04, 1.0))
+			draw_circle(c + Vector2.from_angle(sa) * sr, 1.3, Color(0.8, 0.9, 1.0, 0.5))
+	else:
+		# --- act 3: the iris opens onto the new level ---
+		var q := (prog - 0.60) / 0.40
+		var hole := cover * (1.0 - pow(1.0 - q, 2.2))   # ease-out: bursts open then settles
+		if hole < cover:
+			# black annulus: giant stroke width eats everything outside the hole
+			draw_arc(c, hole + cover, 0.0, TAU, 160, Color(0.0, 0.0, 0.02), cover * 2.0)
+		draw_arc(c, hole, 0.0, TAU, 160, Color(0.65, 0.9, 1.0, 0.9 * (1.0 - q)), 3.0)
+		for i in 48:
+			var sa := TAU * i / 48.0 + 0.37 * float(i)
+			var ph := fposmod(q * 1.5 + float(i) * 0.041, 1.0)
+			var r0 := hole + 10.0 + 320.0 * ph
+			draw_line(c + Vector2.from_angle(sa) * r0, c + Vector2.from_angle(sa) * (r0 + 30.0 + 130.0 * ph),
+					Color(0.7, 0.9, 1.0, 0.45 * (1.0 - ph) * (1.0 - q)), 2.0)
 
 func _draw_tut_card(f: Font) -> void:
 	# One-time tutorial card: dims the world (step_game is frozen while it's up),
