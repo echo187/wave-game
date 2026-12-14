@@ -187,7 +187,7 @@ answer them at implementation time, not now.
 ### Phase B — content expansion
 | ID | Idea | Systems / files | C·I | Notes |
 |---|---|---|---|---|
-| **N1** | **Full musical score** — emotional multi-movement score (Moonlight-Sonata-class feel) that escalates with skill/level; need a library of MIDI samples to test against | #32/#33, `music.gd`, `assets/music/`, `tools/gen_music.py` | **L·H** | Pipeline exists (numpy event-grid composer + WAV stems + heat layers). Sub-steps: (a) spike — MIDI→event-grid renderer (pretty_midi/mido) + public-domain corpus (Musopen has Moonlight Sonata et al.); (b) score v1 for region 0, handmade quality; (c) skill-adaptive intensity riding #33 heat; (d) boss themes v2. User estimate M·H — rated L·H at full scope, but (a) is an S spike that de-risks everything |
+| **N1** | **Full musical score** — emotional multi-movement score (Moonlight-Sonata-class feel) that escalates with skill/level; need a library of MIDI samples to test against | #32/#33, `music.gd`, `assets/music/`, `tools/gen_music.py` | **L·H** | Pipeline exists (numpy event-grid composer + WAV stems + heat layers). Sub-steps: **(a) spike — DONE 2026-12-14** (`tools/midi2grid.py`: mido 1.3.3 parse → tempo-map tick→sec → pedal-merged notes → JSON grid `{t,d,p,v,c}` + additive-synth WAV preview; validated on Moonlight m1: 1144 notes / 362 s / 26–58 BPM rubato, render continuous, 3.8 s runtime; see SESSION.md for corpus+license caveats); (b) score v1 for region 0, handmade quality — **now de-risked, next up**; (c) skill-adaptive intensity riding #33 heat; (d) boss themes v2. User estimate M·H — rated L·H at full scope |
 | **N2** | **Boss↔enemy cycle** — every enemy can become a boss; beaten bosses return as enemies once bosses start appearing | #16/#17, `boss_base.gd`, `spawn_director.gd`, Meta flag | **M·H** | Promotion: elites fed essence / long-survivors promote to mini-boss (affix glow, rides #16 NG+ affixes). Demotion: a boss killed once re-spawns later as its elite enemy variant. Persist `meta.bosses_killed`. Design Qs: promote trigger? does a demoted boss keep one phase pattern as its "tell"? |
 | **N3** | **Living skies** — many new background types, and motion: nebulae drift/pulse instead of sitting static | #28, `background_generator.gd` | **M·H** | New generator families per level/region (aurora curtains, pulsar sweep, crystal field, ion storm…); slow parallax drift + shader pulse so the sky breathes. Region identity (L1 palette) is the anchor |
 | **N4** | **Arena motion + themes** — floor flows forward at wave-wall/enemy scroll speed; different arena texturing per level | #25/#26/#28, `world3d.gd` floor | **M·H** | Scroll rate slaved to wall speed; must stay coherent under chrono/bullet-time (#10). Per-level texture theme table (granite/metal exist — add families) |
@@ -201,8 +201,8 @@ answer them at implementation time, not now.
 | **N7** | **Enemy AI enhancement** — per-archetype tactics: flanking, focus-fire, retreat-when-hurt, formation sense | #15/#17/#19 | M·H | Builds on the B3/B15 archetype scripts; elite AI tiers ride N2 promotion |
 
 **Suggested order once we exit planning:** finish §3 walk items 3–10 (#8 parry first) and
-Phase A DONE (N5, N10, N8a — 2026-12-14) → Phase B next: N1-spike, N3, N4, N2, N9,
-N8b → Phase C last.
+Phase A DONE (N5, N10, N8a — 2026-12-14), N1-spike (a) DONE (2026-12-14) → Phase B next:
+N1(b) score v1, N3, N4, N2, N9, N8b → Phase C last.
 
 ## 4. Verify — how testing is done (read before writing any test)
 Headless capture per `SESSION.md` (`_cap.gd` + `--script`), PNG ≈190KB+ = real render. All scripts parse clean before a capture run.

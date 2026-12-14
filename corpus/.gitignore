@@ -1,0 +1,4 @@
+# Dev corpus: commit small source MIDI + event grids, never the big renders.
+*.wav
+_page.html
+__pycache__/

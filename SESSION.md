@@ -1,8 +1,28 @@
 # Wave Game — Session State
-Last updated: 2026-12-14 (Phase A complete: N5 death FX + N10 shield polish + N8a bloom shrink).
+Last updated: 2026-12-14 (Phase A committed ff03c84; N1-spike (a) done: tools/midi2grid.py).
 Read this first after a context reset. Everything older lives in `docs/HISTORY.md` + git log.
 
 ## RESUME HERE
+- **N1-spike (a) DONE — MIDI→event-grid pipeline de-risked (committed).** `tools/midi2grid.py`
+  (self-contained; does NOT import gen_music.py — that module renders all assets at import
+  time, no `__main__` guard). Run: `python tools/midi2grid.py in.mid --json grid.json --out p.wav`.
+  Validated on `corpus/moonlight_m1.mid` (BitMidi 28049, piano-midi.de/Krüger 1998 Moonlight m1):
+  1144 notes / 362 s / 720 rubato tempo events (26–58 BPM) / peak polyphony 6 → grid JSON
+  `{t,d,p,v,c}` per note + tempo/time-sig/key/program maps; additive-synth WAV preview renders
+  continuous (RMS 0.03–0.05, tail decays), 3.8 s for a 6-min piece. **mido 1.3.3 API traps:**
+  no `MidiTrack.play()` (accumulate ticks yourself, convert via tempo map), key_signature
+  exposes `.key` not `.sharp/.mode`, no `mido.note_name` (local NOTE_NAMES table in the tool).
+  **Verdict for N1(b):** GO. Caveats: (1) licensing — composition PD but Krüger's transcription
+  is ©1998; fine as internal dev corpus (`corpus/.gitignore` commits .mid/.json, never 62 MB
+  .wav renders), source ship-bound material from Musopen or hand-arrange; (2) this MIDI's key
+  meta is garbage ('E' on a C♯m piece) — detect key from pitch histogram, not meta; (3) heavy
+  rubato + mean velocity 45/127 — quantize/normalize before feeding game loops; (4) grid
+  vocabulary maps 1:1 onto gen_music.py primitives (pad/pluck/bell/bass) for (b).
+- **Next:** N1(b) score v1 for region 0 (handmade quality, riding the proven grid pipeline),
+  then N3 living skies, N4 arena motion, N2, N9, N8b per ROADMAP §3b. Still owed from last
+  session: the in-game eyeball of parry white-hot window + reflected bolt + B15 kinds
+  side-by-side (needs windowed Godot) — fold the new N10 ring outline and N5 death variants
+  into that same visual pass.
 - **PHASE A QUICK-WINS DONE (committed ff03c84): N5 + N10 + N8a.**
   - **N5 death FX** — dying now reads instantly and rolls by region: `death_is_singular(region)`
     (odd = singularity) in main.gd dispatches `_death_blast` (classic hull burst: triple shockwave
@@ -73,11 +93,6 @@ Read this first after a context reset. Everything older lives in `docs/HISTORY.m
   content: N1 full musical score (MIDI/Musopen spike via tools/gen_music.py pipeline),
   N2 boss↔enemy promotion cycle, N3 living skies, N4 arena motion+themes, N8b per-boss
   sigils, N9 ship choice · Phase C after content: N6 weapon balance, N7 enemy AI).
-- **Next:** Phase A is DONE → Phase B order per ROADMAP §3b: **N1-spike** (music MIDI→event-grid
-  renderer, S spike that de-risks the full score), then N3 living skies, N4 arena motion, N2,
-  N9, N8b. Still owed from last session: the in-game eyeball of parry white-hot window +
-  reflected bolt + B15 kinds side-by-side (needs windowed Godot) — fold the new N10 ring outline
-  and N5 death variants into that same visual pass.
 - The roadmap is now a **per-system evaluation matrix** (ROADMAP §2) covering systems 1–37
   with complexity ratings and effort/impact-tagged enhancements, plus a **quick-win
   shortlist** (§3). User's plan: walk 1–37 slowly, polish + enhance each system one at
