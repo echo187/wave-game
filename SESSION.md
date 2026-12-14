@@ -11,8 +11,11 @@ Read this first after a context reset.
 - **Grace**: `try_slam()` sets `invuln = 12` (0.2 s) so the dive never eats
   a hit; `_slam_impact` re-arms `maxi(invuln, 12)` at impact. All four hit
   gates already read `invuln`, so coverage is automatic.
-- **HUD**: THRUSTER gauge moved bottom-left -> bottom-right (bar flush to the
-  right edge, one row above LIVES; "3x TAP: SLAM" hint right-aligned beside it).
+- **HUD**: both bottom panels are now 4-row symmetric stacks (baselines
+  py+14/32/50/68): left = AEGIS / DEFLECTOR / WEAPON / LV, right = LIVES /
+  THRUSTER / CHRONO / STA. THRUSTER bar flush right, "3x TAP: SLAM" hint
+  right-aligned beside it. DEFLECTOR promoted from a floating strip to a
+  panel row.
 - **Tests**: _test_thrust.gd +10 checks (breach band count, far-seam miss,
   grace timing, wiring) — all suites green.
 

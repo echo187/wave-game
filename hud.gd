@@ -918,8 +918,10 @@ func _draw_game() -> void:
 		draw_string(f, Vector2(12, ey), "SPEED  %ds" % int(ceil(float(p.speed_boost) / 60.0)), HORIZONTAL_ALIGNMENT_LEFT, 300, 14, Color(0.3, 1.0, 0.5))
 	# --- bottom-left panel: aegis / deflector / weapon / level (compact slab) ---
 	var py := h - 80.0
-	# R1: deflector strip sits just ABOVE the panel — amber = the hold-RMB front shield
-	draw_string(f, Vector2(16, py - 8), "DEFLECTOR", HORIZONTAL_ALIGNMENT_LEFT, 120, 13, lbl)
+	# R1: deflector is now a panel ROW between AEGIS and WEAPON (2026-12-14,
+	# user ask: "right above weapon") — amber = the hold-RMB front shield.
+	# Row grid: baselines py+14 / py+32 / py+50 / py+68 on both sides.
+	draw_string(f, Vector2(16, py + 32), "DEFLECTOR", HORIZONTAL_ALIGNMENT_LEFT, 120, 13, lbl)
 	var defl_up: bool = p.deflector_up()
 	var dcol := Color(1.0, 0.72, 0.25)
 	if defl_up:
@@ -929,17 +931,17 @@ func _draw_game() -> void:
 		# about to burn out — flash the bar red-white
 		var warn := 0.5 + 0.5 * sin(float(Time.get_ticks_msec()) * 0.025)
 		dcol = dcol.lerp(Color(1.0, 0.25, 0.2), warn)
-	_bar(104.0, py - 17.0, 150.0, 9.0, df, dcol)
+	_bar(104.0, py + 23.0, 150.0, 9.0, df, dcol)
 	var khint := Color(0.45, 0.6, 0.8) if not defl_up else Color(1.0, 0.85, 0.5)
-	draw_string(f, Vector2(262.0, py - 8), "HOLD " + Controls.key_label("shield"), HORIZONTAL_ALIGNMENT_LEFT, 120, 12, khint)
-	draw_string(f, Vector2(16, py + 24), "AEGIS", HORIZONTAL_ALIGNMENT_LEFT, 120, 13, lbl)
+	draw_string(f, Vector2(262.0, py + 32), "HOLD " + Controls.key_label("shield"), HORIZONTAL_ALIGNMENT_LEFT, 120, 12, khint)
+	draw_string(f, Vector2(16, py + 14), "AEGIS", HORIZONTAL_ALIGNMENT_LEFT, 120, 13, lbl)
 	for i in p.shield_max:
 		var filled: bool = i < p.shield_hp
 		var hc := Color(0.15, 0.4, 0.6) if not filled else Color(0.2, 0.8, 1.0)
-		_hex(90.0 + i * 18.0, py + 19.0, 6.5, hc, filled)
+		_hex(90.0 + i * 18.0, py + 9.0, 6.5, hc, filled)
 	# B11: overshield buffer — white-blue hexes parked past the recharge bar
 	for i in p.overshield:
-		_hex(136.0 + p.shield_max * 18.0 + i * 18.0, py + 19.0, 6.5, Color(0.75, 0.95, 1.0), true)
+		_hex(136.0 + p.shield_max * 18.0 + i * 18.0, py + 9.0, 6.5, Color(0.75, 0.95, 1.0), true)
 	# B11 part 2: shield-slam armed light — brightens once the AEGIS is full
 	# AND the stamina price is affordable; the release of the shield key then
 	# detonates the ring. Dim grey = not armed.
@@ -947,11 +949,11 @@ func _draw_game() -> void:
 	var scol := Color(0.5, 0.9, 1.0) if slam_armed else Color(0.3, 0.35, 0.42)
 	if slam_armed:
 		scol = scol.lerp(Color.WHITE, 0.25 + 0.2 * sin(float(Time.get_ticks_msec()) * 0.008))
-	draw_string(f, Vector2(16.0 + p.shield_max * 18.0 + 52.0, py + 24.0), "SLAM", HORIZONTAL_ALIGNMENT_LEFT, 60, 12, scol)
+	draw_string(f, Vector2(16.0 + p.shield_max * 18.0 + 52.0, py + 14.0), "SLAM", HORIZONTAL_ALIGNMENT_LEFT, 60, 12, scol)
 	if p.shield_hp < p.shield_max:
 		var rc := clampf(float(p.shield_recharge) / float(p.shield_recharge_max), 0.0, 1.0)
-		_bar(54.0 + p.shield_max * 18.0 + 6.0, py + 13.0, 40.0, 9.0, rc, Color(0.3, 0.9, 0.6))
-	draw_string(f, Vector2(16, py + 46), "WEAPON", HORIZONTAL_ALIGNMENT_LEFT, 120, 13, lbl)
+		_bar(54.0 + p.shield_max * 18.0 + 6.0, py + 3.0, 40.0, 9.0, rc, Color(0.3, 0.9, 0.6))
+	draw_string(f, Vector2(16, py + 50), "WEAPON", HORIZONTAL_ALIGNMENT_LEFT, 120, 13, lbl)
 	var wname := "DEFAULT BLASTER"
 	if Meta.equipped_weapon != "" and Game.BOSS_WEAPONS.has(Meta.equipped_weapon):
 		wname = str(Game.BOSS_WEAPONS[Meta.equipped_weapon]["name"]).to_upper()
@@ -974,15 +976,15 @@ func _draw_game() -> void:
 		# RELEASE prompt at full (that release spends CHARGE_COST cells)
 		if game.sec_charging:
 			var cf := clampf(game.sec_charge, 0.0, 1.0)
-			_bar(354.0, py + 37.0, 74.0, 8.0, cf, Color(1.0, 0.85, 0.3) if cf < 1.0 else Color(1.0, 1.0, 1.0))
+			_bar(354.0, py + 41.0, 74.0, 8.0, cf, Color(1.0, 0.85, 0.3) if cf < 1.0 else Color(1.0, 1.0, 1.0))
 			if cf >= 1.0:
 				var rg := Color(1.0, 0.95, 0.6)
 				rg.a = 0.7 + 0.3 * sin(Time.get_ticks_msec() * 0.02)
-				draw_string(f, Vector2(432.0, py + 45.0), "RELEASE", HORIZONTAL_ALIGNMENT_LEFT, 90, 11, rg)
-	_gs(f, Vector2(86, py + 46), wname, 13, wcol, wcol)
+				draw_string(f, Vector2(432.0, py + 49.0), "RELEASE", HORIZONTAL_ALIGNMENT_LEFT, 90, 11, rg)
+	_gs(f, Vector2(86, py + 50), wname, 13, wcol, wcol)
 	for i in 3:
 		var wf: bool = i < p.weapon_level
-		_pip(254.0 + i * 18.0, py + 41.0, 5.5, Color(0.2, 0.2, 0.3) if not wf else Color(1.0, 1.0, 0.0), wf)
+		_pip(254.0 + i * 18.0, py + 45.0, 5.5, Color(0.2, 0.2, 0.3) if not wf else Color(1.0, 1.0, 0.0), wf)
 	draw_string(f, Vector2(16, py + 68), "LV %d" % p.level, HORIZONTAL_ALIGNMENT_LEFT, 120, 15, gold)
 	var xp_f := clampf(float(p.xp) / float(p.xp_to_next), 0.0, 1.0)
 	_bar(74.0, py + 58.0, 140.0, 10.0, xp_f, cyan)
@@ -996,33 +998,33 @@ func _draw_game() -> void:
 		_pip(412.0 + i * 16.0, py + 64.0, 5.0, Color(0.25, 0.2, 0.35) if not phf else Color(0.75, 0.5, 1.0), phf)
 	if ph_on:
 		_bar(462.0, py + 59.0, 44.0, 9.0, clampf(p.phase_timer / p.PHASE_DUR, 0.0, 1.0), Color(0.75, 0.5, 1.0))
-	# THRUSTER gauge (2026-12-14, moved bottom-left -> bottom-right on user
-	# ask): hover fuel mirrored along the right edge, one row above LIVES.
-	# Cyan = available, white pulse = burning, red flash = too low to ignite.
+	# THRUSTER gauge (2026-12-14): hover fuel — right-side panel ROW between
+	# LIVES and CHRONO (user ask: "right above chrono"), mirroring DEFLECTOR
+	# on the left. Cyan = available, white pulse = burning, red = too low.
 	var tfrac := clampf(p.thrust_gauge / p.THRUST_MAX, 0.0, 1.0)
 	var tcol := Color(0.4, 0.85, 1.0)
 	if p.thrusting:
 		tcol = tcol.lerp(Color.WHITE, 0.25 + 0.15 * sin(float(Time.get_ticks_msec()) * 0.03))
 	elif tfrac * p.THRUST_MAX < p.THRUST_MIN:
 		tcol = tcol.lerp(Color(1.0, 0.35, 0.25), 0.5 + 0.5 * sin(float(Time.get_ticks_msec()) * 0.02))
-	_bar(w - 166.0, py - 39.0, 150.0, 9.0, tfrac, tcol)
-	_right(f, w - 174.0, py - 30.0, "THRUSTER", 13, lbl)
-	_right(f, w - 254.0, py - 30.0, "3x TAP: SLAM", 12, Color(0.45, 0.6, 0.8))
+	_bar(w - 166.0, py + 23.0, 150.0, 9.0, tfrac, tcol)
+	_right(f, w - 174.0, py + 32.0, "THRUSTER", 13, lbl)
+	_right(f, w - 254.0, py + 32.0, "3x TAP: SLAM", 12, Color(0.45, 0.6, 0.8))
 	# --- bottom-right panel: lives / chrono / stamina (compact slab) ---
 	var qx := w - 232.0
-	draw_string(f, Vector2(qx + 6, py + 24), "LIVES", HORIZONTAL_ALIGNMENT_LEFT, 120, 13, lbl)
+	draw_string(f, Vector2(qx + 6, py + 14), "LIVES", HORIZONTAL_ALIGNMENT_LEFT, 120, 13, lbl)
 	for i in game.lives:
-		_tri(qx + 72.0 + i * 20.0, py + 19.0, 7.0, Color(0.75, 0.95, 1.0))
-	draw_string(f, Vector2(qx + 6, py + 46), "CHRONO", HORIZONTAL_ALIGNMENT_LEFT, 120, 13, lbl)
+		_tri(qx + 72.0 + i * 20.0, py + 9.0, 7.0, Color(0.75, 0.95, 1.0))
+	draw_string(f, Vector2(qx + 6, py + 50), "CHRONO", HORIZONTAL_ALIGNMENT_LEFT, 120, 13, lbl)
 	var ch_f := clampf(float(p.chrono) / float(p.chrono_max), 0.0, 1.0)
 	var chc := Color(0.35, 0.75, 1.0)
 	if game.chrono_active:
 		chc = chc.lerp(Color.WHITE, 0.4 + 0.2 * sin(float(Time.get_ticks_msec()) * 0.02))
-	_bar(qx + 68.0, py + 37.0, 148.0, 9.0, ch_f, chc)
+	_bar(qx + 68.0, py + 41.0, 148.0, 9.0, ch_f, chc)
 	if ch_f >= 0.999:
 		var rg := gold
 		rg.a = 0.7 + 0.3 * sin(Time.get_ticks_msec() * 0.008)
-		_right(f, qx + 220.0, py + 46.0, "READY", 12, rg)
+		_right(f, qx + 220.0, py + 50.0, "READY", 12, rg)
 	draw_string(f, Vector2(qx + 6, py + 68), "STA", HORIZONTAL_ALIGNMENT_LEFT, 120, 13, lbl)
 	var st_f := clampf(float(p.stamina) / float(p.stamina_max), 0.0, 1.0)
 	var stc := Color(0.3, 1.0, 0.5) if st_f > 0.3 else Color(1.0, 0.6, 0.2)
