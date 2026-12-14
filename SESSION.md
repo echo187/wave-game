@@ -11,6 +11,8 @@ Read this first after a context reset.
 - **Grace**: `try_slam()` sets `invuln = 12` (0.2 s) so the dive never eats
   a hit; `_slam_impact` re-arms `maxi(invuln, 12)` at impact. All four hit
   gates already read `invuln`, so coverage is automatic.
+- **HUD**: THRUSTER gauge moved bottom-left -> bottom-right (bar flush to the
+  right edge, one row above LIVES; "3x TAP: SLAM" hint right-aligned beside it).
 - **Tests**: _test_thrust.gd +10 checks (breach band count, far-seam miss,
   grace timing, wiring) — all suites green.
 

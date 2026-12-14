@@ -918,17 +918,6 @@ func _draw_game() -> void:
 		draw_string(f, Vector2(12, ey), "SPEED  %ds" % int(ceil(float(p.speed_boost) / 60.0)), HORIZONTAL_ALIGNMENT_LEFT, 300, 14, Color(0.3, 1.0, 0.5))
 	# --- bottom-left panel: aegis / deflector / weapon / level (compact slab) ---
 	var py := h - 80.0
-	# THRUSTER gauge (2026-12-14): hover fuel, sits above the deflector strip.
-	# Cyan = available, white pulse = burning, red flash = too low to ignite.
-	var tfrac := clampf(p.thrust_gauge / p.THRUST_MAX, 0.0, 1.0)
-	var tcol := Color(0.4, 0.85, 1.0)
-	if p.thrusting:
-		tcol = tcol.lerp(Color.WHITE, 0.25 + 0.15 * sin(float(Time.get_ticks_msec()) * 0.03))
-	elif tfrac * p.THRUST_MAX < p.THRUST_MIN:
-		tcol = tcol.lerp(Color(1.0, 0.35, 0.25), 0.5 + 0.5 * sin(float(Time.get_ticks_msec()) * 0.02))
-	draw_string(f, Vector2(16, py - 30), "THRUSTER", HORIZONTAL_ALIGNMENT_LEFT, 120, 13, lbl)
-	_bar(104.0, py - 39.0, 150.0, 9.0, tfrac, tcol)
-	draw_string(f, Vector2(262.0, py - 30), "3x TAP: SLAM", HORIZONTAL_ALIGNMENT_LEFT, 140, 12, Color(0.45, 0.6, 0.8))
 	# R1: deflector strip sits just ABOVE the panel — amber = the hold-RMB front shield
 	draw_string(f, Vector2(16, py - 8), "DEFLECTOR", HORIZONTAL_ALIGNMENT_LEFT, 120, 13, lbl)
 	var defl_up: bool = p.deflector_up()
@@ -1007,6 +996,18 @@ func _draw_game() -> void:
 		_pip(412.0 + i * 16.0, py + 64.0, 5.0, Color(0.25, 0.2, 0.35) if not phf else Color(0.75, 0.5, 1.0), phf)
 	if ph_on:
 		_bar(462.0, py + 59.0, 44.0, 9.0, clampf(p.phase_timer / p.PHASE_DUR, 0.0, 1.0), Color(0.75, 0.5, 1.0))
+	# THRUSTER gauge (2026-12-14, moved bottom-left -> bottom-right on user
+	# ask): hover fuel mirrored along the right edge, one row above LIVES.
+	# Cyan = available, white pulse = burning, red flash = too low to ignite.
+	var tfrac := clampf(p.thrust_gauge / p.THRUST_MAX, 0.0, 1.0)
+	var tcol := Color(0.4, 0.85, 1.0)
+	if p.thrusting:
+		tcol = tcol.lerp(Color.WHITE, 0.25 + 0.15 * sin(float(Time.get_ticks_msec()) * 0.03))
+	elif tfrac * p.THRUST_MAX < p.THRUST_MIN:
+		tcol = tcol.lerp(Color(1.0, 0.35, 0.25), 0.5 + 0.5 * sin(float(Time.get_ticks_msec()) * 0.02))
+	_bar(w - 166.0, py - 39.0, 150.0, 9.0, tfrac, tcol)
+	_right(f, w - 174.0, py - 30.0, "THRUSTER", 13, lbl)
+	_right(f, w - 254.0, py - 30.0, "3x TAP: SLAM", 12, Color(0.45, 0.6, 0.8))
 	# --- bottom-right panel: lives / chrono / stamina (compact slab) ---
 	var qx := w - 232.0
 	draw_string(f, Vector2(qx + 6, py + 24), "LIVES", HORIZONTAL_ALIGNMENT_LEFT, 120, 13, lbl)
