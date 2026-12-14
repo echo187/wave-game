@@ -1888,7 +1888,7 @@ func _update_phantom_rig(n: Node2D, p: Dictionary) -> void:
 		# spread the flank offsets ~1.4x: at 1x the duplicates sit almost on top
 		# of the hull at floor scale and read as one messy cluster (cap26)
 		var pp2: Vector2 = n.position + (Vector2(pp[i]) - n.position) * 1.4
-		mi.global_position = arena_to_world(pp2) + Vector3.UP * FLOOR_LIFT
+		mi.global_position = arena_to_world(pp2) + Vector3.UP * FLOOR_LIFT + _hop_off(n)
 		mi.basis = rot
 		mi.scale = Vector3.ONE * k
 		var fl := 0.30 + 0.12 * sin(tms * 0.03 + pp2.y * 0.2)
@@ -1969,10 +1969,19 @@ func _bubble_mesh() -> ArrayMesh:
 	am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, st)
 	return am
 
+# Thruster-hop offset for a player-side rig (shield rig, phantoms): the rigs
+# are free-standing Node3Ds, NOT proxy children, so they must ride the hop
+# offset themselves (user playtest: the shield stayed on the floor mid-jump).
+func _hop_off(n: Node2D) -> Vector3:
+	if n.has_method("entity_visual"):
+		var v: Dictionary = n.entity_visual()
+		return v.get("off", Vector3.ZERO) * FLOOR_S
+	return Vector3.ZERO
+
 func _update_shield_rig(n: Node2D, s: Dictionary) -> void:
 	var t := float(Time.get_ticks_msec()) * 0.001
 	var rig: Node3D = s["root"]
-	rig.global_position = arena_to_world(n.position) + Vector3.UP * FLOOR_LIFT
+	rig.global_position = arena_to_world(n.position) + Vector3.UP * FLOOR_LIFT + _hop_off(n)
 	rig.basis = Basis(Vector3.UP, -float(n.facing))
 	# aegis bubble: visible while AEGIS charge remains. F4: smooth ICO shell
 	# instead of the faceted dodeca (read as "broken geometry"), floating at

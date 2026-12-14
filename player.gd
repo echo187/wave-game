@@ -72,7 +72,10 @@ var stamina_idle := STAMINA_REGEN_DELAY   # frames since the last boost frame
 # under the hull). Cooldown-gated, free, purely an added dodge layer ---
 const AIR_TIME := 0.45      # seconds airborne per hop
 const AIR_CD := 0.95        # cooldown, measured from hop start
-const HOP_PX := 34.0        # apex height in arena px (visual lift only)
+# 2026-12-14 (user: "jump high enough to clear the wall"): WALL_H is 0.58
+# world units; 75 px -> 0.75 lift puts the hull centre at 0.85, clearing the
+# slab top with margin for the hull's half-height.
+const HOP_PX := 75.0        # apex height in arena px (visual lift only)
 var air_t := 0.0            # seconds of air left (>0 = airborne)
 var air_cd := 0.0           # seconds until the next hop is allowed
 var air_landed := false     # one-step flag for main's landing FX

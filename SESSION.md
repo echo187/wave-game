@@ -32,8 +32,13 @@ Read this first after a context reset.
   all pickup bobs (shard/fuel/powerup, ±3-5px) were computed but never
   rendered in the 3-D rig. Fixed: mode_3d branch now adds `off` (already in
   world units, Y-up). New guard `tests/_check_hop3d.gd` (headless, measures
-  ship proxy Y grounded vs apex: 0.10 -> 0.439, lift 0.339 ~= HOP_PX*FLOOR_S).
-  HOP_PX is still the height knob if the user wants it bigger.
+  ship proxy Y grounded vs apex + shield-rig tracking + wall clearance).
+- **Follow-ups (same day, user playtest):** HOP_PX 34 -> **75** (user: "jump
+  high enough to clear the wall"; WALL_H 0.58, apex now 0.849) and the shield
+  rig + phantom rig were free-standing Node3Ds placed WITHOUT `off` - they
+  stayed on the floor mid-hop (user: "shield doesn't move with the ship").
+  Fixed via shared `_hop_off(n)` helper in world3d.gd; guard asserts rig tracks
+  ship at apex (gap 0.0).
 - User confirmed wall brightness reads fine 2026-12-14 (closes the open item
   below).
 
