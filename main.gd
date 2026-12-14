@@ -22,7 +22,12 @@ const BOSS_CHOIR := preload("res://boss_choir.gd")
 const BOSS_MONOLITH := preload("res://boss_monolith.gd")
 var bullets: Array = []
 var enemies: Array = []
+var blackholes: Array = []  # Singularity drops: self-driven black holes
 var elite_toasted := false  # B6: one "ELITE VARIANT" toast per run
+var warp_t := 0.0           # wormhole transition clock (boss kill -> next level)
+var tut_show := ""          # one-time tutorial card currently on screen
+var tut_queue: Array = []   # tutorial ids waiting to be shown
+var tut_at := 0             # wall-clock ms the current card opened
 var elite_force := ""       # B6 test hook: pin the elite kind, "" = roll
 # Boss-entrance transition: enemies caught on screen when a boss arrives are
 # handed here instead of being poofed instantly - they glide off the right
@@ -150,7 +155,8 @@ var set_nebulae := true        # NASA nebula photo backdrop layers
 var set_fps_cap := 0           # 0 = unlimited; otherwise an Engine.max_fps cap
 var set_palette_idx := 0       # B9: colour-blind palette preset (Palette.mode)
 const FPS_CAPS := [0, 60, 120, 144]
-const SETTINGS_OPTS := ["bloom", "shake", "particles", "nebulae", "fps", "fullscreen", "palette", "music_vol", "sfx_vol", "master_vol", "controls"]
+var set_tutorial := true    # one-time tutorial hint cards (2026-12-14)
+const SETTINGS_OPTS := ["bloom", "shake", "particles", "nebulae", "tutorial", "fps", "fullscreen", "palette", "music_vol", "sfx_vol", "master_vol", "controls"]
 var settings_index := 0        # cursor in the SETTINGS overlay
 var settings_back := "menu"    # state to return to when the overlay closes
 # tree cursor on the save/load screen: each save slot is a branch whose
@@ -502,6 +508,7 @@ func _load_settings() -> void:
 		set_shake = bool(parsed.get("shake", true))
 		set_particles = bool(parsed.get("particles", true))
 		set_nebulae = bool(parsed.get("nebulae", true))
+		set_tutorial = bool(parsed.get("tutorial", true))
 		set_fps_cap = int(parsed.get("fps_cap", 0))
 		vol_master = clampi(int(parsed.get("vol_master", 100)), 0, 100)
 		vol_music = clampi(int(parsed.get("vol_music", 100)), 0, 100)
@@ -518,6 +525,7 @@ func _save_settings() -> void:
 			"shake": set_shake,
 			"particles": set_particles,
 			"nebulae": set_nebulae,
+			"tutorial": set_tutorial,
 			"fps_cap": set_fps_cap,
 			"vol_master": vol_master,
 			"vol_music": vol_music,
@@ -977,6 +985,11 @@ func _want_mouse_mode() -> int:
 	return Input.MOUSE_MODE_HIDDEN
 
 func _unhandled_input(event: InputEvent) -> void:
+	# A tutorial card eats the next input and closes
+	if tut_show != "":
+		tut_show = ""
+		get_viewport().set_input_as_handled()
+		return
 	if event is InputEventMouseMotion:
 		mouse_screen = (event as InputEventMouseMotion).position
 		mouse_seen = true
@@ -1236,6 +1249,8 @@ func settings_value(i: int) -> String:
 			return "ON" if set_particles else "OFF"
 		"nebulae":
 			return "ON" if set_nebulae else "OFF"
+		"tutorial":
+			return "ON" if set_tutorial else "OFF"
 		"fps":
 			return "UNLIMITED" if set_fps_cap == 0 else "%d FPS" % set_fps_cap
 		"fullscreen":
@@ -1289,6 +1304,8 @@ func _settings_cycle(i: int) -> void:
 			set_nebulae = not set_nebulae
 			if bg != null:
 				bg.photos_on = set_nebulae
+		"tutorial":
+			set_tutorial = not set_tutorial
 		"fps":
 			var idx := FPS_CAPS.find(set_fps_cap)
 			set_fps_cap = FPS_CAPS[(idx + 1) % FPS_CAPS.size()]
@@ -1512,6 +1529,11 @@ func _handle_hangar_acts(acts: Array) -> void:
 	elif acts.has("move_down"):
 		confirm_opt = ""
 		menu_index = (menu_index + 1) % opts.size()
+	elif acts.has("move_left") and state == "menu" and confirm_opt == "new_game":
+		# NEW GAME confirmation doubles as the tutorial on/off prompt
+		set_tutorial = not set_tutorial
+		_save_settings()
+		play_sound("pickup")
 	elif acts.has("confirm") or acts.has("move_right"):
 		_select_option(opts[menu_index])
 	elif acts.has("back"):
@@ -2117,6 +2139,13 @@ func _setup_world3d() -> void:
 
 func start_game() -> void:
 	state = "game"
+	# Singularity + transition + tutorial state never leaks between runs
+	for bh in blackholes:
+		bh.queue_free()
+	blackholes.clear()
+	warp_t = 0.0
+	tut_show = ""
+	tut_queue.clear()
 	mouse_aim = false
 	mouse_idle = MOUSE_AIM_IDLE
 	lmb_held = false
@@ -2851,6 +2880,35 @@ func _spawn_drop(type: String, pos: Vector2, tier: int = 0) -> void:
 # multi-tick bite (a siege engine is damaged, not deleted). Seam walls are
 # structures, not ships — the thruster slam is what breaches those. The
 # explosion is the whole message: no on-screen text anywhere.
+# --- One-shot tutorial cards + singularity spawner (2026-12-14) --------------
+const TUT_CARDS := {
+	"thruster": {"title": "THRUSTER", "body": "TAP SPACE to hop - nothing can touch\nyou mid-air. Quick double-tap mid-hop:\nSLAM - it smashes walls and enemies."},
+	"pu_weapon": {"title": "WEAPON CELLS", "body": "W cells raise your weapon's rank.\nHigher ranks fire wider, faster, meaner."},
+	"pu_energy": {"title": "CHRONO ENERGY", "body": "EN cells charge the Chrono - spend it\nto slow the world while you fly as fast."},
+	"fuel": {"title": "FUEL CELLS", "body": "Coloured cells bank into your hangar\nforever and feed your boss weapons."},
+	"pu_pow": {"title": "NUKE", "body": "One grab, one eruption: every bullet\nvaporises, nearby ships are erased.\nStock more from the ARSENAL in the shop."},
+	"pu_hole": {"title": "SINGULARITY", "body": "A pocket black hole unfolds where you\ngrabbed it - it drags ships and their\nfire into the dark. Enjoy the view."},
+}
+
+# Queue a one-time hint: only when hints are on, only once per profile
+# (Meta.tut_seen), only for ids that actually have a card.
+func _tut(id: String) -> void:
+	if not set_tutorial or not TUT_CARDS.has(id) or Meta.tut_seen.has(id):
+		return
+	if tut_show != id and not tut_queue.has(id):
+		Meta.tut_seen[id] = true
+		tut_queue.append(id)
+
+# Singularity: unfold a self-driven black hole at pos (blackhole.gd).
+func spawn_blackhole(pos: Vector2) -> void:
+	var bh := BlackHole.new()
+	bh.position = pos
+	bh.game = self
+	add_world(bh)
+	blackholes.append(bh)
+	spawn_ring(pos, Color(0.6, 0.35, 1.0), 24.0)
+	play_sound("dash")
+
 func _pow_burst(pos: Vector2, m: int) -> void:
 	# 1) vaporise ALL enemy fire, wherever it is
 	for eb in enemy_bullets.duplicate():
@@ -3050,6 +3108,7 @@ func _process(delta: float) -> void:
 		# state - deck: hop; mid-hop quick double-tap: SLAM; later tap: sustain
 		# the thruster on its gauge; press while hovering: cut + slam.
 		if Controls.just_pressed("thruster"):
+			_tut("thruster")
 			var tev: int = player.thrust_press()
 			if tev == player.TEV_HOP:
 				play_sound("dash")
@@ -3201,6 +3260,16 @@ func _process(delta: float) -> void:
 func step_game() -> void:
 	if state != "game":
 		return
+	# Wormhole clock runs on; a tutorial card freezes the world until dismissed
+	if warp_t > 0.0:
+		warp_t = maxf(0.0, warp_t - STEP)
+	if tut_show != "":
+		return
+	if not tut_queue.is_empty():
+		tut_show = tut_queue.pop_front()
+		tut_at = Time.get_ticks_msec()
+		play_sound("level_up")
+		return
 	# P1: world3d's sim clock follows the fixed step (drive spin/drift off sim
 	# time, not wall time) while the 3-D floor mode is on.
 	if world3d != null and world3d.mode_3d:
@@ -3272,7 +3341,7 @@ func step_game() -> void:
 			if randf() < 0.10 or pu_drought >= 8:
 				pu_drought = 0
 				var pu := PowerUp.new()
-				var pool := ["weapon", "shield", "invincible", "speed", "xp", "health", "energy", "stamina", "phase", "pow"]
+				var pool := ["weapon", "shield", "invincible", "speed", "xp", "health", "energy", "stamina", "phase", "pow", "hole"]
 				pu.type = pool[randi() % pool.size()]
 				pu.game = self  # G3.3b
 				add_world(pu)
@@ -3633,6 +3702,8 @@ func step_game() -> void:
 			play_sound("level_up")
 			add_shake(20.0)
 			add_hit_stop(8)
+			warp_t = 2.6   # wormhole transition into the next level
+			show_toast("ENTERING THE WORMHOLE", Color(0.6, 0.85, 1.0), 2.4)
 			add_bloom_pulse(2.0)
 			# G3.4: the death throes get a real 3-D light burst + brief defocus
 			dof_pulse = 0.85
@@ -3769,6 +3840,10 @@ func step_game() -> void:
 				"pow":
 					# NUKE — the eruption detonates where the drop was grabbed
 					_pow_burst(pu.position, m)
+				"hole":
+					# SINGULARITY - a pocket black hole unfolds at the grab point
+					spawn_blackhole(pu.position)
+			_tut("pu_" + pu.type)
 			if pu.tier > 0:
 				show_toast("%s %s ×%d" % [PowerUp.TIER_NAME[pu.tier], pu.type.to_upper(), m], PowerUp.TIER_COL[pu.tier], 1.6)
 			pu.queue_free()
@@ -3787,6 +3862,7 @@ func step_game() -> void:
 			if d.length() < 280.0:
 				fp.position += d.normalized() * 3.5
 		if fp.check_collect(player.position):
+			_tut("fuel")
 			Meta.add_fuel(fp.wid, fp.count)
 			var fcol: Color = Game.BOSS_WEAPONS[fp.wid]["color"] if Game.BOSS_WEAPONS.has(fp.wid) else Color(0.3, 0.8, 1.0)
 			play_sound("pickup")
@@ -3795,6 +3871,10 @@ func step_game() -> void:
 			fp.queue_free()
 			fuel_pickups.erase(fp)
 
+	# Black holes: self-driven (blackhole.gd); reap the collapsed ones here
+	for bh in blackholes.duplicate():
+		if not bh.active:
+			blackholes.erase(bh)
 	# Essence shards: drift, magnet pull, collect
 	for s in shards.duplicate():
 		s.update()

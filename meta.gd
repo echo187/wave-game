@@ -44,6 +44,9 @@ var fuel_ranks := {}  # R5b: wid -> packs bought; scales pack size + price
 # as a grabbable "pow" drop just ahead of the spawn point. Deliberately pricey.
 var nuke_stock := 0
 const NUKE_MAX := 3
+# One-shot tutorial cards already shown this profile (ids from main.TUT_CARDS).
+# Deliberately per-save: a fresh NEW GAME gets its hints back.
+var tut_seen := {}
 const NUKE_PRICE := 400
 
 func buy_nuke() -> bool:
@@ -159,6 +162,7 @@ func new_game() -> void:
 	fuel = {}
 	fuel_ranks = {}
 	nuke_stock = 0
+	tut_seen = {}
 	weapon_up = {}
 	continues_bought = 0
 	ng_plus = 0  # ascension is earned per profile: NEW GAME wipes it
@@ -356,6 +360,7 @@ func _capture(game) -> Dictionary:
 		"fuel": fuel,
 		"fuel_ranks": fuel_ranks,
 		"nuke_stock": nuke_stock,
+		"tut_seen": tut_seen,
 		"weapon_up": weapon_up,
 		"continues_bought": continues_bought,
 		"ng_plus": ng_plus,
@@ -512,6 +517,9 @@ func _apply(parsed: Dictionary, game) -> void:
 		nuke_stock = clampi(int(nsk), 0, NUKE_MAX)
 	else:
 		nuke_stock = 0
+	# Tutorial seen-list rides the save the same way (junk-tolerant)
+	var ts = parsed.get("tut_seen", {})
+	tut_seen = ts if ts is Dictionary else {}
 	# R4: bought-continue count rides the save (reload can't re-buy it free)
 	var cb = parsed.get("continues_bought", 0)
 	if typeof(cb) == TYPE_INT or typeof(cb) == TYPE_FLOAT:

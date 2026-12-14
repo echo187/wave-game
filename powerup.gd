@@ -95,6 +95,8 @@ func _color() -> Color:
 			return Color(0.72, 0.45, 1.0)
 		"pow":
 			return Color(1.0, 0.8, 0.12)   # comic-book yellow
+		"hole":
+			return Color(0.55, 0.3, 1.0)   # singularity violet
 	return Color.WHITE
 
 func _label() -> String:
@@ -119,6 +121,8 @@ func _label() -> String:
 			return "P"
 		"pow":
 			return "*"   # wordless (user ask): the spinning gold star is the tell
+		"hole":
+			return "O"   # the void itself; blackhole.gd does the rest
 	return "?"
 
 func _draw() -> void:

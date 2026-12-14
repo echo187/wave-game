@@ -1,5 +1,28 @@
 # Wave Game — Session State
-Last updated: 2026-12-14 (shop scroll + buyable NUKE + wordless nuke FX).
+Last updated: 2026-12-14 (tutorial cards + singularity black hole + wormhole transitions).
+Read this first after a context reset.
+
+## TUTORIAL + SINGULARITY + WORMHOLE, 2026-12-14
+- **Tutorial system**: one-time how-to cards (main.gd TUT_CARDS: thruster,
+  weapon, energy, fuel, pow/nuke, hole). Trigger on first pickup / first
+  thruster press; world freezes while a card is up (step_game pump); ANY key
+  dismisses (_unhandled_input early-return) + 9 s auto-dismiss safety net
+  (hud._draw_tut_card). Seen-list rides the SAVE (Meta.tut_seen, junk-tolerant
+  restore); a fresh NEW GAME gets hints back (reset clears it). Toggle:
+  TUTORIAL HINTS row in settings AND press move_left while the NEW GAME
+  confirm is armed on the title screen (line updates to show ON/OFF live).
+- **Singularity powerup** ("hole" type, violet, label O; ambient drop pool):
+  spawns BlackHole (new blackhole.gd, self-driven _physics_process gated on
+  game.state). Pull radius 300 (enemies dragged in, their bullets vaporised),
+  grind core 64 (check_hit x3/tick, kills pay shards, no loot chain), bosses
+  dragged 70 px/s + bitten every 6th tick, life 7 s, fade in/out. Reaped in
+  step_game; cleared in start_game.
+- **Wormhole transition**: boss kill sets warp_t = 2.6 + toast; hud._draw_warp
+  draws expanding rings + radial star streaks + white-out flash.
+- **Tests**: tests/_cap_fx.gd (CAP_SHOT=tut|hole|warp -> out/cap_fx_*.png,
+  verified numerically). Sweep green: powjump, settings, economy, save_ver,
+  ng, thrust, controls, slam, fuel.
+
 Read this first after a context reset.
 
 ## SHOP v2, 2026-12-14 (scrolling shop + NUKE consumable, commits a2f9a62→next)

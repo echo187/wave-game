@@ -221,8 +221,58 @@ func _draw() -> void:
 		var tc: Color = game.toast_col
 		tc.a = clampf(game.toast_t / 0.5, 0.0, 1.0)  # fade over the last 0.5s
 		_center(tf, float(Game.WIDTH) / 2.0, 26.0, game.toast_text, 13, tc)
+	# Singularity wormhole transition + one-time tutorial card: over everything
+	if game.warp_t > 0.0:
+		_draw_warp(ThemeDB.fallback_font)
+	if game.tut_show != "":
+		_draw_tut_card(ThemeDB.fallback_font)
 	# R6: hover-select runs last, against the rects registered this frame
 	_hover_apply()
+
+# --- wormhole transition + tutorial card (2026-12-14) --------------------------------
+func _draw_warp(f: Font) -> void:
+	# Boss kill -> wormhole: rings and star streaks race outward, then a white
+	# flash carries the player into the next level. Pure overlay; the sim runs on.
+	var w := float(Game.WIDTH)
+	var h := float(Game.HEIGHT)
+	var c := Vector2(w / 2.0, h / 2.0)
+	var prog: float = 1.0 - game.warp_t / 2.6   # 0 -> 1 over the transition
+	for k in 5:
+		var rr := 14.0 + 760.0 * fposmod(prog * 1.15 + 0.2 * k, 1.0)
+		var al := 0.55 * (1.0 - rr / 800.0) * clampf(prog * 3.0, 0.0, 1.0)
+		draw_arc(c, rr, 0.0, TAU, 72, Color(0.55, 0.8, 1.0, al), 2.5)
+	for i in 48:
+		var a := TAU * i / 48.0 + 0.3 * sin(i * 12.9898)
+		var r0 := 30.0 + 850.0 * fposmod(prog * 1.3 + float(i) * 0.041, 1.0)
+		var p0 := c + Vector2.from_angle(a) * r0
+		var p1: Vector2 = c + Vector2.from_angle(a) * (r0 + 40.0 + 140.0 * prog)
+		draw_line(p0, p1, Color(0.7, 0.9, 1.0, 0.5 * clampf(prog * 2.5, 0.0, 1.0)), 2.0)
+	var fl := clampf((prog - 0.72) / 0.28, 0.0, 1.0)
+	if fl > 0.0:
+		draw_rect(Rect2(0.0, 0.0, w, h), Color(0.9, 0.95, 1.0, 0.9 * fl * fl))
+
+func _draw_tut_card(f: Font) -> void:
+	# One-time tutorial card: dims the world (step_game is frozen while it's up),
+	# shows the hint, any key dismisses. 9 s auto-dismiss is the safety net for
+	# input paths that never reach here.
+	if Time.get_ticks_msec() - game.tut_at > 9000:
+		game.tut_show = ""
+		return
+	var w := float(Game.WIDTH)
+	var h := float(Game.HEIGHT)
+	draw_rect(Rect2(0.0, 0.0, w, h), Color(0.0, 0.0, 0.05, 0.6))
+	var card := Rect2(w / 2.0 - 330.0, h / 2.0 - 105.0, 660.0, 210.0)
+	draw_rect(card, Color(0.02, 0.04, 0.11, 0.96))
+	draw_rect(card, Color(0.0, 1.0, 1.0, 0.8), false, 2.0)
+	var data: Dictionary = game.TUT_CARDS[game.tut_show]
+	_center(f, w / 2.0, h / 2.0 - 58.0, "//  " + String(data["title"]) + "  //", 24, Color(0.0, 1.0, 1.0))
+	var y := h / 2.0 - 8.0
+	for ln in String(data["body"]).split("\n"):
+		_center(f, w / 2.0, y, ln, 15, Color(0.85, 0.9, 1.0))
+		y += 21.0
+	var pc := Color(1.0, 1.0, 1.0)
+	pc.a = 0.45 + 0.3 * sin(Time.get_ticks_msec() / 300.0)
+	_center(f, w / 2.0, h / 2.0 + 80.0, "PRESS ANY KEY", 13, pc)
 
 # --- mouse crosshair ----------------------------------------------------------------
 # Reticle at the cursor: bright while the ship tracks it, dim once keyboard
@@ -412,6 +462,10 @@ func _draw_title_screen() -> void:
 		"overclock": ["OVERCLOCK", "hyper only: push the speed further"],
 		"settings": ["SETTINGS", "graphics: bloom / nebulae / shake / particles / fps"],
 	}
+	# While NEW GAME waits for confirmation, its sub-line doubles as the
+	# tutorial on/off prompt (move_left toggles, confirm launches).
+	if game.confirm_opt == "new_game":
+		labels["new_game"][1] = "start fresh  -  hints: %s   (%s toggle, %s launch)" % ["ON" if game.set_tutorial else "OFF", Controls.key_label("move_left"), Controls.key_label("confirm")]
 	_draw_option_rows(opts, labels, 232.0, 46.0, "main")
 	var c := Color(1.0, 1.0, 1.0)
 	c.a = pulse
@@ -1161,6 +1215,7 @@ func _draw_settings() -> void:
 		["SCREEN SHAKE", "camera kick + roll on hits and explosions"],
 		["PARTICLES", "sparks, engine trails and shockwave rings"],
 		["NEBULA PHOTOS", "NASA deep-space imagery  -  parallax backdrop"],
+		["TUTORIAL HINTS", "one-time how-to cards  -  also toggled before a new game"],
 		["FPS LIMIT", "cycle: off / 60 / 120 / 144"],
 		["FULLSCREEN", "exclusive fullscreen  -  also toggled with F11"],
 		["COLOR PALETTE", "colour-blind presets  -  default / red-green / blue-yellow"],
