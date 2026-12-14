@@ -118,7 +118,7 @@ func _label() -> String:
 		"phase":
 			return "P"
 		"pow":
-			return "POW"
+			return "*"   # wordless (user ask): the spinning gold star is the tell
 	return "?"
 
 func _draw() -> void:

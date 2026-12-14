@@ -2828,51 +2828,48 @@ func _spawn_drop(type: String, pos: Vector2, tier: int = 0) -> void:
 	powerups.append(pu)
 	pu.position = pos
 
-# --- POW! (2026-12-14): comic-book burst powerup. On pickup a shockwave
-# vaporises every enemy bullet within POW_R, damages nearby enemies (kills
-# pay a token shard — no drop chain; seam walls are excluded because their
-# node sits at the origin), clips nearby bosses for half bite, and pops the
-# HUD "POW!" glyph under rings, shake and a boom.
-const POW_R := 400.0
-
+# --- NUKE powerup (2026-12-14; was the "POW!" comic burst, de-worded on
+# user ask): a rare pickup that ERUPTS a full-screen explosion. Every enemy
+# ship on the arena dies at once (kills pay a token shard — no drop chain),
+# every enemy bullet vaporises arena-wide, and both bosses take a heavy
+# multi-tick bite (a siege engine is damaged, not deleted). Seam walls are
+# structures, not ships — the thruster slam is what breaches those. The
+# explosion is the whole message: no on-screen text anywhere.
 func _pow_burst(pos: Vector2, m: int) -> void:
-	# 1) vaporise enemy fire in the radius
+	# 1) vaporise ALL enemy fire, wherever it is
 	for eb in enemy_bullets.duplicate():
-		if eb.position.distance_to(pos) <= POW_R:
-			spawn_sparks(eb.position, Color(1.0, 0.9, 0.5), 3)
-			eb.queue_free()
-			enemy_bullets.erase(eb)
-	# 2) hurt nearby enemies; kills pay essence, not loot
-	var dmg := 5 * m
+		spawn_sparks(eb.position, Color(1.0, 0.9, 0.5), 3)
+		eb.queue_free()
+		enemy_bullets.erase(eb)
+	# 2) destroy every enemy ship — repeated bites until each is down
 	for e in enemies.duplicate():
 		if e is WaveWall or not e.has_method("check_hit"):
 			continue
-		if e.position.distance_to(pos) > POW_R:
-			continue
 		var was: bool = e.active
-		e.check_hit(e.position)
+		var guard := 0
+		while e.active and guard < 12:
+			e.check_hit(e.position)
+			guard += 1
 		if was and not e.active:
 			register_kill(10, e.position, Color(1.0, 0.85, 0.2))
 			spawn_ring(e.position, Color(1.0, 0.85, 0.2), 8.0)
+			spawn_sparks(e.position, Color(1.0, 0.8, 0.2), 6)
 			spawn_shards(e.position, 1, 1)
-	# 3) bosses feel it too — halved, they are siege engines not fodder
+	# 3) bosses feel the eruption — a heavy bite, not a deletion
 	for bs in [boss, boss2]:
 		if bs == null or not is_instance_valid(bs) or not bs.has_method("check_hit"):
 			continue
-		if bs.position.distance_to(pos) > POW_R + 120.0:
-			continue
-		for _k in maxi(1, dmg / 2):
+		for _k in maxi(1, 20 * m):
 			bs.check_hit(bs.position)
-	# 4) showtime
-	spawn_ring(pos, Color(1.0, 1.0, 1.0), 22.0)
-	spawn_ring(pos, Color(1.0, 0.8, 0.15), 34.0)
-	spawn_sparks(pos, Color(1.0, 0.85, 0.3), 16)
-	for _k in 14:
+	# 4) the eruption itself — stacked rings from the pickup point + shake
+	spawn_ring(pos, Color(1.0, 1.0, 1.0), 30.0)
+	spawn_ring(pos, Color(1.0, 0.9, 0.4), 48.0)
+	spawn_ring(pos, Color(1.0, 0.8, 0.15), 66.0)
+	spawn_sparks(pos, Color(1.0, 0.85, 0.3), 20)
+	for _k in 20:
 		spawn_particle(pos, Color(1.0, 0.8, 0.15))
-	add_shake(1.2)
+	add_shake(2.5)
 	play_sound("boom")
-	if hud:
-		hud.pow_burst()
 
 # THRUSTER SLAM impact (2026-12-14 part 2): the dive lands as a shockwave.
 # Fodder in SLAM_R dies (paying a shard, no loot chain - same contract as
@@ -3466,7 +3463,7 @@ func step_game() -> void:
 					# R6: rare phase-shift charge from any kill
 					if randf() < 0.045:
 						_spawn_drop("phase", e.position)
-					# POW! comic burst — rarer still; pickup detonates a shockwave
+					# NUKE — rarer still; pickup erupts an arena-wide ship-killer
 					if randf() < 0.022:
 						_spawn_drop("pow", e.position)
 					# shockwave rings + white impact flash + colored burst
@@ -3754,7 +3751,7 @@ func step_game() -> void:
 					player.phase_charges = mini(player.phase_max, player.phase_charges + m)
 					show_toast("+%d PHASE  [%s]" % [m, Controls.key_label("phase")], Color(0.75, 0.5, 1.0), 1.4)
 				"pow":
-					# POW! — the burst detonates where the drop was grabbed
+					# NUKE — the eruption detonates where the drop was grabbed
 					_pow_burst(pu.position, m)
 			if pu.tier > 0:
 				show_toast("%s %s ×%d" % [PowerUp.TIER_NAME[pu.tier], pu.type.to_upper(), m], PowerUp.TIER_COL[pu.tier], 1.6)

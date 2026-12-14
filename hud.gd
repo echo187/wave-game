@@ -122,13 +122,10 @@ func _process(delta: float) -> void:
 		level_fx_t += delta
 		if level_fx_t > LEVEL_FX_DUR:
 			level_fx_t = -1.0
-	if pow_t > 0.0:
-		pow_t -= delta
 	queue_redraw()
 
 # S10: level-completion transition overlay - fired by main.on_level_up
 var level_fx_t := -1.0   # <0 idle; >=0 counts up through LEVEL_FX_DUR
-var pow_t := 0.0          # POW! comic glyph countdown (main triggers pow_burst)
 const LEVEL_FX_DUR := 0.9
 
 func level_pulse() -> void:
@@ -224,40 +221,8 @@ func _draw() -> void:
 		var tc: Color = game.toast_col
 		tc.a = clampf(game.toast_t / 0.5, 0.0, 1.0)  # fade over the last 0.5s
 		_center(tf, float(Game.WIDTH) / 2.0, 26.0, game.toast_text, 13, tc)
-	# POW! comic glyph — biggest, loudest thing on screen for ~0.8 s
-	_draw_pow()
 	# R6: hover-select runs last, against the rects registered this frame
 	_hover_apply()
-
-# --- POW! comic burst glyph --------------------------------------------------
-# Pops screen-centre when main._pow_burst fires: quick scale-in, slight
-# tilt, hard black outline, yellow fill, fades over the last third.
-const POW_DUR := 0.8
-
-func pow_burst() -> void:
-	pow_t = POW_DUR
-
-func _draw_pow() -> void:
-	if pow_t <= 0.0:
-		return
-	var k := 1.0 - pow_t / POW_DUR        # 0 -> 1 across the life
-	var scl := 1.5 - 0.5 * minf(1.0, k * 5.0)   # pop in over the first 20%
-	var a := 1.0 if k < 0.65 else 1.0 - (k - 0.65) / 0.35
-	var f := ThemeDB.fallback_font
-	var sz := 88
-	var txt := "POW!"
-	var tw := f.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, sz).x
-	var c := Vector2(float(Game.WIDTH) * 0.5, float(Game.HEIGHT) * 0.36)
-	draw_set_transform(c, -0.14 + k * 0.12, Vector2(scl, scl))
-	var at := Vector2(-tw * 0.5, sz * 0.35)
-	# 8-way hard outline, then the yellow face
-	for o in [Vector2(4, 5), Vector2(-4, 5), Vector2(4, -4), Vector2(-4, -4),
-			Vector2(0, 6), Vector2(0, -6), Vector2(6, 0), Vector2(-6, 0)]:
-		draw_string(f, at + o, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, sz,
-				Color(0.08, 0.02, 0.05, a))
-	draw_string(f, at, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, sz,
-			Color(1.0, 0.85, 0.15, a))
-	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 # --- mouse crosshair ----------------------------------------------------------------
 # Reticle at the cursor: bright while the ship tracks it, dim once keyboard

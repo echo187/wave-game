@@ -97,8 +97,9 @@ func run_checks() -> void:
 	check("landing FX wired", src.find("player.air_landed") >= 0, true)
 	check("pow collect case wired", src.find('				"pow":') >= 0, true)
 
-	# --- C. POW! burst (live, empty-stage fixtures) --------------------------
-	# one enemy near, one far; two bullets near, one far
+	# --- C. NUKE eruption (live, empty-stage fixtures) ------------------------
+	# one enemy near, one FAR corner; two bullets near, one far — the eruption
+	# is arena-wide now, so distance must not save anything
 	var DartScr: GDScript = load("res://octa_dart.gd")
 	var near_e = DartScr.new()
 	near_e.setup(1)
@@ -106,23 +107,28 @@ func run_checks() -> void:
 	main.enemies.append(near_e)
 	var far_e = DartScr.new()
 	far_e.setup(1)
-	far_e.position = Vector2(400.0 + main.POW_R + 80.0, 300.0)
+	far_e.position = Vector2(1500.0, 80.0)
 	main.enemies.append(far_e)
 	var EBScr: GDScript = load("res://enemy_bullet.gd")
 	var eb_near = EBScr.new()
 	eb_near.position = Vector2(430.0, 320.0)
 	main.enemy_bullets.append(eb_near)
 	var eb_far = EBScr.new()
-	eb_far.position = Vector2(400.0 + main.POW_R + 80.0, 300.0)
+	eb_far.position = Vector2(1500.0, 80.0)
 	main.enemy_bullets.append(eb_far)
 
 	main._pow_burst(Vector2(400.0, 300.0), 1)
 
 	check("near enemy killed", near_e.active, false)
-	check("far enemy untouched", far_e.active, true)
+	check("far enemy killed too", far_e.active, false)
 	check("near bullet vaporised", main.enemy_bullets.has(eb_near), false)
-	check("far bullet survives", main.enemy_bullets.has(eb_far), true)
-	check("HUD glyph armed", main.hud.pow_t > 0.0, true)
+	check("far bullet vaporised", main.enemy_bullets.has(eb_far), false)
+	# wordless: the comic glyph and any "POW" text are gone for good
+	var hud_src2 := FileAccess.get_file_as_string("res://hud.gd")
+	check("no HUD glyph code", hud_src2.contains("_draw_pow"), false)
+	check("no pow_t state", hud_src2.contains("pow_t"), false)
+	check("main never touches hud glyph", src.contains("hud.pow_burst"), false)
+	check("no POW_R radius const", src.contains("POW_R"), false)
 
 	# --- D. POW! drop ---------------------------------------------------------
 	main._spawn_drop("pow", Vector2(500.0, 300.0))
@@ -131,7 +137,7 @@ func run_checks() -> void:
 	for pu in main.powerups.duplicate():
 		if pu.type == "pow":
 			found = true
-			check("pow label", pu._label(), "POW")
+			check("pow label is wordless", pu._label(), "*")
 			var c: Color = pu._color()
 			check("pow is yellow-ish", c.r > 0.9 and c.g > 0.7 and c.b < 0.3, true)
 			main.powerups.erase(pu)
