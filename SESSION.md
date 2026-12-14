@@ -1,6 +1,112 @@
 # Wave Game — Session State
-Last updated: 2026-12-13 (ROADMAP CLEAR — backlog done, D2 playtest signed off "feels great").
+Last updated: 2026-12-14 (entity hull-detail texture pass shipped; awaiting user eyeball).
 Read this first after a context reset.
+
+## ENTITY HULL-DETAIL TEXTURES, 2026-12-14 (parked-plan item finally shipped)
+- **UVs everywhere**: `_faceted_mesh` now emits per-triangle box-projection UVs
+  (dominant-axis projection, whole-mesh bbox normalised, pre-multiplied by
+  `ENT_TEX_REPEAT := 1.0`). Positions/normals/winding untouched; the wall/floor/
+  particle paths don't go through it. 2-D sim unaffected (additive render data).
+- **New assets** (`assets/textures/`): Poly Haven `blue_metal_plate` diff+nor+rough
+  1K (CC0, CREDITS.txt updated) + **`ent_hull_detail_1k.png`** — baked offline
+  (PIL): grayscale luminance, 2/98-percentile normalised, remapped 0.70..1.06.
+  Raw diffuse was too dark to use directly (median lum 0.23).
+- **`_ent_mat` skin**: for every kind EXCEPT bullet/ebullet/shard/drop/fuel —
+  albedo_texture = neutral detail map (multiplies palette albedo, hue survives),
+  albedo bumped 0.55 -> 0.65 to hold average brightness (map mean 0.85),
+  roughness_texture = blue_metal_plate rough raw, roughness 1.0. Emission untouched
+  (G3.2b lesson respected). Env `ENT_SKIN=none` restores the flat look; toggle
+  mirrors `FLOOR_SKIN`.
+- **Capture**: `tests/_cap_tex1.gd` (close-range line-up, `CAP_TAG` env picks the
+  filename) -> `tests/out/_cap_tex1_{textured,flat}.png`. 3x zoom A/B eyeballed by
+  the agent (workaround for the image-tool path issue: copy PNGs into the agent
+  cwd first, `view_image` can't read C:\wave-game directly). Verdict: subtle
+  facet mottle + sheen variation, hue preserved, no darkening.
+- **Tests**: full sweep 39 suites, zero **FAIL** markers; `_test_driver` T1-T6 ok
+  (scene runner). New textures needed one `--headless --import` rescan.
+- **Knobs if user wants more/less**: detail range in the baked PNG (re-bake with
+  PIL, e.g. 0.55..1.15 = stronger), `ENT_TEX_REPEAT` (more panel lines), or
+  `ENT_SKIN=none` per launch.
+- STILL OPEN from 2026-12-14 wrap: user to confirm wall brightness reads right
+  (four knobs listed in SESSION CLOSE below).
+
+## SESSION CLOSE 2026-12-14
+- Wall restyle + brightness pass wrapped here; user: "good progress for today, let's wrap it up".
+- Brightness pass (post cap_wall2): bumped shimmer alpha, body emission, core and
+  rail intensities one notch to match the original vibrant neon red; re-captured
+  `tests/out/cap_wall2_{a_curtain,b_pulse}.png` clean, zero script errors.
+  NOT visually eyeballed by the agent (image-view tool path issue) — user to confirm
+  brightness reads right next session; if too hot/dim, the four values above are the knobs.
+- Possible next-session items: verify fused-segment seams at close range, then enemy/
+  character textures (Poly Haven) were the original broader plan but only floor/bg shipped.
+
+## WAVE-WALL 3D RESTYLE, 2026-12-14 (user playtest: "tiles" look)
+- User screenshot showed the barrier reading as a stack of tiles: red slabs +
+  flat light-blue shattered-cell floor seams. Fix in `world3d.gd` only
+  (`wave_wall.gd` untouched; its 2-D `_draw` was already continuous):
+  - **Floor seams GONE** — no more blue flat tiles under shot cells; a gap is
+    now clean floor.
+  - **Full-depth cell slabs** (`CELL_H * FLOOR_S`, no 6 px gap) so contiguous
+    solids touch end-to-end and fuse into one curtain.
+  - Per cell: hot inner **core strip** (kept z-shrunk 8% vs the body or its
+    coplanar faces z-fight) + bright **top rail**, both children of the body
+    slab so the solid/gap toggle covers all three.
+  - Shimmer phase `+ float(i)` removed (neighbouring cells flickering out of
+    step re-created the tile look); one curtain-wide breath + pulse band now
+    drives body/core/rail emission together.
+- Capture: `tests/_cap_wall2.gd` (windowed `-s` run; `Wall.new()` via
+  `load("res://wave_wall.gd")` — direct global-class identifiers in a `-s`
+  entry script fail parse-time autoload resolution) →
+  `tests/out/cap_wall2_{a_curtain,b_pulse}.png`; boot clean, no script errors.
+  Wall parked at x=580 with cells 6-8 + 13 shot open for the shots.
+
+## CUT DECK + TRAPEZOID v2, 2026-12-13 (user-drawn lines/arrows on 1080p capture)
+- **Deck CUT to a band** (`game_constants.gd`): `FLOOR_FAR_EXT := -144` /
+  `FLOOR_NEAR_EXT := 64` -> deck spans arena y **144..784** only (was -128..912,
+  full screen). Above the far edge and below the near edge = dome/starfield void,
+  matching the user's two red lines (screen y~436/977 @1080p vs drawn 430/985).
+  Both edges land on 64-px grid lines: phase y0 = -360-ext_n must be 24 mod 64, so
+  ext_n stays a multiple of 64 (64 ✓); -424 ≡ 24 mod 64 ✓. `_build_p1_floor` is
+  generic in ext, no code change there.
+- **Corner posts GONE**: `_update_arena_rim` early-returns + hides `_arena_rim`
+  when `mode_3d` (the additive rim quad read as 4 glowing corner posts; user
+  circled all four). 2-D mode untouched. No rim in P1 anymore — cut deck edges
+  against the dome do the boundary work.
+- **Ship trapezoid v2** (user red arrows): `PLAY_TOP := 180`, `PLAY_BOTTOM := 750`,
+  `PLAY_HW_TOP := 1140`, `PLAY_HW_BOT := 744`. Arrow coords solved through the
+  pinhole camera (eye (0,7.6,-6.4), vfov 62, F~899px@1080p, screen x~25/1895,
+  y~450/930). `player.gd _clamp_play` unchanged (lerps the four constants).
+- Verified: `tests/_cap31_cut.gd` -> far corner settles (-500, 180), near corner
+  (1384, 750), shots `tests/out/_cap31_{farcorner,nearcorner,centre}.png` show
+  the cut band, void top+bottom, no posts. Run:
+  `C:\tools\Godot_v4.7.2-stable_win64.exe --path . -s tests/_cap31_cut.gd`.
+
+## VISUAL + FEEL PASS 2026-12-13 (post-ROADMAP, user-driven)
+- **Floor/background textures**: Poly Haven CC0 maps wired in (`granite_tile` arena
+  slab; `FLOOR_SKIN` env still selects, "none" = plain dark).
+  Background images + stars restored in 3D (bt_quad); dome + star pixel detail up.
+- **Arena side wings** (`world3d.gd _build_p1_floor`): the slab quad + grid stretch
+  `FLOOR_WING_PX := 1408` arena px left AND right (half-width 640 -> 2048 px = 20.48
+  world u), so the deck meets the screen edges; far/near edges UNCHANGED so the dome +
+  stars stay visible in the band above the rim, and the glowing rim still marks play.
+  `uv1_scale` widened with the quad; 1408 = 22*64 so grid phase stays exact. Supersedes
+  the earlier full-screen "apron" (12288x8192 metal_plate quad, REMOVED): it covered
+  every camera ray (top-of-screen ray hits the plane at z=18.1, apron reached z=52.7)
+  which occluded the entire sky dome — "background completely gone". Camera facts used:
+  CAM_P1 at (0, 7.63, -6.4), pitch ~48 deg, vfov 62 -> left-edge rays need |x| ~13.2 u
+  at the slab far edge (z=3.6); 20.48 u keeps margin for director wobble.
+- **Blaster impact SFX** (`sfx.gd` + `main.gd`): new `Sfx.hit(p)` (falling square
+  pew-thud + lowpass noise crack + sub) replaces the glassy `break_hit` at the three
+  bullet-impact sites (boss / duo boss / enemies). `break` untouched for deflects,
+  shields, essence pops. Dict is now **16 players**; `_test_audio` + `_test_sfxvar`
+  pins updated 15 -> 16. Polyphony 3, 3-variant pool, +/-5% pitch jitter.
+- **Weapon tier**: level 2 is now a tight twin volley (2x normal, +/-0.07 rad) before
+  the level-3 hyper burst — no more 1 -> 3 jump. Total dmg unchanged (4).
+- Gotchas: (1) script-compile failures surface as "Nonexistent function ... on Node3D";
+  (2) early-frame captures (~50 f) hide the background fade-in and can mask sky
+  occlusion bugs — `_cap30_bg.gd` now snaps at f=300 AND prints screen-edge ray/floor
+  hit points, which is how the apron-vs-dome occlusion was measured.
+- All green: `_test_weapons`, `_test_audio`, `_test_sfxvar` (FAILS: 0), capture clean.
 
 ## STATE: ROADMAP CLEAR 🎉
 All backlog B-items shipped (B10, B5, B9, B11, B6, S10, B14, B13, B12) with a
@@ -733,6 +839,10 @@ main.step_game while mode_3d — world visuals are sim-locked, not wall-clock.
   _test_pacing.gd (PACING PASS), _test_chrono.gd OK, _test_r8_bosses.gd OK
 - Capture tool: tests/_cap23_p1.gd (viewport shots → tests/out/)
 - Godot console: C:/Tools/Godot_v4.7.2-stable_win64_console.exe --path c:/wave-game
+- Boot smoke test (auto-exits): append `--headless --quit-after 300` (frames,
+  NOT seconds; ~5s @60fps). Do NOT use a `QUIT_AFTER=` env var - nothing reads
+  it; a plain `--headless --path .` run never exits and looks like a dead
+  terminal (verified 2026-12-13).
 
 ## Flake autopsy (do not re-investigate — RESOLVED)
 "V formation count got 6 want 5" (~21% of runs) was NOT a P1 bug. Ambient drip
@@ -836,3 +946,28 @@ P4 — bosses onto boss_base · P5 — pickups/particles/HUD
 Ghost REPLAY (SMB-style ghost ships) needs a deterministic sim — B9 territory.
 Queue: ~~level polish pass~~ DONE (L1, 3f8adc8) → next is M1 adaptive music
 intensity (per ROADMAP; wants B2 volume controls first-ish).
+
+## 2026-12-13 (late) — P1 floor skins + P1 sky dome/star shell (textures)
+
+- Poly Haven CC0 1K maps (metal_plate, granite_tile: diff/nor_gl/rough) in
+  `assets/textures/` + `CREDITS.txt`. Paths are FLAT: `metal_plate_diff_1k.jpg`
+  (an early version assumed per-skin subdirs — loads silently returned null).
+- `world3d.gd`:
+  - `floor_skin` ("none" | "metal_plate" | "granite_tile"), default **granite_tile**,
+    `FLOOR_SKIN` env var overrides (A/B via `tests/_cap24_tex.gd`). Skin block in
+    `_build_p1_floor()`: tiled (every 256 arena px) photo albedo tinted
+    `(0.38, 0.47, 0.72)`, plus nor/rough maps assigned. Rendered **UNSHADED on
+    purpose** — the floor rig basis is a mirror (det -1) so lit shading was
+    suspect; unshaded shows the albedo cleanly and matches the flat-neon look.
+    Flip back to lit only after fixing the rig basis.
+  - Root cause of "background missing since 3D": the arena cam looks DOWN at the
+    floor, so the old −Z star cloud + nebula billboards were always out of frame.
+    Fix: `_build_p1_sky()` = r=380 dome carrying the region's baked nebula
+    (crossfades via `_apply()`), + spherical star shell r=340 on STAR_PAL quads
+    (size 0.5–1.5). Dome must keep depth test **ON** (no `no_depth_test`): it is
+    the farthest object, and with no_depth_test it painted OVER the stars
+    whenever opaque sort placed it second. Stars correctly occluded by floor.
+  - Gotcha: `render_priority` is on Material, NOT MeshInstance3D (script error).
+- Capture harness `tests/_cap24_tex.gd` (FLOOR_SKIN env; writes `_cap24_*.png`).
+  Verified: granite_tile reads best with the Tron palette; metal_plate is the
+  grungier alt. Boot check clean (only known engine-exit RID/string noise).

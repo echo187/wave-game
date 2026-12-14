@@ -36,6 +36,21 @@ var dash_t := 0.0            # 0..1 target while the player sprints
 var dash_k := 0.0            # eased dash lean/fov-widen (eases toward dash_t)
 var _focus_t := 0.0          # eased targets, set by set_mood()
 var _warp_t := 0.0
+# P1 textures (Poly Haven CC0, see assets/textures/CREDITS.txt): the floor slab
+# can wear a real PBR skin instead of the flat navy shader. "none" keeps the
+# old look; "metal_plate" / "granite_tile" load their diff/nor/rough 1K maps.
+var floor_skin := OS.get_environment("FLOOR_SKIN") if OS.get_environment("FLOOR_SKIN") != "" else "granite_tile"
+# Entity surface detail (2026-12-14): a neutralised baked map (luminance of Poly
+# Haven blue_metal_plate remapped to 0.70..1.06, grayscale) multiplies the
+# palette albedo so hulls keep their hue but stop reading as flat plastic.
+# ENT_SKIN=none restores the pre-texture flat look. Tiny/fast kinds (bullets,
+# shards, drops, fuel) never wear it - readability first.
+var ent_skin := OS.get_environment("ENT_SKIN") if OS.get_environment("ENT_SKIN") != "" else "blue_metal_plate"
+const ENT_TEX_REPEAT := 1.0   # baked-UV tile count across each solid's bbox
+var _hull_tex: Texture2D = null    # lazily loaded, shared by every proxy
+var _hull_rough: Texture2D = null
+var _p1_sky: Node3D = null   # lazily built sky dome + star shell (mode_3d only)
+var _p1_dome_mat: StandardMaterial3D = null
 
 func _ready() -> void:
 	we = WorldEnvironment.new()
@@ -184,6 +199,8 @@ func set_region(idx: int) -> void:
 func _apply(idx: int) -> void:
 	for mi in nebs:
 		(mi.material_override as StandardMaterial3D).albedo_texture = _bake(neb_tex[idx])
+	if _p1_dome_mat != null:
+		_p1_dome_mat.albedo_texture = _bake(neb_tex[idx])
 	we.environment.background_color = Background.REGIONS[idx]["col_a"].darkened(0.97)
 
 # main drives the mood each frame (render rate): ship velocity for parallax
@@ -251,6 +268,13 @@ func _process(delta: float) -> void:
 	# G3.1: entities live in this scene on the gameplay plane, so keep the
 	# projection fresh while the camera drifts/sways/pulses (cheap: one matrix).
 	_sync_entity_proj()
+	_sync_walls()   # 2026-12-13 #4: setpiece barrier rigs ride their own path
+	# hybrid play-bounds wall: flares cool ~0.8 s after a bump; shimmer idles on
+	if _border_mats.size() == 4:
+		for i in 4:
+			if _border_flare[i] > 0.0:
+				_border_flare[i] = maxf(_border_flare[i] - delta * 1.3, 0.0)
+		_refresh_border_mats()
 	_sync_flash_lights(delta)
 	_sync_particles()
 	_sync_ceremonies(delta)   # S9: sigil-bloom wave-clear ceremonies
@@ -313,15 +337,37 @@ var screen_s := 1.0             # 2-D layer screen scale, pushed by main.apply_d
 var mode_3d := false
 var sim_t := 0.0                # P1: fixed-step sim clock, written by main.gd
 
-# P1 arena floor: a dark slab + subtle grid lying on the y=0 floor plane, in
-# arena-px local coords under a rig scaled by FLOOR_S (same pattern as the rim).
+# P1 arena floor: a dark slab lying on the y=0 floor plane, in arena-px local
+# coords under a rig scaled by FLOOR_S (same pattern as the rim). The old
+# additive grid layer was removed 2026-12-13 #4; the skin texture does the rest.
 var _p1_rig: Node3D
+# 2026-12-13 #4: Wave Wall (setpiece) 3-D barrier. The WaveWall node sits at
+# the origin and its face rides `x`, so a plain entity proxy would draw at the
+# arena's top-left corner - in mode_3d the barrier was invisible BUT lethal.
+# This rig stands each cell up as a glowing energy slab (arena-y -> world-z).
+# 2026-12-14 restyle (user playtest): the old light-blue shattered-cell floor
+# seams are GONE, and cell slabs are FULL depth so contiguous solids fuse into
+# one continuous energy curtain (hot core strip + bright top rail per cell)
+# instead of a stack of tiles. A shot-open cell is now a clean gap in the
+# curtain. Registered from wave_wall.gd _ready.
+var _wall_rigs: Dictionary = {}   # wall Node2D -> {root, cells[], mats[], core_mats[], rail_mats[]}
 
 # P1 floor-plane constants (mode_3d on). The arena becomes a real FLOOR: 1
 # arena px = FLOOR_S world units, y=0 plane, arena-down -> world -Z (toward
 # the camera). Perspective gives depth for free; proxies hover at FLOOR_LIFT.
 const FLOOR_S := 0.01
 const FLOOR_LIFT := 0.10
+# FLOOR_WING_PX: side wings (2026-12-13). The arena slab + grid stretch this
+# many arena px LEFT and RIGHT past the play rim, so the deck meets the screen
+# edges (CAM_P1 frustum needs ~1320 px of half-width at the slab's far edge;
+# 640+1408=2048 px keeps 64-px grid phase exact).
+# 2026-12-13 #3 (user-drawn lines v2): the slab is CUT to the band between the
+# user's red lines - Game.FLOOR_FAR_EXT=-144 / FLOOR_NEAR_EXT=64 put the far
+# edge at arena y=144 and the near edge at arena y=784. Above the far edge and
+# below the near edge the dome + star shell show through as void. Both ends
+# land on 64-px grid lines (phase held by ext_n being a multiple of 64), and
+# the player trapezoid (Game.PLAY_*) follows the drawn arrows.
+const FLOOR_WING_PX := 1408.0
 # F5: floor seating. The F4 approach (hand-tuned per-kind CAGE_LIFT constants +
 # a 0.85 CAGE_SCALE) failed both ways: the raw tetra/hexa coords aren't
 # centre-symmetric so constant lifts still left cage edges below the floor,
@@ -413,6 +459,136 @@ func register_entity_as(n: Node2D, kind: String, px: float) -> void:
 func despawn_entity(n: Node2D) -> void:
 	unregister_entity(n)
 	_ent_kind.erase(n)
+
+# --- 2026-12-13 #4: Wave Wall 3-D barrier (the setpiece) ---------------------
+# See the _wall_rigs comment above for why the wall needs its own rig instead
+# of the entity-proxy path. One BoxMesh slab per cell (full arena-cell depth,
+# no gaps) + a nested hot core and a bright top rail; each slab owns its
+# materials so the pulse band + shatter read per-cell.
+const WALL_H := 0.58          # slab height, world units (2026-12-14: was 0.52)
+const WALL_THICK := 0.08      # slab thickness along arena x
+
+func wall_register(n: Node2D) -> void:
+	if _wall_rigs.has(n):
+		return
+	var root := Node3D.new()
+	root.name = "WaveWall"
+	add_child(root)
+	var cells: Array = []
+	var mats: Array = []
+	var core_mats: Array = []
+	var rail_mats: Array = []
+	for i in range(int(n.cells.size())):
+		# cell i covers arena y i*CELL_H..(i+1)*CELL_H; its centre maps to a
+		# world-z strip (arena-down -> world -Z, same as every entity). FULL
+		# cell depth (the first pass left a 6 px gap - that plus the floor
+		# seams read as tiles): solid slabs now touch end-to-end and fuse into
+		# one continuous curtain.
+		var yc := (float(i) + 0.5) * WaveWall.CELL_H
+		var zc := (float(Game.HEIGHT) * 0.5 - yc) * FLOOR_S
+		var mi := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = Vector3(WALL_THICK, WALL_H, WaveWall.CELL_H * FLOOR_S)
+		mi.mesh = bm
+		var mm := StandardMaterial3D.new()
+		mm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		mm.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		mm.albedo_color = Color(0.45, 0.06, 0.05, 0.5)
+		mm.emission_enabled = true
+		mm.emission = Color(1.0, 0.24, 0.10)
+		mi.material_override = mm
+		mi.position = Vector3(0.0, WALL_H * 0.5, zc)
+		root.add_child(mi)
+		cells.append(mi)
+		mats.append(mm)
+		# hot inner core + bright top rail, both CHILDREN of the body slab so
+		# the per-cell solid/gap visibility toggle covers all three at once.
+		# The core is kept strictly inside the body (z shrunk 8%) or its
+		# coplanar faces z-fight against the body's.
+		var ci := MeshInstance3D.new()
+		var cm := BoxMesh.new()
+		cm.size = Vector3(WALL_THICK * 0.42, WALL_H * 0.6, WaveWall.CELL_H * FLOOR_S * 0.92)
+		ci.mesh = cm
+		var cmat := StandardMaterial3D.new()
+		cmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		cmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		cmat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		cmat.albedo_color = Color(0.9, 0.30, 0.20, 0.22)
+		cmat.emission_enabled = true
+		cmat.emission = Color(1.0, 0.40, 0.28)
+		ci.material_override = cmat
+		mi.add_child(ci)
+		core_mats.append(cmat)
+		var ri := MeshInstance3D.new()
+		var rm := BoxMesh.new()
+		rm.size = Vector3(WALL_THICK * 1.9, 0.035, WaveWall.CELL_H * FLOOR_S)
+		ri.mesh = rm
+		var rmat := StandardMaterial3D.new()
+		rmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		rmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		rmat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		rmat.albedo_color = Color(1.0, 0.52, 0.42, 0.6)
+		rmat.emission_enabled = true
+		rmat.emission = Color(1.0, 0.55, 0.42)
+		ri.material_override = rmat
+		# sits on the slab's top edge (a hair above, so the faces never coplane)
+		ri.position = Vector3(0.0, WALL_H * 0.5 + 0.02, 0.0)
+		mi.add_child(ri)
+		rail_mats.append(rmat)
+	_wall_rigs[n] = {"root": root, "cells": cells, "mats": mats,
+		"core_mats": core_mats, "rail_mats": rail_mats}
+
+func wall_unregister(n: Node2D) -> void:
+	if not _wall_rigs.has(n):
+		return
+	var r: Dictionary = _wall_rigs[n]
+	_wall_rigs.erase(n)
+	if is_instance_valid(r["root"]):
+		r["root"].queue_free()
+
+func _sync_walls() -> void:
+	if _wall_rigs.is_empty():
+		return
+	for n in _wall_rigs.keys():
+		if not is_instance_valid(n):
+			wall_unregister(n)
+			continue
+		var r: Dictionary = _wall_rigs[n]
+		var root: Node3D = r["root"]
+		if not is_instance_valid(root):
+			_wall_rigs.erase(n)
+			continue
+		root.visible = mode_3d
+		if not mode_3d:
+			continue
+		# the face rides `x` (the node itself stays at the origin): park the rig
+		# on the seam, exactly where check_col() reads the hit
+		var w: Vector3 = arena_to_world(Vector2(float(n.x), 0.0))
+		root.global_position = Vector3(w.x, 0.0, 0.0)
+		# energy pulse sweeps the barrier in arena y (the old 2-D pulse language)
+		var pulse_y := fposmod(t * 260.0, float(Game.HEIGHT))
+		var cells: Array = r["cells"]
+		var mats: Array = r["mats"]
+		var core_mats: Array = r["core_mats"]
+		var rail_mats: Array = r["rail_mats"]
+		for i in range(cells.size()):
+			var solid: bool = bool(n.cells[i])
+			var mi: MeshInstance3D = cells[i]
+			if is_instance_valid(mi):
+				mi.visible = solid
+			if not solid or not is_instance_valid(mi):
+				continue
+			var yc := (float(i) + 0.5) * WaveWall.CELL_H
+			var band := exp(-pow((yc - pulse_y) / 90.0, 2))
+			var mm: StandardMaterial3D = mats[i]
+			# one curtain-wide breath: the old per-cell phase (+ float(i)) made
+			# neighbours shimmer out of step, which read as tiles again. The
+			# travelling pulse band is what gives the curtain its motion now.
+			mm.albedo_color.a = clampf(0.40 + 0.10 * sin(t * 6.0) + band, 0.0, 1.0)
+			mm.emission = Color(1.0, 0.24, 0.10) * (0.9 + 1.7 * band)
+			core_mats[i].emission = Color(1.0, 0.40, 0.28) * (1.0 + 1.9 * band)
+			rail_mats[i].emission = Color(1.0, 0.55, 0.42) * (1.0 + 1.6 * band)
 
 func _solid_mesh(kind: String, n: Node2D = null) -> ArrayMesh:
 	# P8: cache wrapper (see _mesh_cache). Keyed by kind; "drop" also keys by
@@ -576,6 +752,17 @@ func _ent_mat(n: Node2D) -> StandardMaterial3D:
 	mat.emission_energy_multiplier = 0.5
 	mat.roughness = 0.55
 	mat.metallic = 0.1
+	# Hull detail skin (2026-12-14): neutral grayscale map multiplies the palette
+	# albedo (mean 0.85 -> albedo bumped 0.55 -> 0.65 to hold average brightness)
+	# and the Poly Haven rough map varies the facet sheen. Emission untouched.
+	if ent_skin != "none" and kind not in ["bullet", "ebullet", "shard", "drop", "fuel"]:
+		if _hull_tex == null:
+			_hull_tex = load("res://assets/textures/ent_hull_detail_1k.png")
+			_hull_rough = load("res://assets/textures/blue_metal_plate_rough_1k.jpg")
+		mat.albedo_color = base * 0.65
+		mat.albedo_texture = _hull_tex
+		mat.roughness_texture = _hull_rough
+		mat.roughness = 1.0
 	return mat
 
 # G3.2b: two plane-locked directionals replace the old ride-along OmniLight. A
@@ -647,19 +834,164 @@ func _update_p1_floor() -> void:
 		_p1_rig.name = "P1Floor"
 		add_child(_p1_rig)
 		_build_p1_floor()
+		_build_play_border()
 	_p1_rig.global_transform = Transform3D(
 			Basis(Vector3.RIGHT, -Vector3.FORWARD, Vector3.UP).scaled(Vector3.ONE * FLOOR_S),
 			Vector3.ZERO)
+	if _p1_sky == null:
+		_build_p1_sky()
+
+# P1 sky: the fixed arena camera looks DOWN at the floor, so the drifting-cam
+# star cloud (all at -Z) and nebula billboards were entirely out of frame -
+# the sky read as flat env colour since the 3-D switch. Fix: a camera-hugging
+# dome carrying the region's baked nebula, plus a spherical star shell, both
+# built once when mode_3d first runs. The 2-D escape hatch keeps the old set.
+func _build_p1_sky() -> void:
+	_p1_sky = Node3D.new()
+	_p1_sky.name = "P1Sky"
+	add_child(_p1_sky)
+	# dome: big inverted-feel sphere (cull off), opaque, drawn first as backdrop
+	var sm := SphereMesh.new()
+	sm.radius = 380.0
+	sm.height = 760.0
+	sm.radial_segments = 64
+	sm.rings = 32
+	var di := MeshInstance3D.new()
+	di.mesh = sm
+	di.name = "P1Dome"
+	_p1_dome_mat = StandardMaterial3D.new()
+	_p1_dome_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_p1_dome_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	# depth test ON: the dome is the FARTHEST thing in the scene (r=380), so it
+	# occludes nothing and the star shell (r=340) always passes in front of it.
+	# (no_depth_test here made the dome paint OVER the stars whenever the
+	# renderer sorted the dome second - opaque sort ties at equal distance.)
+	_p1_dome_mat.albedo_color = Color(1.05, 1.08, 1.18)
+	di.material_override = _p1_dome_mat
+	# drawn before everything else: negative render priority puts it behind the
+	# floor, entities and old -Z billboards without any transparency sorting
+	_p1_dome_mat.render_priority = -10
+	_p1_sky.add_child(di)
+	# star shell: same palette quads as the 2-D field, but distributed on a
+	# sphere just inside the dome so they always sit in the camera's frustum
+	for ci in STAR_PAL.size():
+		var mat := StandardMaterial3D.new()
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mat.albedo_color = STAR_PAL[ci]
+		mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.instance_count = STAR_N
+		var qm := QuadMesh.new()
+		qm.size = Vector2.ONE
+		mm.mesh = qm
+		var mmi := MultiMeshInstance3D.new()
+		mmi.name = "P1Stars%d" % ci
+		mmi.multimesh = mm
+		mmi.material_override = mat
+		mat.render_priority = -9
+		_p1_sky.add_child(mmi)
+		var xf := Transform3D()
+		for i in STAR_N:
+			# uniform direction on the sphere, radius 340 (inside the dome)
+			var cz := randf_range(-1.0, 1.0)
+			var th := randf() * TAU
+			var sr := sqrt(1.0 - cz * cz)
+			var dir := Vector3(sr * cos(th), sr * sin(th), cz)
+			var s := randf_range(0.5, 1.5)
+			# face the shell centre (camera side) so quads never show edge-on
+			var look := -dir
+			var up := Vector3.UP if absf(dir.dot(Vector3.UP)) < 0.98 else Vector3.RIGHT
+			var b := Basis()
+			b.z = look.normalized()
+			b.x = b.y.cross(b.z).normalized()
+			b.y = b.z.cross(b.x)
+			xf.origin = dir * 340.0
+			xf.basis = b.scaled(Vector3(s, s, s))
+			mm.set_instance_transform(i, xf)
+	# region crossfade drives the dome texture like the old billboards
+	if region_idx >= 0:
+		_apply(region_idx)
+
+# --- Hybrid play-bounds wall (2026-12-13): faint static trapezoid line that
+# flares where the ship bumps the invisible clamp. Edge indices: 0=top,
+# 1=bottom, 2=left slant, 3=right slant. Children of _p1_rig, so coords are
+# arena px in rig space: lx = -(arena_x - cx), ly = cy - arena_y. Corners
+# derive from Game.PLAY_* so the drawn line IS the collision trapezoid.
+const BORDER_W := 12.0        # strip width (arena px)
+const BORDER_BASE_A := 0.18   # idle line alpha (additive blend)
+const BORDER_FLARE_K := 2.6   # extra emission at full flare
+var _border_mats: Array = []
+var _border_flare: Array = [0.0, 0.0, 0.0, 0.0]
+var _border_col := Color(0.16, 0.62, 0.85)
+
+func _build_play_border() -> void:
+	if _border_mats.size() == 4:
+		return
+	var hw_t := float(Game.PLAY_HW_TOP)
+	var hw_b := float(Game.PLAY_HW_BOT)
+	var yt := float(Game.HEIGHT) * 0.5 - float(Game.PLAY_TOP)
+	var yb := float(Game.HEIGHT) * 0.5 - float(Game.PLAY_BOTTOM)
+	var tl := Vector2(hw_t, yt)
+	var tr := Vector2(-hw_t, yt)
+	var bl := Vector2(hw_b, yb)
+	var br := Vector2(-hw_b, yb)
+	for e in [[tl, tr], [bl, br], [tl, bl], [tr, br]]:
+		var a: Vector2 = e[0]
+		var b: Vector2 = e[1]
+		var d := b - a
+		var qmi := MeshInstance3D.new()
+		var qm := QuadMesh.new()
+		# +2*BORDER_W overlap so corners close without seams
+		qm.size = Vector2(d.length() + BORDER_W * 2.0, BORDER_W)
+		qmi.mesh = qm
+		var m := StandardMaterial3D.new()
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		m.cull_mode = BaseMaterial3D.CULL_DISABLED
+		m.albedo_color = Color(0.0, 0.0, 0.0, BORDER_BASE_A)
+		m.emission_enabled = true
+		m.emission = _border_col
+		qmi.material_override = m
+		var mid := (a + b) * 0.5
+		# local z * FLOOR_S: 3.0 -> 0.03 world above the deck (0.03 local = 0.0003
+		# world z-fought the slab straight out of the depth buffer)
+		qmi.position = Vector3(mid.x, mid.y, 3.0)
+		qmi.rotation_degrees = Vector3(0.0, 0.0, rad_to_deg(d.angle()))
+		_p1_rig.add_child(qmi)
+		_border_mats.append(m)
+
+func border_hit(idx: int) -> void:
+	if idx >= 0 and idx < _border_flare.size():
+		_border_flare[idx] = 1.0
+
+func _refresh_border_mats() -> void:
+	for i in _border_mats.size():
+		# idle shimmer + flare: emission scales the additive line's brightness
+		var k: float = 1.0 + float(_border_flare[i]) * BORDER_FLARE_K
+		k += 0.15 * (0.5 + 0.5 * sin(t * 1.9 + float(i) * 1.7))
+		(_border_mats[i] as StandardMaterial3D).emission = _border_col * k
 
 func _build_p1_floor() -> void:
 	var w := float(Game.WIDTH)
 	var h := float(Game.HEIGHT)
 	var hw := w * 0.5
 	var hh := h * 0.5
+	# deck span (2026-12-13 #3): arena y = -FAR_EXT .. HEIGHT+NEAR_EXT (now
+	# 144 .. 784 - FAR_EXT is NEGATIVE, the far edge cuts into the arena).
+	# Rig-local y = arena_y inverted (arena-down -> local -y), so the slab's
+	# centre sits at (FAR-NEAR)/2 and its height is h + FAR + NEAR. Grid phase
+	# (24 mod 64) is carried by y0 = -360-ext_n, so ext_n must stay a multiple
+	# of 64; with ext_n=64 the far end (local 216) also lands on a line.
+	var ext_f := float(Game.FLOOR_FAR_EXT)
+	var ext_n := float(Game.FLOOR_NEAR_EXT)
+	var h2 := h + ext_f + ext_n
+	var ycen := (ext_f - ext_n) * 0.5
 	# dark slab: catches the key/fill lights so the arena reads as a surface
 	var qmi := MeshInstance3D.new()
 	var qm := QuadMesh.new()
-	qm.size = Vector2(w, h)
+	qm.size = Vector2(w + 2.0 * FLOOR_WING_PX, h2)
 	qmi.mesh = qm
 	var fm := StandardMaterial3D.new()
 	fm.albedo_color = Color(0.012, 0.022, 0.05)
@@ -668,36 +1000,40 @@ func _build_p1_floor() -> void:
 	fm.emission_enabled = true
 	fm.emission = Color(0.02, 0.05, 0.09)
 	fm.cull_mode = BaseMaterial3D.CULL_DISABLED
+	# P1 skin: worn photo textures (CC0) tiled under the additive grid lines.
+	# The navy albedo becomes a TINT multiplier, so the region palette still
+	# reads on top of the plate detail; tiling lands a tile every ~160 arena px.
+	if floor_skin != "none":
+		var p := "res://assets/textures/%s_" % floor_skin
+		fm.albedo_texture = load(p + "diff_1k.jpg")
+		fm.albedo_color = Color(0.38, 0.47, 0.72)
+		fm.roughness = 1.0
+		fm.roughness_texture = load(p + "rough_1k.jpg")
+		fm.normal_enabled = true
+		fm.normal_texture = load(p + "nor_gl_1k.jpg")
+		fm.uv1_scale = Vector3((w + 2.0 * FLOOR_WING_PX) / 256.0, h2 / 256.0, 1.0)
+		fm.emission = Color(0.03, 0.06, 0.10)
+		# UN_SHADED on purpose: the floor rig basis is a mirror (det -1), so lit
+		# normals point away from the camera and the slab rendered black. Flat
+		# shading matches the game's neon look anyway (grid/stars are unshaded);
+		# the nor/rough maps stay assigned for a future lit rework.
+		fm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	qmi.material_override = fm
-	qmi.position = Vector3(0.0, 0.0, -0.01)
+	qmi.position = Vector3(0.0, ycen, -0.01)
 	_p1_rig.add_child(qmi)
-	# subtle grid lines every 64 arena px (vertex-coloured, additive)
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_LINES)
-	st.set_color(Color(0.2, 0.7, 0.9, 0.16))
-	var x := -hw
-	while x <= hw + 0.5:
-		st.add_vertex(Vector3(x, -hh, 0.0))
-		st.add_vertex(Vector3(x, hh, 0.0))
-		x += 64.0
-	var y := -hh
-	while y <= hh + 0.5:
-		st.add_vertex(Vector3(-hw, y, 0.0))
-		st.add_vertex(Vector3(hw, y, 0.0))
-		y += 64.0
-	var am := ArrayMesh.new()
-	st.commit(am)
-	var gmi := MeshInstance3D.new()
-	gmi.mesh = am
-	var gm := StandardMaterial3D.new()
-	gm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	gm.vertex_color_use_as_albedo = true
-	gm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	gm.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	gmi.material_override = gm
-	_p1_rig.add_child(gmi)
+	# 2026-12-13 #4: the additive 64-px grid layer is GONE (user ask) - the
+	# textured slab alone carries the deck. The old grid block (SurfaceTool
+	# LINES + additive material) was deleted here.
 
 func _update_arena_rim() -> void:
+	# 2026-12-13: the 3-D corner posts are GONE. The rim's additive quad was
+	# read as four glowing corner posts floating on the open deck (user
+	# annotation, circled all four). P1 has no rim at all now - the cut deck
+	# edges against the dome/starfield do the boundary work.
+	if mode_3d:
+		if is_instance_valid(_arena_rim):
+			_arena_rim.hide()
+		return
 	_ensure_arena_rim()
 	if cam == null:
 		return
@@ -1128,18 +1464,42 @@ func _faceted_mesh(verts_in: Array, faces: Array, edges: Array = []) -> ArrayMes
 	var s := 1.0
 	if dmax > 0.0:
 		s = 2.0 / dmax
+	# Box-projection UVs (2026-12-14, entity hull detail): each triangle projects
+	# onto the two axes its normal is NOT dominant along, normalised over the
+	# whole-mesh bbox and pre-multiplied by ENT_TEX_REPEAT. Additive data only -
+	# positions/normals/winding untouched, the 2-D sim never sees this.
+	var uvs := PackedVector2Array()
+	var vmin := Vector3(INF, INF, INF)
+	var vmax := Vector3(-INF, -INF, -INF)
+	for i in verts_in.size():
+		var sv: Vector3 = verts_in[i] * s
+		vmin = vmin.min(sv)
+		vmax = vmax.max(sv)
+	var span := vmax - vmin
 	for f in faces:
 		var a: Vector3 = verts_in[int(f["idx"][0])] * s
 		var b: Vector3 = verts_in[int(f["idx"][1])] * s
 		var c: Vector3 = verts_in[int(f["idx"][2])] * s
 		var n := (b - a).cross(c - a).normalized()
+		var ax := 0
+		if absf(n[1]) > absf(n[ax]):
+			ax = 1
+		if absf(n[2]) > absf(n[ax]):
+			ax = 2
+		var ua := (ax + 1) % 3
+		var va := (ax + 2) % 3
+		var sa := maxf(span[ua], 1e-6)
+		var sb := maxf(span[va], 1e-6)
 		for v in [a, b, c]:
 			arr.append(v)
 			nrm.append(n)
+			uvs.append(Vector2((v[ua] - vmin[ua]) / sa, (v[va] - vmin[va]) / sb)
+				* ENT_TEX_REPEAT)
 	var st := []
 	st.resize(ArrayMesh.ARRAY_MAX)
 	st[ArrayMesh.ARRAY_VERTEX] = arr
 	st[ArrayMesh.ARRAY_NORMAL] = nrm
+	st[ArrayMesh.ARRAY_TEX_UV] = uvs
 	var am := ArrayMesh.new()
 	am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, st)
 	return am

@@ -1,0 +1,16 @@
+Floor textures - Poly Haven (polyhaven.com), all CC0
+
+metal_plate   https://polyhaven.com/a/metal_plate   worn diamond-plate steel
+granite_tile  https://polyhaven.com/a/granite_tile  dark tiled granite
+blue_metal_plate https://polyhaven.com/a/blue_metal_plate  dark blue-grey panels
+maps: diff / normal(OpenGL) / roughness, 1K JPG, downloaded 2026-12-14
+
+Usage: world3d.gd `floor_skin` ("none" | "metal_plate" | "granite_tile"),
+tiled every ~160 arena px under the additive grid lines, navy albedo tint.
+
+ent_hull_detail_1k.png — NOT a raw Poly Haven map: baked offline from
+blue_metal_plate's diffuse (grayscale luminance, 2/98-percentile normalized,
+remapped to 0.70..1.06). Multiplies entity palette albedo so hulls keep hue
+and gain surface variation without darkening. blue_metal_plate_rough_1k.jpg
+is used raw as the entity roughness map.
+Usage: world3d.gd `ent_skin` ("none" | "blue_metal_plate"), env ENT_SKIN.
