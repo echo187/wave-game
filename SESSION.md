@@ -1,10 +1,10 @@
 # Wave Game — Session State
-Last updated: 2026-12-13 (B6 DONE — both parts; "do all of it" backlog run in progress).
+Last updated: 2026-12-13 (S10 DONE — transitions + sigil drops; backlog run in progress).
 Read this first after a context reset.
 
 ## BACKLOG RUN 2026-12-13 (user: "lets do all of it") — IN PROGRESS
-Order of attack: B10 ✅ → B5 ✅ → B9 ✅ → B11 ✅ → B6 ✅ → transitions+sigil drops →
-B14 → B13 → B12 (only if main.gd still sane) → D2 live playtest (user).
+Order of attack: B10 ✅ → B5 ✅ → B9 ✅ → B11 ✅ → B6 ✅ → transitions+sigil drops ✅ (S10)
+→ B14 → B13 → B12 (only if main.gd still sane) → D2 live playtest (user).
 Ghost replay stays parked (needs deterministic sim — document plan, don't
 half-build).
 
@@ -431,7 +431,32 @@ are VARIANTS — `var x := g.some_string` fails to infer; annotate explicitly.
      one now has 8 boss weapons to attach to.
    - **D2**: live playtest sign-off on shield/chrono numbers.
 
-## NEW IDEA — parked 2026-12-12 (user request)
+### S10 — transitions + sigil drops: DONE (2026-12-13, commit 54ade28)
+Both parked ideas below shipped as one family (the roadmap said they pair).
+- **Sigil drops**: fuel cells were generic tinted octas; each weapon's cell
+  now builds its SIGIL_MOTIFS glyph — flower (motif petals) fused with the
+  motif's beaded rings, tilts baked in by new pure `_merge_data(a, b, xf)`
+  in world3d.gd, scaled by `FUEL_SIGIL_SCALE` (0.55). `_solid_mesh` keys
+  "fuel" by wid (same trick as drop types); unknown wid → G3.7b twin-ring
+  fallback. Helix motif (prism_spiral) merges the spiral-bead string.
+- **Transition**: the XP level-up is the smallest "level complete" beat, so
+  it borrows the S9 dissolve-to-sigil language at pickup scale — decision was
+  HOOK (not a new state): `player.level_up()` → `main.on_level_up(lvl)`
+  (presentation-only, never touches sim/pause) → level-up sfx +
+  `world3d.levelup_bloom` + `hud.level_pulse()`. `sigil_bloom` gained
+  `scl`/`dur` params; ceremonies carry them (default 1.0 / CER_DUR).
+  HUD pulse = 3 staggered expanding rings in ship hue + 6 spinning gold
+  spokes, 0.9 s, drawn under the panels, anchored at `player.position`
+  (HUD coords == arena coords; the HUD stretches over the 1:1 world render).
+- **Tests**: `tests/_test_s10.gd` 18/18 — merge purity (counts/offset/xf),
+  all 8 motif meshes + fallback, nova≠hydra vertex counts, per-wid cache +
+  hit reuse, bloom scl/dur storage + early retire, level-up wiring, bare-
+  player no-op. Sweep incl. sigil_motifs + r8_bosses: 18 suites, all exit 0.
+- Gotchas hit (same family as before): `Dictionary.get` takes ONE arg —
+  `n.get("wid", "")` on a Node is a parse error; guard with `"wid" in n`.
+  SceneTree `process_frame` passes ZERO args in 4.7 — `func _on_frame()`.
+
+## NEW IDEA — parked 2026-12-12 (user request) — SHIPPED as S10 (above)
 - **Transition layer effects per level completion**: a distinct visual/audio
   transition when a level/wave completes (e.g. iris wipe, dissolve-to-sigil,
   or geometry unfold). Scope TBD — decide whether it hooks the existing
