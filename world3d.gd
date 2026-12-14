@@ -5,6 +5,11 @@ extends Node3D
 # NASA nebula photos re-lit as alpha billboards at real distances. The flat 2-D
 # backdrop node is retired while this runs.
 
+# N3: sky family per region, cycled by index - "aurora" shows the four
+# gradient curtains, "pulsar" the flashing beacon. More families (crystal
+# field, ion storm) slot in here later; tinting rides the region palette.
+const SKY_FAMILY := ["aurora", "pulsar", "aurora", "pulsar", "aurora",
+	"pulsar", "aurora", "pulsar", "aurora", "pulsar"]
 const STAR_N := 160            # per palette cluster
 const STAR_PAL := [
 	Color(0.82, 0.88, 1.00),
@@ -51,6 +56,17 @@ var _hull_tex: Texture2D = null    # lazily loaded, shared by every proxy
 var _hull_rough: Texture2D = null
 var _p1_sky: Node3D = null   # lazily built sky dome + star shell (mode_3d only)
 var _p1_dome_mat: StandardMaterial3D = null
+# N3 (living skies): animation state. The dome and star rig counter-rotate
+# for parallax drift, a sliding window of stars twinkles per frame, and the
+# region's sky family (aurora curtains / pulsar beacon) animates. All
+# cosmetic - nothing here touches the 2-D sim.
+var _p1_dome_mi: MeshInstance3D = null
+var _p1_star_rig: Node3D = null
+var _tw_data: Array = []   # per-star {mmi, i, pos, b, s, ph, spd}
+var _tw_i := 0               # twinkle cursor (TW_N stars re-phased per frame)
+var _auroras: Array = []     # per-curtain {mi, mat, ph, spd}
+var _pulsar := {}            # {core, cmat, beam, beam_mat}
+const TW_N := 48             # stars re-phased per frame (all 800 in ~0.3 s)
 
 func _ready() -> void:
 	we = WorldEnvironment.new()
@@ -202,6 +218,18 @@ func _apply(idx: int) -> void:
 	if _p1_dome_mat != null:
 		_p1_dome_mat.albedo_texture = _bake(neb_tex[idx])
 	we.environment.background_color = Background.REGIONS[idx]["col_a"].darkened(0.97)
+	# N3: show this region's sky family, tinted from its palette
+	var fam: String = SKY_FAMILY[idx % SKY_FAMILY.size()]
+	for a in _auroras:
+		a.mi.visible = fam == "aurora"
+		if fam == "aurora":
+			var cb: Color = Background.REGIONS[idx]["col_b"]
+			a.mat.albedo_color = Color(cb.r, cb.g, cb.b, 1.0)
+	if _pulsar.has("core"):
+		_pulsar.core.visible = fam == "pulsar"
+		if fam == "pulsar":
+			var ca: Color = Background.REGIONS[idx]["col_a"]
+			_pulsar.beam_mat.albedo_color = Color(ca.r, ca.g, ca.b, 1.0)
 
 # main drives the mood each frame (render rate): ship velocity for parallax
 # lean, boss-approach flag for the dim/pull-in, and a 0..1 warp target
@@ -251,6 +279,9 @@ func _process(delta: float) -> void:
 		cam.fov = 62.0 - warp * 6.0 + focus * 3.0 + pulse * 4.0 \
 				+ dash_k * 4.0 - kick * 5.0
 		cam.look_at(CAM_P1_AT + Vector3(vel.x * (0.0012 + dash_k * 0.0025), 0.0, 0.0), Vector3.UP)
+		# N3: living sky - drift, breathing, twinkle, family animation
+		if _p1_dome_mi != null:
+			_animate_sky(delta)
 	else:
 		# camera: drift + reactive lean + warp FOV kick + boss pull-in + pulse
 		cam.position = Vector3(sin(t * 0.05) * 7.0 + sway.x, cos(t * 0.041) * 5.0 + sway.y,
@@ -888,6 +919,12 @@ func _build_p1_sky() -> void:
 	# floor, entities and old -Z billboards without any transparency sorting
 	_p1_dome_mat.render_priority = -10
 	_p1_sky.add_child(di)
+	_p1_dome_mi = di
+	# N3: stars live under their own rig so dome and field can counter-rotate
+	var rig := Node3D.new()
+	rig.name = "P1StarRig"
+	_p1_sky.add_child(rig)
+	_p1_star_rig = rig
 	# star shell: same palette quads as the 2-D field, but distributed on a
 	# sphere just inside the dome so they always sit in the camera's frustum
 	for ci in STAR_PAL.size():
@@ -906,7 +943,7 @@ func _build_p1_sky() -> void:
 		mmi.multimesh = mm
 		mmi.material_override = mat
 		mat.render_priority = -9
-		_p1_sky.add_child(mmi)
+		rig.add_child(mmi)
 		var xf := Transform3D()
 		for i in STAR_N:
 			# uniform direction on the sphere, radius 340 (inside the dome)
@@ -925,9 +962,126 @@ func _build_p1_sky() -> void:
 			xf.origin = dir * 340.0
 			xf.basis = b.scaled(Vector3(s, s, s))
 			mm.set_instance_transform(i, xf)
+			_tw_data.append({"mmi": mmi, "i": i, "pos": xf.origin, "b": b,
+					"s": s, "ph": randf() * TAU, "spd": randf_range(1.5, 4.0)})
+	_build_sky_extras()
 	# region crossfade drives the dome texture like the old billboards
 	if region_idx >= 0:
 		_apply(region_idx)
+
+# N3 (living skies): per-frame sky animation, called from _process while
+# mode_3d is on. Dome drifts one way, the star rig the other (parallax),
+# dome brightness breathes on a slow sine and flares on the region-change
+# pulse, the twinkle window keeps re-phasing stars, and the active sky
+# family (aurora / pulsar) animates. Purely cosmetic; guard-first.
+func _animate_sky(delta: float) -> void:
+	_p1_dome_mi.rotate_y(delta * 0.006)
+	var br := 1.0 + 0.05 * sin(t * 0.23) + pulse * 0.18
+	_p1_dome_mat.albedo_color = Color(1.05, 1.08, 1.18) * br
+	if _p1_star_rig != null:
+		_p1_star_rig.rotate_y(-delta * 0.0035)
+	_twinkle_tick()
+	for a in _auroras:
+		if not a.mi.visible:
+			continue
+		a.mi.rotate_y(delta * a.spd)
+		a.mat.albedo_color = Color(a.mat.albedo_color, clampf(
+				0.16 + 0.10 * sin(t * 0.7 + a.ph), 0.0, 0.4))
+	if _pulsar.has("core") and _pulsar.core.visible:
+		var fl := pow(maxf(0.0, sin(t * 1.9)), 24.0)
+		(_pulsar.cmat as StandardMaterial3D).albedo_color = Color(1, 1, 1,
+				clampf(0.25 + 0.75 * fl, 0.0, 1.0))
+		_pulsar.beam_mat.albedo_color = Color(_pulsar.beam_mat.albedo_color,
+				clampf(0.55 * fl, 0.0, 1.0))
+
+# Sliding-window twinkle: re-phase TW_N stars per frame so every star in
+# the shell gets a fresh scale within ~0.3 s. Basis/scale stored at build
+# time; the sine is per-star phase + speed.
+func _twinkle_tick() -> void:
+	var n := _tw_data.size()
+	if n == 0:
+		return
+	for k in TW_N:
+		var sd: Dictionary = _tw_data[_tw_i]
+		_tw_i = (_tw_i + 1) % n
+		var s: float = sd.s * (1.0 + 0.45 * sin(t * sd.spd + sd.ph))
+		(sd.mmi.multimesh as MultiMesh).set_instance_transform(sd.i,
+				Transform3D((sd.b as Basis).scaled(Vector3.ONE * s), sd.pos))
+
+# N3: sky extras - four aurora curtains high on the dome and a pulsar
+# beacon. Built once with the sky (both start hidden); _apply() shows the
+# region's family and tints it from the palette.
+func _build_sky_extras() -> void:
+	for i in 4:
+		var th := TAU * float(i) / 4.0 + 0.7
+		var el := 0.5
+		var dir := Vector3(cos(th) * cos(el), sin(el), sin(th) * cos(el))
+		var qm := QuadMesh.new()
+		qm.size = Vector2(16.0, 60.0)
+		var mi := MeshInstance3D.new()
+		mi.name = "Aurora%d" % i
+		mi.mesh = qm
+		mi.position = dir * 300.0
+		var b := Basis()
+		b.z = (-dir).normalized()
+		b.x = b.y.cross(b.z).normalized()
+		b.y = b.z.cross(b.x)
+		mi.basis = b
+		var mat := StandardMaterial3D.new()
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+		mat.albedo_texture = _aurora_tex()
+		mat.render_priority = -8
+		mi.material_override = mat
+		mi.visible = false
+		_p1_sky.add_child(mi)
+		_auroras.append({"mi": mi, "mat": mat, "ph": float(i) * 1.7,
+				"spd": 0.05 + 0.02 * i})
+	# pulsar: white-hot core plus one long beam quad through it
+	var core := MeshInstance3D.new()
+	core.name = "PulsarCore"
+	var pm := SphereMesh.new()
+	pm.radius = 3.0
+	pm.height = 6.0
+	core.mesh = pm
+	core.position = Vector3(0.55, 0.72, -0.42).normalized() * 310.0
+	var cmat := StandardMaterial3D.new()
+	cmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	cmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	cmat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	cmat.render_priority = -8
+	core.material_override = cmat
+	core.visible = false
+	_p1_sky.add_child(core)
+	var beam := MeshInstance3D.new()
+	beam.name = "PulsarBeam"
+	var bm := QuadMesh.new()
+	bm.size = Vector2(2.5, 120.0)
+	beam.mesh = bm
+	beam.position = core.position
+	var bmat := StandardMaterial3D.new()
+	bmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	bmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	bmat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	bmat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	bmat.render_priority = -8
+	beam.material_override = bmat
+	beam.visible = false
+	_p1_sky.add_child(beam)
+	_pulsar = {"core": core, "cmat": cmat, "beam": beam, "beam_mat": bmat}
+
+# Soft vertical gradient for the aurora curtains: fades in at the top,
+# brightest mid-curtain, gone at the bottom edge.
+func _aurora_tex() -> ImageTexture:
+	var img := Image.create(2, 48, false, Image.FORMAT_RGBA8)
+	for y in 48:
+		var v := float(y) / 47.0
+		var a := clampf(1.0 - absf(v - 0.45) * 2.2, 0.0, 1.0)
+		img.set_pixel(0, y, Color(1, 1, 1, a))
+		img.set_pixel(1, y, Color(1, 1, 1, a))
+	return ImageTexture.create_from_image(img)
 
 # --- Hybrid play-bounds wall (2026-12-13): faint static trapezoid line that
 # flares where the ship bumps the invisible clamp. Edge indices: 0=top,

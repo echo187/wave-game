@@ -1,8 +1,23 @@
 # Wave Game — Session State
-Last updated: 2026-12-14 (N1(b): region-0 score v1 rendered + installed as res://music.wav).
+Last updated: 2026-12-14 (N3 living skies v1: drift + breathing + twinkle + aurora/pulsar families).
 Read this first after a context reset. Everything older lives in `docs/HISTORY.md` + git log.
 
 ## RESUME HERE
+- **N3 living skies v1 SHIPPED (tests/_test_n3.gd, 0 FAILs; _test_n5_n10 regression clean).**
+  In `world3d.gd`'s P1 sky: the nebula dome drifts (+y) while the star shell now lives under a
+  `P1StarRig` counter-rotating (-y) for parallax; dome brightness breathes on a slow sine and
+  flares on the region-change `pulse`; a sliding window (`TW_N`=48/frame, all 800 stars in ~0.3 s)
+  re-phases star scales for twinkle (per-star `{mmi,i,pos,b,s,ph,spd}` in `_tw_data` — NOT
+  `_star_data`, which is an existing enemy-rig FUNCTION at ~L1726). New `SKY_FAMILY` table
+  (aurora/pulsar alternating over the 10 regions) drives two new procedural families built once
+  in `_build_sky_extras()`: four additive gradient aurora curtains tinted from the region's
+  col_b, and a pulsar beacon (core + beam) tinted col_a with `pow(sin,24)` flashes; `_apply()`
+  shows/hides + retints per region, `_animate_sky(delta)` runs from the mode_3d _process branch.
+  Crystal field / ion storm families deferred. Gotchas learned: `Color.with_alpha()` does NOT
+  exist in 4.7 (build `Color(r,g,b,a)`); test scripts must NOT reference autoload-dependent
+  class_names (Background→player→Controls) at compile time — `load()` them at runtime instead;
+  main may build the P1 sky itself (attract mode), so tests must respect the `_p1_sky == null`
+  guard; MultiMesh reads use `get_instance_transform(i)`.
 - **N1(b) score v1 RENDERED + INSTALLED (pending user A/B listen).** `tools/compose_region0.py`
   imports the synth primitives from gen_music.py (safe — `__main__` guard at L445) and arranges
   the original 19.2 s mono signature tune (8 bars @ 100 BPM |Am F C G| x2, chroma-verified)
@@ -34,7 +49,7 @@ Read this first after a context reset. Everything older lives in `docs/HISTORY.m
   rubato + mean velocity 45/127 — quantize/normalize before feeding game loops; (4) grid
   vocabulary maps 1:1 onto gen_music.py primitives (pad/pluck/bell/bass) for (b).
 - **Next:** N1(b) score v1 for region 0 (handmade quality, riding the proven grid pipeline),
-  then N3 living skies, N4 arena motion, N2, N9, N8b per ROADMAP §3b. Still owed from last
+  (N1(b) done; N3 living skies v1 done same day) then N4 arena motion, N2, N9, N8b per ROADMAP §3b. Still owed from last
   session: the in-game eyeball of parry white-hot window + reflected bolt + B15 kinds
   side-by-side (needs windowed Godot) — fold the new N10 ring outline and N5 death variants
   into that same visual pass.
