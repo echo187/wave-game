@@ -642,6 +642,11 @@ func _solid_mesh_build(kind: String, n: Node2D = null) -> ArrayMesh:
 		# B15: the mine layer keeps the hex family, rust identity
 		"miner":
 			return _solid_mesh_of("hexa")
+		# B15: bearer is a bulky ico, zigzagger a hard-banked octahedron
+		"bearer":
+			return _solid_mesh_of("ico")
+		"zigzagger":
+			return _solid_mesh_of("octa")
 		# R8 bosses: each new boss keeps its 2-D solid identity on the 3-D handoff
 		"hydra":
 			return _solid_mesh_of("hexa")
@@ -723,6 +728,10 @@ func _ent_mat(n: Node2D) -> StandardMaterial3D:
 	# B15 family colours: miner rust-orange (palette-seam aware)
 	elif kind == "miner":
 		base = Palette.hsv("miner", 0.055, 0.95, 1.0)
+	elif kind == "bearer":
+		base = Palette.hsv("bearer", 0.52, 0.55, 1.0)
+	elif kind == "zigzagger":
+		base = Palette.hsv("zigzagger", 0.25, 0.9, 1.0)
 	elif kind == "bulwark":
 		base = Palette.hsv("bulwark", 0.5917, 0.4, 1.0)
 	elif kind == "nova":
@@ -1242,7 +1251,7 @@ func register_entity(n: Node2D) -> void:
 	# structures already read as solids). Parented to the proxy so it inherits
 	# position + basis; its own unshaded material keeps the wire bright.
 	var kind := str(_ent_kind.get(n, {}).get("kind", "dart"))
-	if kind in ["dart", "dodeca", "boss", "aegis", "merkaba", "mine", "chaser", "spinner", "nova", "drop", "striker", "bulwark", "skitter", "hydra", "titan", "prism", "choir", "monolith", "orbiter", "sniper", "splitter", "splinter", "miner"]:
+	if kind in ["dart", "dodeca", "boss", "aegis", "merkaba", "mine", "chaser", "spinner", "nova", "drop", "striker", "bulwark", "skitter", "hydra", "titan", "prism", "choir", "monolith", "orbiter", "sniper", "splitter", "splinter", "miner", "bearer", "zigzagger"]:
 		var solid := "octa"
 		if kind in ["dodeca", "boss"]:
 			solid = "dodeca"
@@ -1277,6 +1286,10 @@ func register_entity(n: Node2D) -> void:
 			solid = "tetra"
 		elif kind == "miner":
 			solid = "hexa"
+		elif kind == "bearer":
+			solid = "ico"
+		elif kind == "zigzagger":
+			solid = "octa"
 		# cage tint follows the enemy's 2-D identity hue
 		var cage_cols := Color(1.0, 0.85, 0.3)
 		if kind == "chaser":
@@ -1313,6 +1326,10 @@ func register_entity(n: Node2D) -> void:
 			cage_cols = Color(1.0, 0.75, 0.3)
 		elif kind == "miner":
 			cage_cols = Color(1.0, 0.55, 0.15)
+		elif kind == "bearer":
+			cage_cols = Color(0.55, 0.8, 1.0)
+		elif kind == "zigzagger":
+			cage_cols = Color(0.7, 1.0, 0.25)
 		var cage := MeshInstance3D.new()
 		# P8: cage construction moved to _cage_mesh() - cached per kind (+ drop
 		# type), so repeat spawns share one ArrayMesh instead of rebuilding.

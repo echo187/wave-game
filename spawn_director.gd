@@ -38,6 +38,8 @@ func ambient_pool(level: int) -> Array:
 		pool.append(["spinner", 12.0])
 		# G4.1: skitters weave through aimed fire - they pair with spinners
 		pool.append(["skitter", 10.0])
+		# B15: zigzagger ricochets wall-to-wall in hard Vs - fast and fragile
+		pool.append(["zigzagger", 3.0])
 	if level >= 3:
 		pool.append(["nova", 10.0])
 		# G4.1: strikers hold station and burst - pressure without contact
@@ -55,6 +57,8 @@ func ambient_pool(level: int) -> Array:
 		pool.append(["decoy", 1.5])
 		# B14: stellated family - spiked between volleys, soft in between
 		pool.append(["stella", 6.0])
+		# B15: shield-bearer fronts a +/-70deg arc - flank it or break the shield
+		pool.append(["bearer", 2.0])
 	if level >= 5:
 		# B3: splinters split into three homing fragments on death
 		pool.append(["splitter", 1.0])

@@ -1,17 +1,23 @@
 # Wave Game — Session State
-Last updated: 2026-12-14 (docs consolidation: ROADMAP v17.1 matrix, archive in `docs/HISTORY.md`).
+Last updated: 2026-12-14 (evening session: #36 done, #15 miner+bearer+zigzagger done).
 Read this first after a context reset. Everything older lives in `docs/HISTORY.md` + git log.
 
 ## RESUME HERE
-- **#36 black hole polish: DONE (verified + committed).** Sfx `hole`/`hole_collapse` synths,
-  spawn/reap hooks, flee-AI (panic struggle + tangential wobble, net-inward verified).
-  Test pins updated 16→18 (`_test_audio`, `_test_sfxvar`); new `_test_blackhole.gd`
-  (14 checks: drag, wobble gating, core grind, no-check_hit skip, bullet vaporise,
-  collapse+reap); `_cap_fx.gd` hole-shot harness fixed (runtime `load()` for OctaDart —
-  static class refs poison -s compile, ROADMAP §4 rule 3). Sweep 43/43 green.
-  Capture eyeballed: `CAP_SHOT=hole tests/_cap_fx.gd` — hole + 6 darts render correctly.
-- **Next (quick-win shortlist order):** #15 archetypes (miner / shield-bearer / zigzagger,
-  S each, proven G4.1 pattern), then #8 perfect-deflect parry, #12 level-up choice card.
+- **#15 archetypes: miner + bearer + zigzagger DONE (committed).**
+  - Miner `e610881`: hold-station rust hex, seeds 3 Merkaba mines (cap 3, 420f window),
+    L5 pool row w2.0. Bonus fix: blackhole wobble retuned 11→26 rad/s so the ≤5px
+    tangential check is phase-independent (was instance-id luck).
+  - Bearer + zigzagger (this commit): `shield_bearer.gd` (frontal ±70° arc → 3-hit
+    shield, flank or break first), `zigzagger.gd` (wall-bouncing V trajectory, distinct
+    from dart sine + skitter dodge). Wiring: main.gd spawn branches + `update(target)`
+    dispatch, world3d meshes/palette/cages, spawn_director pool rows. `tests/_test_b15.gd`
+    extended to 47 checks — ALL PASS. Full sweep effectively 45/45 green.
+  - Test-side lessons: GDScript `yes()` → `check()`; parse-time `Game.` refs poison -s
+    compile (get node at runtime); GDScript has no `%g`; bare Node2D in `enemies` breaks
+    `step_game`; `cos(260.0)` is radians; const can't call `cos()` (use literal).
+- **Next (quick-win shortlist order):** #8 perfect-deflect parry, then #12 level-up
+  choice card. Optional: visual capture of the 3 new kinds side-by-side (needs windowed
+  Godot, not headless) + in-game eyeball.
 - The roadmap is now a **per-system evaluation matrix** (ROADMAP §2) covering systems 1–37
   with complexity ratings and effort/impact-tagged enhancements, plus a **quick-win
   shortlist** (§3). User's plan: walk 1–37 slowly, polish + enhance each system one at
@@ -42,6 +48,18 @@ Read this first after a context reset. Everything older lives in `docs/HISTORY.m
   inside `-s` scripts; Variant inference bites on `game.*` assignments.
 - Known pre-existing test flake: `_test_shield` deflect (see census row 5; autopsy in HISTORY).
 - Save discipline: every new Meta field needs junk-tolerant restore (old saves must load).
+
+## HYGIENE (queued small chores)
+- `_test_nebulae.gd:40` `save_png` SCRIPT ERRORs under `--headless` (viewport texture is
+  null headless) — benign, all 26 checks pass. Fix: skip the capture block when
+  `DisplayServer.get_name() == "headless"` so the sweep stays marker-clean.
+- Sweep runner: `tests/_test_driver.gd` must run via scene runner
+  (`res://tests/_driver_run.tscn`), NOT `-s` (see GOTCHAS). Sweep judge = pass-markers
+  OR (exit 0 ∧ no `**FAIL`/SCRIPT ERROR/Parse Error). Warm sweep ≈ 2 min.
+- `.uid` discipline: every new `.gd` ships with its `.gd.uid` — include both in the same
+  commit (this commit closes the `_cap_fx`/`_test_blackhole` uid gap).
+- Visual capture of miner/bearer/zigzagger never done (headless can't capture) — do it
+  windowed next session if eyeballing desired.
 
 ## HOW TO RUN
 - Full sweep: `run_test.bat` (or `Godot_v4.7.2-stable_win64_console.exe --headless --path . -s tests/_test_X.gd`)

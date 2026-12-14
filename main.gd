@@ -2717,6 +2717,14 @@ func _spawn_of(kind: String, at := Vector2(-1.0, -1.0)) -> void:
 			# B15: holds station forward and seeds a drifting Merkaba minefield
 			e = MineMiner.new()
 			e.setup(player.level)
+		"bearer":
+			# B15: frontal +/-70deg arc absorbs into a 3-hit shield
+			e = ShieldBearer.new()
+			e.setup(player.level)
+		"zigzagger":
+			# B15: ricochets wall-to-wall in hard Vs - fast and fragile
+			e = ZigZagger.new()
+			e.setup(player.level)
 		"boss_elite":
 			# full boss archetypes in normal waves - elite-scaled: modest HP,
 			# small hitbox, no phase banners or music swaps. R8: all eight.
@@ -3594,7 +3602,7 @@ func step_game() -> void:
 				or e is PrismStriker or e is TetraBulwark or e is HexSkitter \
 				or e is Orbiter or e is SniperWisp or e is Splinter \
 				or e is HaloWarden or e is StellaWarden \
-				or e is MineMiner \
+				or e is MineMiner or e is ShieldBearer \
 				or e is BossBase:
 			e.update(player.position)
 		else:
