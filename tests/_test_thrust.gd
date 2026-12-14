@@ -44,11 +44,13 @@ func run_checks() -> void:
 	for _k in 30: p.update()           # ride the arc to touchdown (0.5 s)
 	check("press on cooldown -> NONE", p.thrust_press(), P.TEV_NONE)
 	check("cooldown press stayed grounded", p.air_h, 0.0)
-	# --- quick double-tap = slam ---
+	# --- the chain: tap 2 ALWAYS hovers (even instantly), tap 3 slams ---
 	var q = new_player()
 	check("q hop", q.thrust_press(), P.TEV_HOP)
-	for _k in 5: q.update()          # 0.083 s < SLAM_WINDOW
-	check("quick 2nd tap -> SLAM", q.thrust_press(), P.TEV_SLAM)
+	for _k in 2: q.update()
+	check("2nd tap -> THRUST (any timing)", q.thrust_press(), P.TEV_THRUST)
+	for _k in 10: q.update()
+	check("3rd tap -> SLAM", q.thrust_press(), P.TEV_SLAM)
 	check("slam falling", q.slam_falling, true)
 	check("not thrusting on slam", q.thrusting, false)
 	var frames := 0
@@ -57,11 +59,11 @@ func run_checks() -> void:
 	check("slam lands within 60 frames", q.slam_landed, true)
 	check_near("slam lands at deck", q.air_h, 0.0)
 	check("slam sets cooldown", q.air_cd > 0.0, true)
-	# --- tap AFTER the window = thruster hover ---
+	# --- hover sustains on the gauge ---
 	var r = new_player()
 	r.thrust_press()
-	for _k in 20: r.update()          # 0.333 s > SLAM_WINDOW
-	check("late 2nd tap -> THRUST", r.thrust_press(), P.TEV_THRUST)
+	for _k in 20: r.update()
+	check("mid-hop tap -> THRUST", r.thrust_press(), P.TEV_THRUST)
 	check("thrusting", r.thrusting, true)
 	check("airborne while hovering", r.airborne(), true)
 	var g0: float = r.thrust_gauge
@@ -79,12 +81,15 @@ func run_checks() -> void:
 	while r.air_h > 0.0 and guard < 120:
 		r.update(); guard += 1
 	check("cut lands softly", r.air_landed, true)
-	# --- press while hovering slams (cut + dive) ---
+	# --- press while cutting down (fuel dry) also slams ---
 	var s = new_player()
 	s.thrust_press()
-	for _k in 20: s.update()
+	s.update()
 	s.thrust_press()                   # hover on
-	check("press mid-hover -> SLAM", s.thrust_press(), P.TEV_SLAM)
+	s.thrust_gauge = 0.5               # force fuel-out next frame
+	for _k in 2: s.update()
+	check("cutting after fuel-out", s.cutting, true)
+	check("press mid-cut -> SLAM", s.thrust_press(), P.TEV_SLAM)
 	check("hover killed by slam", s.thrusting, false)
 	check("dive active", s.slam_falling, true)
 	# --- gauge regen while grounded, min-gauge gate ---

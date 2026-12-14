@@ -4,10 +4,10 @@ Read this first after a context reset.
 
 ## THRUSTER HOVER + SLAM, 2026-12-14 (part 2)
 - **One SPACE press routes by state** via `player.thrust_press()` (returns
-  TEV_HOP/THRUST/SLAM/NONE; main.gd picks FX). On deck: hop. Mid-hop
-  **quick double-tap (<=0.28s) = SLAM**; any later tap = **thruster hover**
-  (sustained flight, gauge-funded). Press **while hovering = slam** (cuts
-  thruster, dives). Covers both readings of the ask.
+  TEV_HOP/THRUST/SLAM/NONE; main.gd picks FX). **Deterministic chain (user
+  ask, v2): tap 1 hop → tap 2 ALWAYS ignites the thruster → tap 3 (hovering
+  or cutting down) ALWAYS slams.** No timing windows — SLAM_WINDOW was
+  removed in follow-up commit.
 - **Gauge**: THRUST_MAX 100, drain 55/s (~1.8s flight), regen 30/s grounded,
   min 20 to ignite. Fuel-out = gentle CUT descent (220 px/s) + normal
   landing; slam = 620 px/s dive.
@@ -19,9 +19,9 @@ Read this first after a context reset.
   slam all feed it); entity_visual + _hop_off (shield/phantoms) ride air_h.
   airborne() = air_t>0 or air_h>0, so all four hit gates stay covered.
   HOP_PX is 75 (wall-clear fix, b150509) — the stale "34" below is history.
-- **Tests**: new tests/_test_thrust.gd — 34 checks, 0 fails (state routing,
+- **Tests**: tests/_test_thrust.gd — 37 checks, 0 fails (chain routing,
   gauge drain/regen/min gate, cut vs slam landings, wiring). _test_powjump
-  25 OK, _check_hop3d fails=0 (rig_gap 0.0), _test_controls 51 OK.
+  FAILS: 0, _check_hop3d fails=0 (rig_gap 0.0), _test_controls 51 OK.
 
 ## POW! + THRUSTER JUMP, 2026-12-14
 - **POW! burst powerup** (`_pow_burst` in main.gd, "pow" type in powerup.gd):

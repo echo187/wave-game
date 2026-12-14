@@ -79,17 +79,16 @@ const HOP_PX := 75.0        # apex height in arena px (visual lift only)
 var air_t := 0.0            # seconds of air left (>0 = airborne)
 var air_cd := 0.0           # seconds until the next hop is allowed
 var air_landed := false     # one-step flag for main's landing FX
-# --- THRUSTER HOVER + SLAM (2026-12-14 part 2, user ask): a second SPACE
-# press mid-hop either SLAMS (quick double-tap within SLAM_WINDOW, or any
-# press while hovering — cuts the thruster and dives) or starts the
-# THRUSTER: sustained hover on a gauge until it runs out. air_h is the one
-# source of truth for visual height now (hop arc, hover, cut and slam all
-# feed it); the 2-D sim position still never moves.
+# --- THRUSTER HOVER + SLAM (2026-12-14 part 2, user ask): SPACE chains —
+# tap 1 hops, tap 2 ALWAYS ignites the thruster (sustained hover on a
+# gauge), tap 3 (while hovering or easing down) ALWAYS slams. No timing
+# windows: the sequence is fully deterministic. air_h is the one source of
+# truth for visual height (hop arc, hover, cut and slam all feed it); the
+# 2-D sim position still never moves.
 const THRUST_MAX := 100.0    # gauge capacity (arbitrary units)
 const THRUST_DRAIN := 55.0   # units/sec while hovering (~1.8 s of flight)
 const THRUST_REGEN := 30.0   # units/sec refilled while grounded
 const THRUST_MIN := 20.0     # gauge needed to ignite the thruster
-const SLAM_WINDOW := 0.28    # s after takeoff where a 2nd tap is a SLAM
 const SLAM_SPEED := 620.0    # px/s slam descent
 const SLAM_R := 150.0        # landing shockwave radius (main reads this)
 const CUT_SPEED := 220.0     # px/s gentle descent when the gauge runs dry
@@ -98,7 +97,7 @@ var thrusting := false       # hovering: height pinned at HOP_PX, gauge burning
 var cutting := false         # gauge ran out: easing back down
 var slam_falling := false    # slam dive in progress
 var air_h := 0.0             # current visual lift in px (entity_visual reads this)
-var hop_age := 0.0           # seconds since takeoff (drives the slam window)
+var hop_age := 0.0           # seconds since takeoff (FX bookkeeping)
 var slam_landed := false     # one-step flag: main applies the impact + damage
 # thrust_press() return codes (main routes FX from these)
 const TEV_NONE := 0
@@ -566,18 +565,15 @@ func try_jump() -> bool:
 	hop_age = 0.0
 	return true
 
-# One SPACE press. Routes by state: on the deck it hops; in the air a
-# QUICK double-tap (<= SLAM_WINDOW) slams, any later tap ignites the
-# thruster hover; while hovering (or cutting down from a failed start) a
-# press slams. Returns TEV_* so main can pick FX.
+# One SPACE press. Routes by state, deterministic chain: on the deck it
+# hops; airborne it ignites the thruster; while hovering (or easing back
+# down after fuel-out) it slams. Returns TEV_* so main can pick FX.
 func thrust_press() -> int:
-	if thrusting:
+	if thrusting or cutting:
 		return TEV_SLAM if try_slam() else TEV_NONE
 	if air_h > 0.0:
 		if slam_falling:
 			return TEV_NONE
-		if hop_age <= SLAM_WINDOW:
-			return TEV_SLAM if try_slam() else TEV_NONE
 		if thrust_gauge >= THRUST_MIN:
 			thrusting = true
 			return TEV_THRUST

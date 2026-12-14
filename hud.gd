@@ -928,7 +928,7 @@ func _draw_game() -> void:
 		tcol = tcol.lerp(Color(1.0, 0.35, 0.25), 0.5 + 0.5 * sin(float(Time.get_ticks_msec()) * 0.02))
 	draw_string(f, Vector2(16, py - 30), "THRUSTER", HORIZONTAL_ALIGNMENT_LEFT, 120, 13, lbl)
 	_bar(104.0, py - 39.0, 150.0, 9.0, tfrac, tcol)
-	draw_string(f, Vector2(262.0, py - 30), "2x TAP: SLAM", HORIZONTAL_ALIGNMENT_LEFT, 140, 12, Color(0.45, 0.6, 0.8))
+	draw_string(f, Vector2(262.0, py - 30), "3x TAP: SLAM", HORIZONTAL_ALIGNMENT_LEFT, 140, 12, Color(0.45, 0.6, 0.8))
 	# R1: deflector strip sits just ABOVE the panel — amber = the hold-RMB front shield
 	draw_string(f, Vector2(16, py - 8), "DEFLECTOR", HORIZONTAL_ALIGNMENT_LEFT, 120, 13, lbl)
 	var defl_up: bool = p.deflector_up()
