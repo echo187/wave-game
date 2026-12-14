@@ -40,12 +40,14 @@ var fuel := {}  # R5b: wid -> cells remaining (only keys present are owned)
 var fuel_ranks := {}  # R5b: wid -> packs bought; scales pack size + price
 var weapon_up := {}  # R5c: wid -> {"power": rank, "charge": rank} (bought with cells)
 var continues_bought := 0  # R4: essence-bought continues this run (scales the price)
+var ng_plus := 0  # B6 part 2: ascension level. Rides the save (schema v2); mirrored
+# onto Game.ng_plus by main.start_game() so the difficulty multipliers see it.
 
 # B7: save schema versioning. Every write stamps "ver": SAVE_VER; loads run the
 # migration chain (_migrate) and REFUSE saves from a newer game than this one
 # (last_load_error gets a friendly line the menu can toast). Save files written
 # before B7 carry no ver field and are read as ver 0.
-const SAVE_VER := 1
+const SAVE_VER := 2  # v2 (B6 part 2): adds "ng_plus"; old saves migrate to it
 var last_load_error := ""  # set by the load path when a save can't be used
 
 func _ready() -> void:
@@ -144,8 +146,27 @@ func new_game() -> void:
 	fuel_ranks = {}
 	weapon_up = {}
 	continues_bought = 0
+	ng_plus = 0  # ascension is earned per profile: NEW GAME wipes it
 	active_slot = 0  # a brand-new game is unsaved: it checkpoints into the general lane
 	autosave_lane = 0  # the lane is re-picked at the first checkpoint
+
+# B6 part 2: ASCEND - prestige the current run. Guard: the run must have
+# reached the endless floor and the profile must be below the NG+ cap. Keeps
+# the whole meta profile (essence / ranks / weapons / fuel ride along through
+# the next start_game); resets only run-scoped counters. The caller owns the
+# UI: confirm, sound, toast, then start_game() (which mirrors ng_plus onto
+# Game). Pure meta-state transform so tests can drive it directly.
+func ascend(game) -> bool:
+	var lvl := int(game.player.level) if game and game.player else 0
+	# guard against THIS profile's ng_plus (Game.ng_plus is only a mirrored copy
+	# for the multiplier path - Meta owns the truth)
+	if lvl < Game.NG_FROM_LEVEL or ng_plus >= Game.NG_MAX:
+		return false
+	ng_plus += 1
+	continues_bought = 0
+	active_slot = 0  # the ascended run is a fresh unsaved game again
+	autosave_lane = 0
+	return true
 
 func unlock_weapon(id: String) -> void:
 	if not unlocked_weapons.has(id):
@@ -320,6 +341,7 @@ func _capture(game) -> Dictionary:
 		"fuel_ranks": fuel_ranks,
 		"weapon_up": weapon_up,
 		"continues_bought": continues_bought,
+		"ng_plus": ng_plus,
 		"best_level": maxi(best_level, int(p.level if p else 1)),
 		"timestamp": int(Time.get_unix_time_from_system()),
 		"ver": SAVE_VER,
@@ -394,7 +416,9 @@ func _migrate(parsed: Dictionary) -> Dictionary:
 	while v < SAVE_VER:
 		# step v -> v+1. v0->v1: pre-versioning saves; every field already
 		# restores leniently in _apply (defaults + junk guards), so the only
-		# required transform is tagging it. Future steps live here.
+		# required transform is tagging it. v1->v2 (B6 part 2) added "ng_plus";
+		# _apply defaults a missing field to 0, so tagging is again the whole
+		# step. Future steps live here.
 		parsed["ver"] = v + 1
 		v += 1
 	return parsed
@@ -412,6 +436,12 @@ func _usable(parsed: Dictionary) -> Dictionary:
 	return _migrate(parsed)
 
 func _apply(parsed: Dictionary, game) -> void:
+	# B6 part 2: restore ascension BEFORE start_game() runs (below) - the fresh
+	# run must already sit on the raised baseline. Junk defaults/clamps like the
+	# rest of the lenient restores; missing field (pre-v2 save) reads as 0.
+	var ng = parsed.get("ng_plus", 0)
+	if typeof(ng) == TYPE_INT or typeof(ng) == TYPE_FLOAT:
+		ng_plus = maxi(0, mini(int(ng), Game.NG_MAX))
 	# restore meta state (essence + ranks)
 	var e = parsed.get("essence", 0)
 	if typeof(e) == TYPE_INT or typeof(e) == TYPE_FLOAT:

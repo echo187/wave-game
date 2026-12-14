@@ -116,10 +116,10 @@ func run_tests() -> void:
 
 	# 5. migration chain unit checks
 	var m = mt._migrate({"ver": 0})
-	check("_migrate tags v0", m.get("ver", -1), 1)
+	check("_migrate tags v0", m.get("ver", -1), SV)
 	check("_migrate refuses future", mt._migrate({"ver": SV + 1}).is_empty(), true)
 	var mc = mt._migrate({"ver": "junk"})
-	check("garbage ver treated as v0", mc.get("ver", -1), 1)
+	check("garbage ver treated as v0", mc.get("ver", -1), SV)
 
 	# 6. summaries expose ver + too_new
 	var s3: Dictionary = mt.slot_summary(3)

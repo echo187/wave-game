@@ -1098,7 +1098,7 @@ func _unhandled_input(event: InputEvent) -> void:
 # Pause menu: run-level actions. The equipment (powerup) slots live in the
 # hangar sub-window, not here.
 func pause_options() -> Array:
-	return ["resume", "save", "load", "new_game", "options"]
+	return ["resume", "save", "load", "new_game", "ascend", "options"]
 
 func _handle_pause_input(kc: int) -> void:
 	_handle_pause_acts(Controls.actions_for_key(kc))
@@ -1132,6 +1132,29 @@ func _handle_pause_acts(acts: Array) -> void:
 					start_game()
 				else:
 					confirm_opt = "new_game"
+					play_sound("pickup")
+			"ascend":
+				# B6 part 2: prestige the run. Denials fire on the FIRST press
+				# (a confirm dance for an action that can't run is just noise);
+				# only a legal ascend takes the two-press path like NEW GAME.
+				var lvl := int(player.level) if player else 0
+				if Meta.ng_plus >= Game.NG_MAX:
+					confirm_opt = ""
+					play_sound("denied")
+					show_toast("NG+ CAP REACHED (NG+%d)" % Game.NG_MAX, Color(0.75, 0.8, 1.0), 2.0)
+				elif not Game.can_ascend(lvl):
+					confirm_opt = ""
+					play_sound("denied")
+					show_toast("ASCEND NEEDS LEVEL %d  -  YOU ARE LV %d" % [Game.NG_FROM_LEVEL, lvl], Color(0.75, 0.8, 1.0), 2.0)
+				elif confirm_opt == "ascend":
+					confirm_opt = ""
+					Meta.ascend(self)
+					play_sound("level_up")
+					var n := Meta.ng_plus
+					show_toast("ASCENDED  -  NG+%d:  ENEMY HP +%d%%  ESSENCE +%d%%" % [n, int(Game.NG_HP_STEP * 100.0 * n), int(Game.NG_ESSENCE_STEP * 100.0 * n)], Color(1.0, 0.85, 0.3), 2.6)
+					start_game()
+				else:
+					confirm_opt = "ascend"
 					play_sound("pickup")
 			"load":
 				confirm_opt = ""
@@ -2079,6 +2102,7 @@ func start_game() -> void:
 	player.position = Vector2(220.0, Game.HEIGHT * 0.5)
 	add_world(player)
 	Meta.apply_to_player(player)
+	Game.ng_plus = Meta.ng_plus  # B6 part 2: the fresh run sits on the ascended baseline
 	for arr in [bullets, enemies, powerups, fuel_pickups, particles, shards, enemy_bullets]:
 		for n in arr:
 			n.queue_free()

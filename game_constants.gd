@@ -129,7 +129,37 @@ func overclock_mult(key: String) -> float:
 	return 1.0
 
 func total_mult(key: String) -> float:
-	return diff_mult(key) * mode_mult(key) * overclock_mult(key)
+	return diff_mult(key) * mode_mult(key) * overclock_mult(key) * ng_mult(ng_plus, key)
+
+# --- B6 part 2 (v7 T10): NG+ / ascension. Ascending keeps the meta profile
+# (essence, ranks, weapons, fuel) but raises the baseline: enemy hp climbs
+# NG_HP_STEP per level, essence income climbs NG_ESSENCE_STEP to pay for it,
+# and the spawn INTERVAL shrinks NG_SPAWN_STEP per level (floor 0.6x). The
+# level lives on Meta (it rides the save, schema v2) and is mirrored here by
+# main.start_game() so total_mult picks it up with zero other call-site churn.
+var ng_plus := 0
+const NG_MAX := 9
+const NG_FROM_LEVEL := 20  # matches ELITE_FROM_LEVEL: endless elites are the NG+ door
+const NG_HP_STEP := 0.35
+const NG_ESSENCE_STEP := 0.20
+const NG_SPAWN_STEP := 0.06
+const NG_SPAWN_FLOOR := 0.6
+
+# Pure: multiplier for (ng level, key). Unknown keys are 1.0 - NG+ only bends
+# hp / essence / spawn pressure, never lives, continues or speed.
+func ng_mult(ng: int, key: String) -> float:
+	var n := maxi(0, mini(ng, NG_MAX))
+	match key:
+		"enemy_hp":
+			return 1.0 + NG_HP_STEP * float(n)
+		"essence":
+			return 1.0 + NG_ESSENCE_STEP * float(n)
+		"spawn_rate":
+			return maxf(NG_SPAWN_FLOOR, 1.0 - NG_SPAWN_STEP * float(n))
+	return 1.0
+
+func can_ascend(level: int) -> bool:
+	return level >= NG_FROM_LEVEL and ng_plus < NG_MAX
 
 # --- B6 (v7 T10): endless escalation. From ELITE_FROM_LEVEL on, ordinary
 # spawns may roll as an ELITE variant: ARMORED (2x hp) or CHAMPION (1.3x hp,

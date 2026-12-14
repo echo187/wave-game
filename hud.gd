@@ -985,12 +985,15 @@ func _draw_pause() -> void:
 	y += 40.0
 	var p: Player = game.player
 	if p != null:
-		_center(f, cx, y, "LV %d   \u00b7   SCORE %d   \u00b7   run autosaved" % [p.level, game.score], 15, Color(0.55, 0.7, 0.9))
+		# B6 part 2: an ascended run wears its NG+ level next to the LV
+		var ng_tag := "   \u00b7   NG+%d" % Meta.ng_plus if Meta.ng_plus > 0 else ""
+		_center(f, cx, y, "LV %d%s   \u00b7   SCORE %d   \u00b7   run autosaved" % [p.level, ng_tag, game.score], 15, Color(0.55, 0.7, 0.9))
 	var labels := {
 		"resume": ["RESUME", "back to the fight"],
 		"save": ["SAVE GAME", "store this run in a slot"],
 		"load": ["LOAD GAME", "restore a saved run  -  overwrites this one"],
 		"new_game": ["NEW GAME", "abandon this run and start fresh"],
+		"ascend": ["ASCEND", "prestige: keep the profile  -  raise the baseline (lv %d+)" % Game.NG_FROM_LEVEL],
 		"options": ["OPTIONS", "graphics: bloom / nebulae / shake / particles / fps"],
 	}
 	_draw_option_rows(game.pause_options(), labels, 288.0, 46.0, "pause")
