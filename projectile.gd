@@ -51,6 +51,10 @@ func color() -> Color:
 		return Color(0.392, 1.0, 0.392)
 	elif type == "charge":
 		return Color(1.0, 0.85, 0.4)
+	elif type == "parry":
+		# #8: reflected hostile shot — white-gold so a parry bolt never reads
+		# as one of the player's own weapon types
+		return Color(1.0, 0.93, 0.6)
 	return Color(1.0, 1.0, 0.392)
 
 # G3.3b: 3-D handoff. The head becomes a real spinning octa (px ~ 2x the old

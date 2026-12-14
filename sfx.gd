@@ -187,6 +187,27 @@ static func enemy_shot(p: float = 1.0) -> AudioStreamWAV:
 		out[i] = sin(phase) * env * 0.22
 	return _stream(out)
 
+# #8 perfect-parry chime: a bright metallic clang — two detuned high sines
+# (octave + fifth shimmer) under a fast bell decay, with a short noise transient
+# at the front (the "catch" of the shot on the arc). Distinct from `break`
+# (the dull absorb thud) so a perfect parry reads instantly.
+static func parry(p: float = 1.0) -> AudioStreamWAV:
+	var n := int(RATE * 0.22)
+	var out := PackedFloat32Array()
+	out.resize(n)
+	var ph1 := 0.0
+	var ph2 := 0.0
+	for i in n:
+		var t := float(i) / float(n)
+		ph1 += TAU * 1760.0 * p / float(RATE)
+		ph2 += TAU * 2637.0 * p / float(RATE)
+		var env := pow(1.0 - t, 2.4)
+		var click := 0.0
+		if i < 12:
+			click = randf_range(-1.0, 1.0) * 0.25
+		out[i] = (sin(ph1) * 0.6 + sin(ph2) * 0.4) * env * 0.8 + click
+	return _stream(out)
+
 # Denied: short low buzz (can't afford / maxed)
 static func denied(p: float = 1.0) -> AudioStreamWAV:
 	var n := int(RATE * 0.12)

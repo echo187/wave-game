@@ -46,12 +46,13 @@ func run_checks() -> void:
 	var off: Vector3 = b.entity_visual().get("off", Vector3.ZERO)
 	check_near("airborne off.y rides lift", off.y, 75.0)
 	check_near("airborne off is vertical", off.x, 0.0)
-	# every player-shot spawn point stamps the lift
+	# every player-shot spawn point stamps the lift (3 weapon spawns + the #8
+	# parry-reflected bolt in _parry_reflect)
 	var src := FileAccess.get_file_as_string("res://main.gd")
 	var n := 0
 	var idx := src.find("b.lift_px = player.air_h")
 	while idx >= 0:
 		n += 1
 		idx = src.find("b.lift_px = player.air_h", idx + 1)
-	check("all 3 spawn points stamp lift", n, 3)
+	check("all 4 spawn points stamp lift", n, 4)
 	print("bullet visuals OK" if fails == 0 else "FAILURES: %d" % fails)

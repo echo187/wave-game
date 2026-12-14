@@ -1,8 +1,29 @@
 # Wave Game — Session State
-Last updated: 2026-12-14 (evening session: #36 done, #15 miner+bearer+zigzagger done).
+Last updated: 2026-12-14 (late session: #8 perfect-deflect parry done; #36 + #15 before).
 Read this first after a context reset. Everything older lives in `docs/HISTORY.md` + git log.
 
 ## RESUME HERE
+- **#8 PERFECT-DEFLECT PARRY done (this commit).** Holding RMB projects the deflector
+  (R1 unchanged); the first `PARRY_WINDOW := 12` steps after the arc goes UP are the
+  white-hot "parry now" window (`parry_age` on the raise edge, player.gd). A catch inside
+  the window = PERFECT: free (no charge), bullet shots are reflected by `_parry_reflect`
+  (main.gd) as a white-gold `"parry"` bolt at the nearest threat (boss2/boss/enemies, walls
+  skipped), dmg 4+level; contact catches kill for free. Outside = ordinary absorb. FX: arc
+  goes white-hot + halo in-window, burst ring on `parry_flash`, hit-stop 3, gold screen
+  flash, new `Sfx.parry()` chime (sfx.gd, dict 18→19). `tests/_test_parry.gd` 25 checks,
+  deterministic (step_game-driven like _test_blackhole) — 3× green. Regressions green:
+  shield/b15/blackhole/audio/sfxvar/bulletvis + full sweep (driver via _driver_run.tscn).
+  - **Bonus fix (real bug):** `_nearest_target` had `best = e.position` OUTSIDE its `if`
+    → always returned the LAST enemy's position (phantom volleys + parry aim both used it).
+  - **Design call:** walls never parry (`not (e is WaveWall)` at the contact call site) —
+    terrain keeps the R1 contract "wall block costs ONE pip" (_test_shield pinned it).
+  - Test-side lessons: `OctaDart._ready` randomizes `base_y`/`phase` AFTER any position you
+    set — a straight-line projectile test threat must be TriangleChaser (pure homing, 30px
+    hit_radius), not a dart, or the check is RNG luck; parry_age is 0 on the raise step
+    (+1/held step) so window math is `age < PW`; parry bolt is straight-line (no homing).
+  - `_test_bulletvis` counts `b.lift_px = player.air_h` occurrences in main.gd — every new
+    bolt-spawn site bumps it (now 4: 3 weapons + parry reflect). `_test_audio`/`_test_sfxvar`
+    pin the sfx dict size (now 19).
 - **#15 archetypes: miner + bearer + zigzagger DONE (committed).**
   - Miner `e610881`: hold-station rust hex, seeds 3 Merkaba mines (cap 3, 420f window),
     L5 pool row w2.0. Bonus fix: blackhole wobble retuned 11→26 rad/s so the ≤5px
@@ -20,9 +41,9 @@ Read this first after a context reset. Everything older lives in `docs/HISTORY.m
   content: N1 full musical score (MIDI/Musopen spike via tools/gen_music.py pipeline),
   N2 boss↔enemy promotion cycle, N3 living skies, N4 arena motion+themes, N8b per-boss
   sigils, N9 ship choice · Phase C after content: N6 weapon balance, N7 enemy AI).
-- **Next:** #8 perfect-deflect parry (first §3 quick-win), then Phase A. Optional:
-  visual capture of the 3 new B15 kinds side-by-side (needs windowed Godot) + in-game
-  eyeball.
+- **Next:** Phase A quick-wins — N5 death FX, N10 shield polish (the #8 window halo already
+  covers part of it), N8a sigil bloom shrink. Then the usual in-game eyeball: parry
+  white-hot window + reflected bolt + B15 kinds side-by-side (needs windowed Godot).
 - The roadmap is now a **per-system evaluation matrix** (ROADMAP §2) covering systems 1–37
   with complexity ratings and effort/impact-tagged enhancements, plus a **quick-win
   shortlist** (§3). User's plan: walk 1–37 slowly, polish + enhance each system one at

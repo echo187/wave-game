@@ -54,6 +54,16 @@ var proj_drain := 0.45  # charges per second burned just for HOLDING the arc
 # --- HULL PLATING ranks (stashed by Meta.recompute so drain can scale) ---
 var hull_rank := 0.0
 const PROJ_ARC := 1.309   # ±75° frontal cone (radians, each side of facing)
+# --- #8: PERFECT PARRY (2026-12-14) — raising the arc opens a short flash
+# window (PARRY_WINDOW frames ≈ 0.2 s on the fixed step). A hit landing inside
+# it is a PERFECT deflect: no charge spent, and hostile shots are reflected at
+# the nearest threat (main.gd reads parry_active() BEFORE try_deflect). Held
+# arcs have no window — the skill is in the timing of the RAISE, which pairs
+# with the tap-block economy R1 already encourages.
+const PARRY_WINDOW := 12
+var parry_age := 100000.0   # frames since the arc went up (huge = window shut)
+var shield_was_up := false  # rising-edge detector feeding parry_age
+var parry_flash := 0.0      # 1 -> 0 visual burst after a perfect parry (main sets)
 var weapon_level := 1
 var invuln := 0
 var invincible := 0
@@ -185,6 +195,11 @@ func stamina_drain(speed: float) -> float:
 func deflector_up() -> bool:
 	return proj_hp > 0 and Controls.pressed("shield")
 
+# #8: is the raise-flash window open right now? main checks this before
+# calling try_deflect so a perfect parry can skip the charge spend.
+func parry_active() -> bool:
+	return deflector_up() and parry_age < PARRY_WINDOW
+
 # --- R6: phase-shift API -----------------------------------------------------
 # Where the two phantom duplicates hover while phase shift is active: flanking
 # the hull on the perpendicular, a touch behind, with a slow counter-wobble.
@@ -208,11 +223,15 @@ func is_frontal(from_pos: Vector2) -> bool:
 # Consumes one charge iff the deflector is projected AND the hit is frontal.
 # Returns false for rear/side hits (those fall through to the AEGIS) and for
 # an empty/unprojected deflector.
-func try_deflect(from_pos: Vector2) -> bool:
+# #8: `perfect` (the raise-flash window was open) makes the catch FREE — no
+# charge, no recharge lockout. The reward for the timing is the reflection
+# itself (main.gd), not a cheaper absorb.
+func try_deflect(from_pos: Vector2, perfect: bool = false) -> bool:
 	if not deflector_up() or not is_frontal(from_pos):
 		return false
-	proj_hp -= 1
-	proj_recharge = 0
+	if not perfect:
+		proj_hp -= 1
+		proj_recharge = 0
 	return true
 
 # --- T1: loadout-driven stat multipliers (single source of truth for mods) ---
@@ -351,6 +370,18 @@ func update() -> void:
 			proj_recharge = proj_recharge_max - 1
 	else:
 		proj_recharge = 0
+	# --- #8: parry window — frame-counted on the fixed step (deterministic
+	# headless). The window opens on the RAISE edge only and shuts PARRY_WINDOW
+	# frames later; parry_flash is the post-parry visual burst (main sets 1.0).
+	var up_now := deflector_up()
+	if up_now and not shield_was_up:
+		parry_age = 0.0
+	elif up_now:
+		parry_age = minf(parry_age + 1.0, 100000.0)
+	else:
+		parry_age = 100000.0
+	shield_was_up = up_now
+	parry_flash = maxf(parry_flash - 0.1, 0.0)
 	# --- stamina regen (B5: gated on a 0.5 s breather — see stamina_idle) ---
 	if stamina < stamina_max and stamina_idle >= STAMINA_REGEN_DELAY:
 		stamina = minf(stamina_max, stamina + 0.6)
@@ -514,11 +545,29 @@ func _draw() -> void:
 		if proj_hp < 1.0:
 			# burn-out warning: the arc flashes red as it empties
 			dcol = dcol.lerp(Color(1.0, 0.25, 0.2), 0.5 + 0.5 * sin(t * 22.0))
+		# #8: the raise-flash window reads as a white-hot arc — the "parry now"
+		# tell. It cools back to amber as parry_age climbs past the window.
+		var in_window := parry_age < float(PARRY_WINDOW)
+		if in_window:
+			var pw := 1.0 - parry_age / float(PARRY_WINDOW)
+			dcol = dcol.lerp(Color(1.0, 1.0, 1.0), 0.45 + 0.5 * pw)
 		dcol.a = 0.55 + 0.25 * sin(t * 16.0)
 		draw_arc(off, 56.0, facing - PROJ_ARC, facing + PROJ_ARC, 32, dcol, 2.5)
 		var din := dcol
 		din.a = 0.22 + 0.12 * sin(t * 16.0)
 		draw_arc(off, 50.0, facing - PROJ_ARC, facing + PROJ_ARC, 32, din, 1.5)
+		if in_window:
+			# outer halo ring marks the live parry window (N10 pairs with this)
+			var pw2 := 1.0 - parry_age / float(PARRY_WINDOW)
+			var halo := Color(1.0, 0.95, 0.7)
+			halo.a = 0.25 + 0.35 * pw2
+			draw_arc(off, 62.0 + 5.0 * pw2, facing - PROJ_ARC, facing + PROJ_ARC, 32, halo, 4.5)
+	# #8: perfect-parry burst — a white ring snaps outward from the hull as
+	# parry_flash decays (main sets 1.0 on a successful perfect catch)
+	if parry_flash > 0.0:
+		var pf := Color(1.0, 0.97, 0.85)
+		pf.a = 0.8 * parry_flash
+		draw_arc(off, 22.0 + 44.0 * (1.0 - parry_flash), 0.0, TAU, 48, pf, 2.5 + 3.0 * parry_flash)
 	# --- charge orb at the nose (Mega Man style) ---
 	if charging and charge > 0.02:
 		var c := col.lerp(Color.WHITE, 0.3 + 0.5 * charge)

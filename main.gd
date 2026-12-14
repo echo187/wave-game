@@ -106,7 +106,7 @@ var heat_level := 0.0         # smoothed 0..1 follower for the crossfade
 # Overlapping voices allowed per SFX (item 6): at max_polyphony 1 (the default)
 # rapid fire restarts the shot and clips its tail; sized per sound as
 # length / shortest trigger gap, rounded up.
-const POLYPHONY := {"shoot": 4, "enemy_shot": 3, "essence": 3, "boom": 2, "break": 2, "hit": 3, "pickup": 2}
+const POLYPHONY := {"shoot": 4, "enemy_shot": 3, "essence": 3, "boom": 2, "break": 2, "hit": 3, "pickup": 2, "parry": 2}
 # B10 (T13): SFX variation pools. Frequent sounds get pre-rendered timbre
 # alternates (noise synths re-seed per render); every listed sound also gets
 # per-play pitch jitter unless the caller passes an explicit pitch (combo keeps
@@ -337,6 +337,7 @@ func _ready() -> void:
 		"essence": Sfx.essence(),
 		"combo": Sfx.combo(),
 		"enemy_shot": Sfx.enemy_shot(),
+		"parry": Sfx.parry(),              # #8: perfect-parry chime
 		"hole": Sfx.hole(),                # #36: singularity unfold groan
 		"hole_collapse": Sfx.hole_collapse(),  # #36: collapse gulp + thump
 	}
@@ -2820,11 +2821,69 @@ func spawn_enemy_bullet(pos: Vector2, vel: Vector2, homing: float = 0.0, life: i
 	add_world(eb)
 	enemy_bullets.append(eb)
 
+# #8: perfect-parry reflection — the caught hostile shot becomes a player-side
+# "parry" bolt flying at the nearest threat (walls don't shoot, so they're not
+# hunted; with no threat on the field it bounces straight back down its inbound
+# line). Bonus boss damage (via b.dmg) is the reward for the timing. The
+# gold-white ceremony (ring, sparks, floor light, chime, hit-stop) sells the
+# catch. Reads eb.position/vel AFTER queue_free is fine — freeing is deferred.
+func _parry_reflect(from: Vector2, inc_vel: Vector2) -> void:
+	var has_tgt := false
+	var tgt := Vector2.ZERO
+	var best_d := 1e9
+	if boss != null and boss.active:
+		has_tgt = true
+		tgt = boss.position
+		best_d = from.distance_to(tgt)
+	if boss2 != null and boss2.active:
+		var d2: float = from.distance_to(boss2.position)
+		if d2 < best_d:
+			best_d = d2
+			tgt = boss2.position
+	for e in enemies:
+		if e is WaveWall:
+			continue
+		var d: float = from.distance_to(e.position)
+		if d < best_d:
+			best_d = d
+			tgt = e.position
+			has_tgt = true
+	var b := Projectile.new()
+	b.position = from
+	b.type = "parry"
+	b.game = self  # G3.3b: 3-D proxy registration back-ref
+	b.lift_px = player.air_h
+	var dir := Vector2.ZERO
+	if has_tgt:
+		dir = tgt - from
+	if dir.length_squared() < 4.0:
+		dir = -inc_vel   # no clear threat: bounce straight back down the inbound line
+	if dir.length_squared() < 4.0:
+		dir = Vector2.from_angle(player.facing)
+	b.vel = dir.normalized() * 26.0
+	b.dmg = 4 + player.level   # parry bolts hit harder than a normal shot
+	b.life = 110
+	add_world(b)
+	bullets.append(b)
+	play_sound("parry")
+	player.parry_flash = 1.0
+	spawn_ring(from, Color(1.0, 0.95, 0.75), 13.0)
+	spawn_sparks(from, Color(1.0, 0.95, 0.7), 8)
+	add_shake(6.0)
+	add_hit_stop(3)
+	add_flash(Color(1.0, 0.95, 0.7), 0.25)
+	if world3d != null:
+		world3d.flash_light(from, Color(1.0, 0.95, 0.7), 0.3, 0.4, 1.0)
+
 # F4: phantom volley damage - fixed, loadout-independent.
 func _phantom_bullet_dmg() -> float:
 	return float(Game.PHANTOM_DMG)
 
 # Nearest enemy or boss to a point — the homing lance's target.
+# 2026-12-14 (#8): FIXED — `best = e.position` used to sit outside the `if`,
+# so this always returned the LAST enemy in the list, not the nearest (the
+# homing lance steered at whichever enemy spawned last). #8 also reads it for
+# the parry reflection, which needs the REAL nearest threat.
 func _nearest_target(pos: Vector2) -> Vector2:
 	var best := Vector2.ZERO
 	var best_d := 1e9
@@ -2842,7 +2901,7 @@ func _nearest_target(pos: Vector2) -> Vector2:
 		var d: float = pos.distance_to(e.position)
 		if d < best_d:
 			best_d = d
-		best = e.position
+			best = e.position
 	return best
 
 # Spawn a powerup at a specific spot (enemy signature drops).
@@ -3623,13 +3682,23 @@ func step_game() -> void:
 			# the node position — or the frontal test reads a hit from the
 			# top-left corner of the screen and walls resolve at random.
 			var hp: Vector2 = Vector2(e.x, player.position.y) if e is WaveWall else e.position
-			if player.try_deflect(hp):
+			# #8: a catch inside the raise-flash window is a PERFECT parry —
+			# free (no charge spent) and it pays out gold-white ceremony.
+			# Walls are terrain, not threats: they never parry (R1 contract —
+			# a wall block always costs one pip and shatters one cell).
+			var parried: bool = player.parry_active() and not (e is WaveWall)
+			if player.try_deflect(hp, parried):
 				# R1: the deflector eats frontal hits — no i-frames, the combo
 				# survives, and the attacker still dies (a wall doesn't).
-				play_sound("break")
-				spawn_sparks(hp, Color(1.0, 0.8, 0.4), 6)
-				spawn_ring(hp, Color(1.0, 0.75, 0.3), 9.0)
+				play_sound("parry" if parried else "break")
+				var fcol := Color(1.0, 0.95, 0.7) if parried else Color(1.0, 0.8, 0.4)
+				spawn_sparks(hp, fcol, 6)
+				spawn_ring(hp, fcol, 13.0 if parried else 9.0)
 				add_shake(5.0)
+				if parried:
+					player.parry_flash = 1.0
+					add_hit_stop(2)
+					add_flash(Color(1.0, 0.95, 0.7), 0.20)
 				if e is WaveWall:
 					# The wall SURVIVES a deflect — shatter the contact cell
 					# (exactly as a shot would) so it can't re-trigger the
@@ -3683,12 +3752,18 @@ func step_game() -> void:
 				spawn_ring(eb.position, Color(0.75, 0.5, 1.0), 5.0)
 				continue
 		if player.invuln == 0 and player.invincible == 0 and not player.airborne() and eb.position.distance_to(player.position) < 18.0:
-			if player.try_deflect(eb.position):
-				# R1: frontal shot deflected — cheaper sparks, no i-frames
+			# #8: a catch inside the raise-flash window is a PERFECT parry —
+			# free (no charge) and the shot is REFLECTED at the nearest threat.
+			var parried: bool = player.parry_active()
+			if player.try_deflect(eb.position, parried):
 				eb.queue_free()
 				enemy_bullets.erase(eb)
-				play_sound("break")
-				spawn_sparks(eb.position, Color(1.0, 0.8, 0.4), 5)
+				if parried:
+					_parry_reflect(eb.position, eb.vel)
+				else:
+					# R1: frontal shot deflected — cheaper sparks, no i-frames
+					play_sound("break")
+					spawn_sparks(eb.position, Color(1.0, 0.8, 0.4), 5)
 				continue
 			eb.queue_free()
 			enemy_bullets.erase(eb)
