@@ -117,6 +117,36 @@ func run_checks() -> void:
 	check("hud draws THRUSTER gauge", hud_src.contains("\"THRUSTER\""), true)
 	var ctl_src := FileAccess.get_file_as_string("res://controls.gd")
 	check("controls page mentions SLAM", ctl_src.contains("SLAM"), true)
+	# --- slam breach + grace (2026-12-14 part 4) ---
+	var Wall: GDScript = load("res://wave_wall.gd")
+	var w = Wall.new()
+	w.x = 500.0
+	w.cells = []
+	for _k in 27:  # 1080px / CELL_H 40
+		w.cells.append(true)
+	# impact at the seam, mid-arena: every cell centre within SLAM_R comes down
+	var breached: int = w.slam_breach(500.0, 540.0, P.SLAM_R)
+	check_near("breach shatters cell band", float(breached), 7.0, 0.0)
+	var still_solid := 0
+	for c in w.cells:
+		if c: still_solid += 1
+	check("cells outside radius survive", still_solid, 20)
+	check("breach flash armed", w.hit_flash > 0.0, true)
+	# seam far away in x -> nothing falls (main gates on absf(e.x - pos.x))
+	var w2 = Wall.new()
+	w2.x = 500.0
+	w2.cells = [true, true, true]
+	check("far seam breaches nothing", w2.slam_breach(50.0, 540.0, P.SLAM_R), 0)
+	# slam start buys the 0.2 s dive grace
+	var g = new_player()
+	check("no grace before slam", g.invuln, 0)
+	g.thrust_press(); g.update(); g.thrust_press(); g.update()
+	g.thrust_press()                   # hover -> slam
+	check("slam buys invuln grace", g.invuln, 12)
+	var m_src := FileAccess.get_file_as_string("res://main.gd")
+	check("impact re-arms grace", m_src.contains("player.invuln = maxi(player.invuln, 12)"), true)
+	check("impact plays hit crack", m_src.contains("play_sound(\"hit\")"), true)
+	check("impact breaches walls", m_src.contains("slam_breach(pos.x, pos.y, player.SLAM_R)"), true)
 	print(if_string(fails == 0, "thruster hover + slam OK", "FAILURES: %d" % fails))
 
 func if_string(c: bool, a: String, b: String) -> String:

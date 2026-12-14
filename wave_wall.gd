@@ -121,6 +121,24 @@ func check_hit(b: Vector2) -> bool:
 			return true
 	return false
 
+# Thruster slam breach (2026-12-14): shatters EVERY solid cell within r of
+# the impact point (cx, cy) instead of the single-cell point test bullets
+# use. The wall face rides `x`, so the seam's distance factors in. Returns
+# how many cells came down (main mirrors the bullet-shatter rewards per cell).
+func slam_breach(cx: float, cy: float, r: float) -> int:
+	var n := 0
+	var dx := x - cx
+	for i in cells.size():
+		if not cells[i]:
+			continue
+		var dy := (float(i) * CELL_H + CELL_H * 0.5) - cy
+		if dx * dx + dy * dy <= r * r:
+			cells[i] = false
+			n += 1
+	if n > 0:
+		hit_flash = 1.0
+	return n
+
 func check_col(p: Vector2) -> bool:
 	if absf(p.x - x) < 18.0:
 		var i := int(p.y / CELL_H)

@@ -2878,8 +2878,31 @@ func _pow_burst(pos: Vector2, m: int) -> void:
 # Fodder in SLAM_R dies (paying a shard, no loot chain - same contract as
 # POW), bosses within reach clip for half bite. Rings + shake + boom.
 func _slam_impact(pos: Vector2) -> void:
+	# 0.2 s grace re-armed at the moment of impact (try_slam already bought
+	# the dive): the breach always lands clean, even into a sweeping wall.
+	player.invuln = maxi(player.invuln, 12)
+	# the enemy-hit crack — same sound bullets make on impact (user ask)
+	play_sound("hit")
 	for e in enemies.duplicate():
-		if e is WaveWall or not e.has_method("check_hit"):
+		if not e.has_method("check_hit"):
+			continue
+		if e is WaveWall:
+			# the wall NODE sits at the origin (the face rides `x`) — breach
+			# by seam distance, shatter every cell in the blast, and mirror
+			# the bullet-shatter rewards per cell (kill points, shard, drop)
+			if absf(e.x - pos.x) > player.SLAM_R:
+				continue
+			var broken: int = e.slam_breach(pos.x, pos.y, player.SLAM_R)
+			if broken > 0:
+				var fx_at := Vector2(e.x, pos.y)
+				for _c in broken:
+					register_kill(10, fx_at, Color(1.0, 0.6, 0.3))
+				spawn_sparks(fx_at, Color(1.0, 0.45, 0.45), 5)
+				spawn_ring(fx_at, Color(1.0, 0.5, 0.5), 8.0)
+				spawn_shards(fx_at, broken, 1)
+				for _c in broken:
+					if randf() < e.drop_chance * (player.drop_mult() if player else 1.0):
+						_spawn_drop(e.drop_type, fx_at, _roll_tier())
 			continue
 		if e.position.distance_to(pos) > player.SLAM_R:
 			continue

@@ -591,6 +591,9 @@ func try_slam() -> bool:
 	air_t = 0.0
 	hop_age = 0.0
 	slam_falling = true
+	# 0.2 s grace (12 fixed frames): the dive itself must never eat a hit —
+	# main re-arms this on impact so the breach lands clean too.
+	invuln = 12
 	return true
 
 func airborne() -> bool:
