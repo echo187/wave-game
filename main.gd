@@ -3429,6 +3429,16 @@ func step_game() -> void:
 	# time, not wall time) while the 3-D floor mode is on.
 	if world3d != null and world3d.mode_3d:
 		world3d.sim_t += STEP
+		# N4: floor flow rides the wall sweep. Measured per FIXED step, so
+		# chrono/bullet-time slows deck and threat together (the uv offset
+		# integrates in step time inside world3d, never wall time).
+		var wall_px := 0.0
+		for e in enemies:
+			if e is WaveWall and e.active:
+				wall_px = WaveWall.SPEED * Game.total_mult("enemy_speed")
+				break
+		world3d.set_floor_flow(wall_px * 60.0)
+		world3d.step_floor_flow()
 
 	# B8: playtime (the sim is fixed-step, so 60 steps = exactly one second)
 	play_tick += 1

@@ -1,8 +1,36 @@
 # Wave Game — Session State
-Last updated: 2026-12-14 (N3 living skies v1: drift + breathing + twinkle + aurora/pulsar families).
+Last updated: 2026-12-14 (N4 arena motion + themes v1: wall-slaved floor slide + per-region deck skins).
 Read this first after a context reset. Everything older lives in `docs/HISTORY.md` + git log.
 
 ## RESUME HERE
+- **N4 arena motion + themes v1 SHIPPED (tests/_test_n4.gd, 23 checks 0 FAILs; full sweep +
+  _driver_run ALL DONE).** Two halves:
+  - **Floor slide** — the deck's albedo `uv1_offset.x` integrates in FIXED step time: main's
+    `step_game` scans for an active `WaveWall`, feeds `world3d.set_floor_flow(wall_px*60)`
+    (px/s = `WaveWall.SPEED * Game.total_mult("enemy_speed") * 60`), then `step_floor_flow()`
+    eases `floor_flow` toward `target + FLOOR_AMBIENT_FLOW(6 px/s)` (`lerp` k=STEP*4 ≈ 0.25 s
+    τ) and moves `floor_uv_off = fposmod(off - flow*STEP/FLOOR_TILE_PX, 1)` written to
+    `_floor_mat.uv1_offset`. Because it steps with the sim accumulator, chrono/bullet-time
+    slows deck AND threat together (the ROADMAP coherence caveat). Direction: walls sweep
+    arena −x which the MIRRORED arena→world mapping renders as world +x, so the uv offset
+    must DECREASE — pinned by test; **flip the sign in `step_floor_flow` if playtest says the
+    deck slides against the wall** (purely cosmetic, zero sim impact).
+  - **Per-region deck themes** — `FLOOR_THEMES` (world3d.gd) maps the 10 regions onto the 3
+    CC0 skins (granite_tile / blue_metal_plate / metal_plate, never back-to-back); new
+    `_apply_floor_theme(idx)` swaps albedo/rough/normal + tints `FLOOR_TINT_BASE.lerp(col_b,
+    0.35)` on the EXISTING slab material (no rebuild), called from `_build_p1_floor` and from
+    `_apply()` (so region crossfade re-skins the deck live). `floor_skin` semantics CHANGED:
+    "" (default) = theme table; any non-empty value (env `FLOOR_SKIN` or direct assignment —
+    `_cap24_tex.gd` does this) still forces one skin for all regions, "none" strips to the
+    plain slab. `_floor_mat` is the saved slab material ref; `FLOOR_TILE_PX=256` must match
+    the build's `uv1_scale`.
+  - **Gotchas:** `var x := w3d.FLOOR_THEMES[i]` fails type inference on a dynamically-typed
+    owner (use explicit `: String` / `: float`); a `contains("metal_plate")` path check passes
+    by accident for blue_metal_plate — compare FULL resource paths; world3d.gd and main.gd are
+    LF now (the old CRLF warning is stale — re-check with a byte read before batch replaces).
+- **Owed from earlier (unchanged):** user A/B listen of the N1(b) score v1 + the windowed
+  visual pass (parry white-hot window, reflected bolt, B15 kinds, N10 ring outline, N5 death
+  variants, and now: N4 deck slide direction + per-region deck skins — one playtest covers all).
 - **N3 living skies v1 SHIPPED (tests/_test_n3.gd, 0 FAILs; _test_n5_n10 regression clean).**
   In `world3d.gd`'s P1 sky: the nebula dome drifts (+y) while the star shell now lives under a
   `P1StarRig` counter-rotating (-y) for parallax; dome brightness breathes on a slow sine and
@@ -48,8 +76,7 @@ Read this first after a context reset. Everything older lives in `docs/HISTORY.m
   meta is garbage ('E' on a C♯m piece) — detect key from pitch histogram, not meta; (3) heavy
   rubato + mean velocity 45/127 — quantize/normalize before feeding game loops; (4) grid
   vocabulary maps 1:1 onto gen_music.py primitives (pad/pluck/bell/bass) for (b).
-- **Next:** N1(b) score v1 for region 0 (handmade quality, riding the proven grid pipeline),
-  (N1(b) done; N3 living skies v1 done same day) then N4 arena motion, N2, N9, N8b per ROADMAP §3b. Still owed from last
+- **Next:** N4 done (same day); next per ROADMAP §3b: N2 (boss↔enemy cycle), then N9, N8b. Still owed from last
   session: the in-game eyeball of parry white-hot window + reflected bolt + B15 kinds
   side-by-side (needs windowed Godot) — fold the new N10 ring outline and N5 death variants
   into that same visual pass.

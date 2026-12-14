@@ -34,6 +34,17 @@ var focus := 0.0             # 0..1 boss-approach dim/pull-in (eased)
 var warp := 0.0              # 0..1 chrono/boost streak intensity (eased)
 var sway := Vector2.ZERO     # eased parallax lean
 var pulse := 0.0             # wave-transition pulse (decays)
+# N4 (arena motion): the deck slides at the wall sweep's speed. The uv offset
+# integrates on FIXED steps (main's step_game -> step_floor_flow), so chrono /
+# bullet-time slows floor and threat together instead of the floor running
+# full-speed under a slowed arena. 1 uv unit = FLOOR_TILE_PX arena px.
+const FLOOR_STEP := 1.0 / 60.0        # mirrors main's fixed sim step
+const FLOOR_TILE_PX := 256.0          # matches _build_p1_floor's uv1_scale
+const FLOOR_AMBIENT_FLOW := 6.0       # px/s idle drift - the deck is never dead
+var floor_flow_target := 0.0          # px/s wall speed, fed every sim step
+var floor_flow := 0.0                 # px/s, eased toward the target
+var floor_uv_off := 0.0               # current albedo u offset (tile units)
+var _floor_mat: StandardMaterial3D = null
 # P6 juice channels (all eased/decayed in _process, written by main's hooks)
 var kick := 0.0              # impact kick: hit-stop punches the fov in + dips the cam
 var rim_heat := 0.0          # kill heat: the arena rim brightens on kills, cools slowly
@@ -44,7 +55,16 @@ var _warp_t := 0.0
 # P1 textures (Poly Haven CC0, see assets/textures/CREDITS.txt): the floor slab
 # can wear a real PBR skin instead of the flat navy shader. "none" keeps the
 # old look; "metal_plate" / "granite_tile" load their diff/nor/rough 1K maps.
-var floor_skin := OS.get_environment("FLOOR_SKIN") if OS.get_environment("FLOOR_SKIN") != "" else "granite_tile"
+# N4: "" (default) = per-region theme table below; any non-empty value (env
+# FLOOR_SKIN or direct assignment, e.g. the capture tools) forces one skin for
+# every region - "none" included.
+var floor_skin := OS.get_environment("FLOOR_SKIN")
+# N4 theme table: which skin each region wears (the 3 CC0 families cycle
+# across the 10 regions, never twice in a row); col_b tints the plate per key.
+const FLOOR_THEMES := ["granite_tile", "blue_metal_plate", "metal_plate",
+		"blue_metal_plate", "granite_tile", "metal_plate", "blue_metal_plate",
+		"granite_tile", "metal_plate", "blue_metal_plate"]
+const FLOOR_TINT_BASE := Color(0.38, 0.47, 0.72)   # neutral navy base tint
 # Entity surface detail (2026-12-14): a neutralised baked map (luminance of Poly
 # Haven blue_metal_plate remapped to 0.70..1.06, grayscale) multiplies the
 # palette albedo so hulls keep their hue but stop reading as flat plastic.
@@ -230,6 +250,8 @@ func _apply(idx: int) -> void:
 		if fam == "pulsar":
 			var ca: Color = Background.REGIONS[idx]["col_a"]
 			_pulsar.beam_mat.albedo_color = Color(ca.r, ca.g, ca.b, 1.0)
+	# N4: the deck wears this region's skin, tinted in its key
+	_apply_floor_theme(idx)
 
 # main drives the mood each frame (render rate): ship velocity for parallax
 # lean, boss-approach flag for the dim/pull-in, and a 0..1 warp target
@@ -1170,30 +1192,72 @@ func _build_p1_floor() -> void:
 	fm.emission_enabled = true
 	fm.emission = Color(0.02, 0.05, 0.09)
 	fm.cull_mode = BaseMaterial3D.CULL_DISABLED
-	# P1 skin: worn photo textures (CC0) tiled under the additive grid lines.
-	# The navy albedo becomes a TINT multiplier, so the region palette still
-	# reads on top of the plate detail; tiling lands a tile every ~160 arena px.
-	if floor_skin != "none":
-		var p := "res://assets/textures/%s_" % floor_skin
-		fm.albedo_texture = load(p + "diff_1k.jpg")
-		fm.albedo_color = Color(0.38, 0.47, 0.72)
-		fm.roughness = 1.0
-		fm.roughness_texture = load(p + "rough_1k.jpg")
-		fm.normal_enabled = true
-		fm.normal_texture = load(p + "nor_gl_1k.jpg")
-		fm.uv1_scale = Vector3((w + 2.0 * FLOOR_WING_PX) / 256.0, h2 / 256.0, 1.0)
-		fm.emission = Color(0.03, 0.06, 0.10)
-		# UN_SHADED on purpose: the floor rig basis is a mirror (det -1), so lit
-		# normals point away from the camera and the slab rendered black. Flat
-		# shading matches the game's neon look anyway (grid/stars are unshaded);
-		# the nor/rough maps stay assigned for a future lit rework.
-		fm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	# N4: skin + tint moved into _apply_floor_theme() so region changes can
+	# swap the deck live (FLOOR_THEMES table per region; the floor_skin override
+	# still forces one skin everywhere). The tile scale stays here: one tile
+	# every 256 arena px, identical for every skin.
+	fm.uv1_scale = Vector3((w + 2.0 * FLOOR_WING_PX) / 256.0, h2 / 256.0, 1.0)
+	_floor_mat = fm
+	_apply_floor_theme(region_idx)
 	qmi.material_override = fm
 	qmi.position = Vector3(0.0, ycen, -0.01)
 	_p1_rig.add_child(qmi)
 	# 2026-12-13 #4: the additive 64-px grid layer is GONE (user ask) - the
 	# textured slab alone carries the deck. The old grid block (SurfaceTool
 	# LINES + additive material) was deleted here.
+
+# N4: per-region deck theme - swaps the skin maps + region-tinted albedo on the
+# existing slab material (no rebuild). Called from _build_p1_floor and _apply.
+func _apply_floor_theme(idx: int) -> void:
+	if _floor_mat == null:
+		return
+	var skin := floor_theme_for(idx)
+	if skin == "none":
+		_floor_mat.albedo_texture = null
+		_floor_mat.roughness_texture = null
+		_floor_mat.normal_enabled = false
+		_floor_mat.albedo_color = Color(0.012, 0.022, 0.05)
+		_floor_mat.emission = Color(0.02, 0.05, 0.09)
+		return
+	var p := "res://assets/textures/%s_" % skin
+	_floor_mat.albedo_texture = load(p + "diff_1k.jpg")
+	# the region palette bleeds onto the plate (albedo is a tint multiplier),
+	# so each region's deck reads in its own key without any new textures
+	var tidx := maxi(idx, 0) % Background.REGIONS.size()
+	var cb: Color = Background.REGIONS[tidx]["col_b"]
+	_floor_mat.albedo_color = FLOOR_TINT_BASE.lerp(cb, 0.35)
+	_floor_mat.roughness = 1.0
+	_floor_mat.roughness_texture = load(p + "rough_1k.jpg")
+	_floor_mat.normal_enabled = true
+	_floor_mat.normal_texture = load(p + "nor_gl_1k.jpg")
+	_floor_mat.emission = Color(0.03, 0.06, 0.10)
+	# UN_SHADED on purpose: the floor rig basis is a mirror (det -1), so lit
+	# normals point away from the camera and the slab rendered black. Flat
+	# shading matches the game's neon look anyway (grid/stars are unshaded);
+	# the nor/rough maps stay assigned for a future lit rework.
+	_floor_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	# a fresh theme must not reset the slide
+	_floor_mat.uv1_offset = Vector3(floor_uv_off, 0.0, 0.0)
+
+# N4: which skin a region wears - the floor_skin override wins, else the table.
+func floor_theme_for(idx: int) -> String:
+	if floor_skin != "":
+		return floor_skin
+	return FLOOR_THEMES[maxi(idx, 0) % FLOOR_THEMES.size()]
+
+# N4: main feeds the current wall sweep speed (px/s) every fixed step, then
+# steps the integrator. Eased per step (~0.25 s time constant) so wall
+# spawn/despawn doesn't jerk the deck. Walls sweep arena -x, which the mirrored
+# arena->world mapping renders as world +x, so the uv offset must DECREASE for
+# the texture to slide with the wall.
+func set_floor_flow(px_per_s: float) -> void:
+	floor_flow_target = px_per_s
+
+func step_floor_flow() -> void:
+	floor_flow = lerpf(floor_flow, floor_flow_target + FLOOR_AMBIENT_FLOW, FLOOR_STEP * 4.0)
+	floor_uv_off = fposmod(floor_uv_off - floor_flow * FLOOR_STEP / FLOOR_TILE_PX, 1.0)
+	if _floor_mat != null:
+		_floor_mat.uv1_offset = Vector3(floor_uv_off, 0.0, 0.0)
 
 func _update_arena_rim() -> void:
 	# 2026-12-13: the 3-D corner posts are GONE. The rim's additive quad was
