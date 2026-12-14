@@ -75,6 +75,11 @@ func _ready() -> void:
 func region_for_wave(wave: int) -> int:
 	return int((wave - 1) / float(WAVES_PER_REGION)) % REGIONS.size()
 
+func region_color(wave: int) -> Color:
+	# B13: the palette tint a wave belongs to. The HUD run track borrows these
+	# per-cell so the timeline always matches the backdrop actually on screen.
+	return REGIONS[region_for_wave(wave)]["col_a"]
+
 func region_name(idx: int = -1) -> String:
 	return str(REGIONS[clampi(idx if idx >= 0 else region_idx, 0, REGIONS.size() - 1)]["name"])
 

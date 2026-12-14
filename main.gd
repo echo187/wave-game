@@ -9,6 +9,8 @@ var boss2  # second boss of a duo fight (level >= BOSS_DUO_LEVEL); null otherwis
 var boss_count := 0
 var duo_count := 0  # duos fought so far - the FIRST duo is escort-free
 var next_boss_score := 1400  # synced with Game.BOSS_FIRST
+var next_boss_from := 0      # B13: score the current boss window STARTED at
+                             # (run track charges against [from, to))
 const BOSS_SOLSTICE := preload("res://boss.gd")
 const BOSS_MERKABA := preload("res://boss_merkaba.gd")
 const BOSS_AEGIS := preload("res://boss_aegis.gd")
@@ -2125,6 +2127,7 @@ func start_game() -> void:
 	stop_boss_music()   # a run can end mid-boss: never leak the leitmotif
 	autosave_t = 0.0   # a fresh run doesn't checkpoint until it has actually been played
 	score = 0
+	next_boss_from = 0
 	next_boss_score = 1400  # synced with Game.BOSS_FIRST
 	reset_combo()
 	level = 1
@@ -3282,6 +3285,7 @@ func step_game() -> void:
 	# Boss trigger
 	if score >= next_boss_score and boss == null and boss2 == null:
 		boss_count += 1
+		next_boss_from = next_boss_score
 		next_boss_score = score + boss_gap()
 		# duo fights from BOSS_DUO_LEVEL: a second, different boss joins
 		var duo := level >= Game.BOSS_DUO_LEVEL
@@ -3613,6 +3617,7 @@ func step_game() -> void:
 			spawn_fuel_drop(boss_pos, boss_weapon, 12)
 			# re-anchor the next boss to post-reward score so the payout
 			# can't instantly summon the next one
+			next_boss_from = score   # B13: window starts at zero charge
 			next_boss_score = score + boss_gap()
 			if Meta.save_autosave(self):  # wave-clear checkpoint
 				show_toast("AUTOSAVE", Color(0.55, 0.9, 1.0), 1.4)
@@ -3673,6 +3678,7 @@ func step_game() -> void:
 			Rec.note("boss_kills")
 			level += 1
 			Rec.peak("level_peak", level)   # B8
+			next_boss_from = score   # B13: window starts at zero charge
 			next_boss_score = score + boss_gap()
 			Meta.save_autosave(self)
 			play_sound("level_up")

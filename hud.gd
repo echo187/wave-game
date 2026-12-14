@@ -871,6 +871,7 @@ func _draw_game() -> void:
 	# --- top-right: hi-score + scan radar ---
 	_gr(f, w - 16.0, 38.0, "HI-SCORE:  %s" % _fmt(shown_high_score()), 20, Color(0.95, 0.97, 1.0), cyan)
 	_draw_radar(w - 70.0, 114.0, 58.0)
+	_draw_run_track(f, w)   # B13: top-center "where am I in the run" timeline
 	_right(f, w - 16.0, 186.0, Game.mode_name() + ("  +OC" if Game.overclock else ""), 13, Game.mode_color())
 	_right(f, w - 16.0, 204.0, Game.diff_name(), 13, Game.diff_color())
 	# --- left column: active effect chips under the score panel ---
@@ -1430,6 +1431,58 @@ func _draw_title(f: Font, cx: float) -> void:
 	halo.a = 0.25 + 0.1 * sin(Time.get_ticks_msec() * 0.003)
 	_center(f, cx, 96.0, t, 43, halo)
 	_center(f, cx, 96.0, t, 40, gold)
+
+# --- B13: RUN TRACK (map / progression) ---------------------------------------
+# The arena is single-screen, so progression gets read off a timeline instead
+# of a star map: one full region cycle wide (20 cells = 10 regions x 2 waves),
+# each cell tinted with the palette of the wave it represents (borrowed from
+# the Background so it always matches the backdrop on screen). A needle marks
+# the current wave; the bar underneath charges toward the next boss threshold;
+# the right cap is the NG+ door - ASCEND READY pulses once you can ascend.
+func _draw_run_track(f: Font, w: float) -> void:
+	var track_w := 420.0
+	var x0 := w * 0.5 - track_w * 0.5
+	var y0 := 16.0
+	var cell := track_w / 20.0
+	var lvl: int = game.level
+	var cw: int = Game.cycle_wave(lvl)          # 1..20 needle position
+	# absolute wave number under each cell (current wave + offset in cycle)
+	var base_wave: int = lvl - (cw - 1)
+	# region tints, duck-typed off the cached background node
+	var bg_ok: bool = _bg != null and is_instance_valid(_bg) and _bg.has_method("region_color")
+	for i in 20:
+		var wv: int = base_wave + i
+		var tint: Color = _bg.region_color(wv) if bg_ok else Color(0.3, 0.7, 0.9)
+		var lit: float = 1.0 if i == cw - 1 else 0.38
+		draw_rect(Rect2(x0 + float(i) * cell, y0, cell - 1.5, 8.0), Color(tint.r, tint.g, tint.b, lit))
+	# needle: white tick riding the current cell
+	var nx: float = x0 + float(cw - 1) * cell + cell * 0.5
+	draw_colored_polygon(PackedVector2Array([Vector2(nx, y0 + 12.0), Vector2(nx - 4.0, y0 + 18.0), Vector2(nx + 4.0, y0 + 18.0)]), Color(0.95, 0.97, 1.0, 0.95))
+	draw_string(f, Vector2(nx, y0 - 4.0), "LV %d" % lvl, HORIZONTAL_ALIGNMENT_CENTER, 60, 10, Color(0.85, 0.92, 1.0))
+	# boss-charge bar: score window [next_boss_from, next_boss_score)
+	var bar_w := track_w - 70.0
+	var bx := x0
+	var by := y0 + 22.0
+	var frac: float = Game.boss_charge(game.score, game.next_boss_from, game.next_boss_score)
+	var bcol := Color(0.95, 0.45, 0.35)
+	if game.boss != null or game.boss2 != null:
+		bcol = Color(1.0, 0.9, 0.4) if fmod(float(Engine.get_frames_drawn()), 40.0) < 20.0 else Color(0.95, 0.45, 0.35)
+	draw_string(f, Vector2(bx, by + 8.0), "BOSS", HORIZONTAL_ALIGNMENT_LEFT, 40, 10, Color(0.95, 0.55, 0.45, 0.9))
+	draw_rect(Rect2(bx + 38.0, by, bar_w, 5.0), Color(0.13, 0.18, 0.3, 0.85))
+	draw_rect(Rect2(bx + 38.0, by, bar_w * frac, 5.0), Color(bcol.r, bcol.g, bcol.b, 0.9))
+	# NG+ door on the right cap
+	var chip := ""
+	var ccol := Color(0.75, 0.82, 1.0)
+	if Game.can_ascend(lvl):
+		chip = "ASCEND READY"
+		var pulse: float = 0.6 + 0.4 * sin(float(Time.get_ticks_msec()) * 0.006)
+		ccol = Color(1.0, 0.85, 0.4, pulse)
+	elif Meta.ng_plus >= Game.NG_MAX:
+		chip = "NG+%d MAX" % Meta.ng_plus
+	elif lvl >= Game.NG_FROM_LEVEL:
+		chip = "NG+%d" % Meta.ng_plus
+	if chip != "":
+		draw_string(f, Vector2(x0 + track_w + 8.0, y0 + 10.0), chip, HORIZONTAL_ALIGNMENT_LEFT, 120, 11, ccol)
 
 func _region_label() -> String:
 	# ": REGION NAME" suffix for the wave line; empty string if unavailable

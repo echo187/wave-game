@@ -331,6 +331,7 @@ func _capture(game) -> Dictionary:
 		"score": game.score if game else 0,
 		"boss_count": game.boss_count if game else 0,
 		"next_boss_score": game.next_boss_score if game else 0,
+		"next_boss_from": game.next_boss_from if game else 0,  # B13 run-track window
 		"position": [p.position.x, p.position.y] if p else [220.0, 400.0],
 		"weapon_powerup": p.weapon_powerup if p else 0,
 		"xp": p.xp if p else 0,
@@ -530,6 +531,9 @@ func _apply(parsed: Dictionary, game) -> void:
 	# legacy floor: at least one full base gap ahead of live score (synced
 	# with Game.BOSS_GAP_BASE after the 2026-12-09 pacing retune)
 	game.next_boss_score = maxi(game.score + Game.BOSS_GAP_BASE, int(parsed.get("next_boss_score", 0)))
+	# B13: run-track window anchor. Old saves lack the key -> fall back to a
+	# sane window just below the threshold; charge is clamped either way.
+	game.next_boss_from = maxi(0, mini(game.next_boss_score, int(parsed.get("next_boss_from", maxi(0, game.next_boss_score - 900)))))
 
 func load_slot(slot: int, game) -> bool:
 	var path := slot_path(slot)

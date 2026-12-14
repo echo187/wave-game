@@ -433,7 +433,7 @@ feel untouched). Order: G4a → G4b → G4c → G4d → G4e.
 | B10 | SFX variation pools | S | L-M | pitch/texture variants per boom/pickup (v7 T13) |
 | B11 | Shield system depth | S-M | Med | overshield / shield slam / last-stand — pairs with R1 + B1 (v7 T14) |
 | B12 | `main.gd` boundary refactor | M | Low | ~2,400 lines; extract `spawn_director.gd` / `music_director.gd` before M1 or accept discipline |
-| B13 | Map / progression system | M | Med | wave track vs radar — scope TBD (v5 item 8) |
+| B13 | Map / progression system | M | Med | ✅ DONE 2026-12-13 — radar already existed; shipped the run track (region-cycle timeline + boss-charge bar + NG+ door) (v5 item 8) |
 | B14 | New enemy families | M | Med | torus / stellated forms (v5 P2) |
 | B15 | Test re-runs | S | — | ~~full headless suite after R6 + slot tests~~ **DONE 2026-12-10** (R2 session): full sweep green; slot semantics covered in `_test_controls.gd` |
 

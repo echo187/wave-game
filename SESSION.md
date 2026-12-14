@@ -1,10 +1,34 @@
 # Wave Game — Session State
-Last updated: 2026-12-13 (B14 DONE — halo + stella families; full sweep green; backlog run in progress).
+Last updated: 2026-12-13 (B13 DONE — run track; full sweep green; next: B12 then D2 playtest).
 Read this first after a context reset.
 
 ## BACKLOG RUN 2026-12-13 (user: "lets do all of it") — IN PROGRESS
 Order of attack: B10 ✅ → B5 ✅ → B9 ✅ → B11 ✅ → B6 ✅ → transitions+sigil drops ✅ (S10)
-→ B14 ✅ → B13 → B12 (only if main.gd still sane) → D2 live playtest (user).
+→ B14 ✅ → B13 ✅ → B12 (only if main.gd still sane) → D2 live playtest (user).
+
+### B13 — map / progression: DONE (2026-12-13)
+Scope decision (v5 item 8 "wave track vs radar"): the radar branch was already
+shipped (`hud._draw_radar`), so B13 = the **run track**: a top-center timeline
+answering "where am I in the run".
+- **Game pure helpers** (`game_constants.gd`, append-only): `TRACK_CYCLE := 20`
+  (mirrors Background 10 regions × 2 waves), `cycle_wave(level, cycle)` →
+  1..cycle position, `boss_charge(score, from, to)` → clamped 0..1 with
+  zero/inverted-span guards.
+- **Background**: `region_color(wave)` → REGIONS[col_a] — the track cells
+  borrow the live palette so the timeline always matches the backdrop.
+- **main.gd**: `next_boss_from` = the score the current boss window started at.
+  Anchored to **score at anchor time** (NOT the old threshold — that left the
+  bar ~5% pre-filled by the overshoot). Set at all 3 re-anchor sites + run
+  reset; `meta.gd` saves/restores it (old saves fall back to `to - 900`).
+- **hud.gd** `_draw_run_track`: 20 region-tinted cells (lit at the current
+  wave), white needle + "LV n" tag, BOSS charge bar underneath (flashes while
+  a boss is engaged), right cap = NG+ door (pulsing gold "ASCEND READY" /
+  "NG+n" / "NG+n MAX").
+- Tests: `tests/_test_b13.gd` **25/25** exit 0 (cycle math, charge clamps,
+  region_color wiring, anchor semantics, HUD hook, save key).
+- Visual: `tests/_cap_b13.gd` → `_cap_b13_midrun.png` / `_cap_b13_ascend.png`.
+- **Sweep: 38 suites green** (37 under `-s` + driver via scene runner), 2026-12-13.
+
 Ghost replay stays parked (needs deterministic sim — document plan, don't
 half-build).
 

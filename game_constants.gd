@@ -328,3 +328,22 @@ const STELLA_PERIOD := 240.0     # frames per full cycle (~4 s at 60 fps)
 const STELLA_SPIKE_FRAC := 0.40  # share of the cycle spent spiked
 func stella_spiked(frame: float) -> bool:
 	return fposmod(frame, STELLA_PERIOD) < STELLA_PERIOD * STELLA_SPIKE_FRAC
+
+# --- B13: run track (map / progression) --------------------------------------
+# The arena is single-screen, so "where am I in the run" gets a HUD timeline:
+# one full region cycle wide (10 regions x 2 waves = 20), needle at the current
+# wave, boss-charge bar under it. Pure helpers so the geometry is testable and
+# the draw code stays dumb.
+const TRACK_CYCLE := 20  # mirrors Background: WAVES_PER_REGION x REGIONS.size()
+
+# Position of a level inside the repeating region cycle, 1..cycle.
+func cycle_wave(level: int, cycle: int = TRACK_CYCLE) -> int:
+	return ((level - 1) % maxi(1, cycle)) + 1
+
+# 0..1 progress toward the next boss: score window [from, to). Pure; guards
+# both a zero span and an inverted span so the HUD can never divide by it.
+func boss_charge(score: int, from: int, to: int) -> float:
+	var span := to - from
+	if span <= 0:
+		return 0.0
+	return clampf(float(score - from) / float(span), 0.0, 1.0)
