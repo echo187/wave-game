@@ -2,6 +2,18 @@
 Last updated: 2026-12-14 (chain v2 + airborne bolt origin + bigger charge bolt).
 Read this first after a context reset.
 
+## SLAM v2, 2026-12-14 (part 4, commit 09fe38e)
+- **Wall breach**: `WaveWall.slam_breach(cx, cy, r)` shatters EVERY solid
+  cell within the blast (seam-distance aware — the node sits at the origin).
+  `_slam_impact` mirrors the bullet-shatter rewards per cell (kill points,
+  spark/ring at the seam, shard, per-cell signature-drop roll).
+- **Sound**: impact plays `play_sound("hit")` — the same crack bullets make.
+- **Grace**: `try_slam()` sets `invuln = 12` (0.2 s) so the dive never eats
+  a hit; `_slam_impact` re-arms `maxi(invuln, 12)` at impact. All four hit
+  gates already read `invuln`, so coverage is automatic.
+- **Tests**: _test_thrust.gd +10 checks (breach band count, far-seam miss,
+  grace timing, wiring) — all suites green.
+
 ## BULLET VISUALS, 2026-12-14 (part 3)
 - **Airborne fire origin**: projectiles carry `lift_px` (arena px) stamped at
   spawn from `player.air_h` in all three player-shot paths (`add_bullet`,
