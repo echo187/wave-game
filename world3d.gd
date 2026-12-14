@@ -639,6 +639,9 @@ func _solid_mesh_build(kind: String, n: Node2D = null) -> ArrayMesh:
 			return _solid_mesh_of("ico")
 		"splinter":
 			return _solid_mesh_of("tetra")
+		# B15: the mine layer keeps the hex family, rust identity
+		"miner":
+			return _solid_mesh_of("hexa")
 		# R8 bosses: each new boss keeps its 2-D solid identity on the 3-D handoff
 		"hydra":
 			return _solid_mesh_of("hexa")
@@ -717,6 +720,9 @@ func _ent_mat(n: Node2D) -> StandardMaterial3D:
 		base = Palette.hsv("sniper", 0.99, 0.9, 1.0)
 	elif kind == "splitter" or kind == "splinter":
 		base = Palette.hsv("splitter", 0.09, 0.9, 1.0)
+	# B15 family colours: miner rust-orange (palette-seam aware)
+	elif kind == "miner":
+		base = Palette.hsv("miner", 0.055, 0.95, 1.0)
 	elif kind == "bulwark":
 		base = Palette.hsv("bulwark", 0.5917, 0.4, 1.0)
 	elif kind == "nova":
@@ -1236,7 +1242,7 @@ func register_entity(n: Node2D) -> void:
 	# structures already read as solids). Parented to the proxy so it inherits
 	# position + basis; its own unshaded material keeps the wire bright.
 	var kind := str(_ent_kind.get(n, {}).get("kind", "dart"))
-	if kind in ["dart", "dodeca", "boss", "aegis", "merkaba", "mine", "chaser", "spinner", "nova", "drop", "striker", "bulwark", "skitter", "hydra", "titan", "prism", "choir", "monolith", "orbiter", "sniper", "splitter", "splinter"]:
+	if kind in ["dart", "dodeca", "boss", "aegis", "merkaba", "mine", "chaser", "spinner", "nova", "drop", "striker", "bulwark", "skitter", "hydra", "titan", "prism", "choir", "monolith", "orbiter", "sniper", "splitter", "splinter", "miner"]:
 		var solid := "octa"
 		if kind in ["dodeca", "boss"]:
 			solid = "dodeca"
@@ -1269,6 +1275,8 @@ func register_entity(n: Node2D) -> void:
 			solid = "ico"
 		elif kind == "splinter":
 			solid = "tetra"
+		elif kind == "miner":
+			solid = "hexa"
 		# cage tint follows the enemy's 2-D identity hue
 		var cage_cols := Color(1.0, 0.85, 0.3)
 		if kind == "chaser":
@@ -1303,6 +1311,8 @@ func register_entity(n: Node2D) -> void:
 			cage_cols = Color(1.0, 0.3, 0.3)
 		elif kind == "splitter" or kind == "splinter":
 			cage_cols = Color(1.0, 0.75, 0.3)
+		elif kind == "miner":
+			cage_cols = Color(1.0, 0.55, 0.15)
 		var cage := MeshInstance3D.new()
 		# P8: cage construction moved to _cage_mesh() - cached per kind (+ drop
 		# type), so repeat spawns share one ArrayMesh instead of rebuilding.

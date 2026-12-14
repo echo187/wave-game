@@ -45,7 +45,10 @@ func _physics_process(delta: float) -> void:
 		var panic := clampf((CORE_R * 3.0 - d) / (CORE_R * 2.0), 0.0, 1.0)
 		e.position -= to_c / d * (PULL * 0.55 * panic) * delta
 		# struggle wobble: a little tangential jitter so they look like they're fighting
-		var wob := sin(spin * 11.0 + float(e.get_instance_id() % 97)) * 0.9 * panic
+		# 26 rad/s (~4 Hz): fast twitch that self-cancels over ~0.2 s windows, so the
+		# net tangential drift stays small at ANY instance-id phase (was 11 rad/s,
+		# which made the _test_blackhole <=5 px check phase-luck dependent)
+		var wob := sin(spin * 26.0 + float(e.get_instance_id() % 97)) * 0.9 * panic
 		e.position += to_c.orthogonal() / d * wob * 60.0 * delta
 		e.position += to_c / d * (PULL * (1.2 - d / PULL_R)) * delta
 		if d < CORE_R:

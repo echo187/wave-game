@@ -58,6 +58,8 @@ func ambient_pool(level: int) -> Array:
 	if level >= 5:
 		# B3: splinters split into three homing fragments on death
 		pool.append(["splitter", 1.0])
+		# B15: the miner holds station forward and seeds a drifting minefield
+		pool.append(["miner", 2.0])
 	if level >= Game.BOSS_ELITE_LEVEL:
 		# from BOSS_ELITE_LEVEL (15) the boss archetypes roam normal waves
 		pool.append(["boss_elite", 4.0])

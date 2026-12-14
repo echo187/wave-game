@@ -1,0 +1,153 @@
+extends SceneTree
+# B15 (archetype trio: miner / bearer / zigzagger) regression, headless.
+# Mirrors _test_b1b3.gd: main._process is stopped and the sim is driven by
+# hand so every assert lands on an exact frame. Per-archetype behaviour runs
+# on the raw script (update(target) called directly) for determinism; one
+# step_game() per archetype proves the dispatch wiring in main.gd.
+#
+# NOTE: no class_name refs at parse time (scripts compile before autoloads);
+# enemy scripts load via res:// paths at runtime (ROADMAP §4 rule 3).
+
+var fails := 0
+var main
+var done := false
+
+func check(label: String, got, want) -> void:
+	var ok := str(got) == str(want)
+	if not ok:
+		fails += 1
+	print("%-46s got %-10s want %-10s %s" % [label, got, want, "OK" if ok else "**FAIL**"])
+
+func yes(label: String, cond: bool) -> void:
+	if not cond:
+		fails += 1
+	print("%-46s %s" % [label, "OK" if cond else "**FAIL**"])
+
+func is_kind(e, file: String) -> bool:
+	var s = e.get_script()
+	return s != null and str(s.resource_path).ends_with(file)
+
+func _initialize() -> void:
+	var scene = load("res://main.tscn")
+	if scene == null:
+		print("no main.tscn"); quit(1); return
+	main = scene.instantiate()
+	root.add_child(main)
+	process_frame.connect(_on_frame)
+
+func _finish() -> void:
+	if fails == 0:
+		print("ALL PASS")
+	quit(1 if fails > 0 else 0)
+
+func _on_frame() -> void:
+	if done:
+		return
+	if main.get("frame_count") != null and main.frame_count < 2:
+		return
+	done = true
+	main.start_game()
+	main.set_process(false)   # we drive the steps
+	test_pool()
+	test_miner()
+	main.queue_free()
+	_finish()
+
+func has_kind_in(pool: Array, kind: String) -> bool:
+	for row in pool:
+		if str(row[0]) == kind:
+			return true
+	return false
+
+func weight_of(pool: Array, kind: String) -> float:
+	for row in pool:
+		if str(row[0]) == kind:
+			return float(row[1])
+	return -1.0
+
+func mines_live() -> int:
+	var n := 0
+	for e in main.enemies:
+		if is_kind(e, "merkaba_mine.gd"):
+			n += 1
+	return n
+
+func clear_field() -> void:
+	for e in main.enemies.duplicate():
+		e.queue_free()
+	main.enemies.clear()
+
+# --- pool gating -------------------------------------------------------------
+
+func test_pool() -> void:
+	yes("miner locked at L4", not has_kind_in(main._dir().ambient_pool(4), "miner"))
+	var p5: Array = main._dir().ambient_pool(5)
+	yes("miner unlocked at L5", has_kind_in(p5, "miner"))
+	yes("miner weight positive", weight_of(p5, "miner") > 0.0)
+
+# --- miner -------------------------------------------------------------------
+
+func test_miner() -> void:
+	clear_field()
+	# 1) _spawn_of wiring: placed exactly, hp scaled, proxy registered
+	main._spawn_of("miner", Vector2(700.0, 300.0))
+	var spawned = null
+	for e in main.enemies:
+		if is_kind(e, "miner.gd"):
+			spawned = e
+	yes("_spawn_of creates a MineMiner", spawned != null)
+	if spawned == null:
+		return
+	check("spawned at the placed spot", spawned.position, Vector2(700.0, 300.0))
+	yes("hp scaled (>= 3)", float(spawned.hp) >= 3.0)
+	yes("3-D proxy registered", main.world3d.has_entity(spawned))
+	# dispatch wiring: one real step moves it (update(target) path in step_game)
+	var x0: float = spawned.position.x
+	main.step_game()
+	yes("step_game drives the miner (enter)", spawned.position.x < x0)
+	main.step_game()
+
+	# 2) behaviour arc on a clean field, driven by hand
+	clear_field()
+	var M: GDScript = load("res://miner.gd")
+	var m = M.new()
+	m.game = main
+	main.add_world(m)
+	main.enemies.append(m)
+	m.position = Vector2(880.0, 300.0)   # AFTER add_world: _ready spawns at the edge
+	var target: Vector2 = main.player.position
+	var hold: float = float(Game.WIDTH) * 0.68
+	# enter -> work
+	var f := 0
+	while m.state == "enter" and f < 300:
+		m.update(target); f += 1
+	check("reaches the hold line", m.state, "work")
+	yes("holds at/behind the line", m.position.x <= hold + 0.01)
+	# first mine ~40 frames after settling
+	for _i in 41:
+		m.update(target)
+	check("first mine laid", m.mines_laid, 1)
+	check("one mine on the field", mines_live(), 1)
+	# run out the station window: cap holds at 3, then exit
+	f = 0
+	while m.state == "work" and f < 600:
+		m.update(target); f += 1
+	check("mine cap holds at 3", m.mines_laid, 3)
+	check("field carries 3 mines", mines_live(), 3)
+	check("station window expires", m.state, "exit")
+	f = 0
+	while m.active and f < 400:
+		m.update(target); f += 1
+	check("miner peels off screen-left", m.active, false)
+	# 3) damage model: hp 3 bites, then down
+	var n = M.new()
+	n.game = main
+	main.add_world(n)
+	main.enemies.append(n)
+	n.position = Vector2(500.0, 300.0)
+	var bites := 0
+	while n.active and bites < 10:
+		n.check_hit(n.position); bites += 1
+	check("miner dies in 3 bites", bites, 3)
+	check("hit radius 20", n.hit_radius(), 20.0)
+	clear_field()
