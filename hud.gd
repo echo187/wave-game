@@ -117,7 +117,19 @@ func _make_vignette() -> void:
 
 func _process(delta: float) -> void:
 	bt_time += delta
+	# S10: level-up sigil pulse counts up from 0 while active, then retires
+	if level_fx_t >= 0.0:
+		level_fx_t += delta
+		if level_fx_t > LEVEL_FX_DUR:
+			level_fx_t = -1.0
 	queue_redraw()
+
+# S10: level-completion transition overlay - fired by main.on_level_up
+var level_fx_t := -1.0   # <0 idle; >=0 counts up through LEVEL_FX_DUR
+const LEVEL_FX_DUR := 0.9
+
+func level_pulse() -> void:
+	level_fx_t = 0.0
 
 func _make_scanlines() -> void:
 	# 2px repeating dark line: the CRT/bullet-time texture over everything.
@@ -794,6 +806,29 @@ func _draw_menu_slots(is_load: bool) -> void:
 	var action := "load" if is_load else "save"
 	_center(f, cx, y + 18.0, "%s/%s  select      %s  %s      %s  delete saves      %s / ESC  back" % [Controls.key_label("move_up"), Controls.key_label("move_down"), Controls.key_label("confirm"), action, Controls.key_label("delete"), Controls.key_label("hangar")], 18, c)
 
+# S10: the level-up sigil pulse - three staggered rings bloom outward from the
+# ship and six gold spokes spin as they fade. Pure overlay under the HUD
+# panels; the sim never sees it. Arena coords == draw coords (the HUD is
+# stretched over the 1:1 world render), so the ship's own position anchors it.
+func _draw_level_pulse() -> void:
+	if level_fx_t < 0.0 or game.player == null:
+		return
+	var k := clampf(level_fx_t / LEVEL_FX_DUR, 0.0, 1.0)
+	var c: Color = game.player.ship_color()
+	var ctr: Vector2 = game.player.position
+	var a := minf(k / 0.12, 1.0) * (1.0 - k)
+	for i in 3:
+		var kk := clampf(k * 1.25 - float(i) * 0.14, 0.0, 1.0)
+		var r := lerpf(14.0, 120.0, 1.0 - pow(1.0 - kk, 2.2))
+		draw_arc(ctr, r, 0.0, TAU, 48,
+				Color(c.r, c.g, c.b, 0.75 * a * (1.0 - kk * 0.6)), 2.0, true)
+	var spin := k * 2.4
+	for s in 6:
+		var ang := spin + TAU * float(s) / 6.0
+		var d := Vector2(cos(ang), sin(ang))
+		draw_line(ctr + d * (6.0 + 26.0 * k), ctr + d * (12.0 + 40.0 * k),
+				Color(1.0, 0.85, 0.35, 0.8 * a), 2.0)
+
 func _draw_game() -> void:
 	var f := ThemeDB.fallback_font
 	var p: Player = game.player
@@ -802,6 +837,8 @@ func _draw_game() -> void:
 	var gold := Color(1.0, 0.84, 0.35)
 	var cyan := Color(0.45, 0.92, 1.0)
 	var lbl := Color(0.55, 0.85, 1.0)
+	# S10: level-up sigil pulse rides UNDER the panels (drawn first)
+	_draw_level_pulse()
 	# --- top-left panel: score / multiplier / wave+region ---
 	_gs(f, Vector2(12, 28), "SCORE:  %s" % _fmt(game.score), 22, Color(0.95, 0.97, 1.0), cyan)
 	# multiplier chip: ramps cyan -> gold -> amber -> red as the chain escalates

@@ -344,6 +344,11 @@ func level_up() -> void:
 	for id in Game.MOD_UNLOCK:
 		if int(Game.MOD_UNLOCK[id]) == level and not unlocked.has(id):
 			unlocked.append(id)
+	# S10: the level-completion transition flourish (sigil bloom at the ship,
+	# HUD ring pulse, level-up sfx). Presentation hook only - everything above
+	# is the whole gameplay effect; main.on_level_up never touches sim state.
+	if game and game.has_method("on_level_up"):
+		game.on_level_up(level)
 
 func _draw() -> void:
 	if invuln > 0 and (int(Time.get_ticks_msec() / 90) % 2 == 0):

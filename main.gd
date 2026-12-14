@@ -890,6 +890,18 @@ func _game_over(play_crash: bool) -> void:
 		hud.high_score = maxi(hud.high_score, score)
 		hud.new_record = true
 
+# S10: level-completion transition. The XP level-up is the game's smallest
+# "level complete" beat, so it borrows the boss-kill dissolve-to-sigil
+# language at pickup scale: a small sigil blooms at the ship, the HUD fires a
+# ring pulse around it, and the level-up sfx lands. No state change, no
+# pause - an arcade shooter never stops the fight for a celebration.
+func on_level_up(lvl: int) -> void:
+	play_sound("level_up")
+	if player and world3d:
+		world3d.levelup_bloom(player.position, player.ship_color())
+	if hud:
+		hud.level_pulse()
+
 # Map a window-space point into world space. The world renders 1:1 through the
 # bullet-time SubViewport, so this only needs to undo the camera (shake offset,
 # roll and zoom).

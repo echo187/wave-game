@@ -421,6 +421,11 @@ func _solid_mesh(kind: String, n: Node2D = null) -> ArrayMesh:
 	if kind == "drop":
 		var dtp = n.get("type") if n != null else null
 		key = "drop:" + str(dtp) if dtp != null else "drop:xp"
+	if kind == "fuel":
+		# S10: each boss weapon's cell wears its own sigil form, so the cache
+		# keys by weapon id (same trick as the drop-type key above).
+		var wid = n.get("wid") if n != null else null
+		key = "fuel:" + str(wid) if wid != null else "fuel:x"
 	if _mesh_cache.has(key):
 		return _mesh_cache[key]
 	var m := _solid_mesh_build(kind, n)
@@ -487,6 +492,13 @@ func _solid_mesh_build(kind: String, n: Node2D = null) -> ArrayMesh:
 		"drop":
 			var dtp = n.get("type")
 			return _drop_mesh(str(dtp) if dtp != null else "xp")
+		"fuel":
+			# S10: boss-weapon fuel cell -> that weapon's sigil glyph (was a
+			# generic octa before; the tint already told the weapon, now the
+			# SILHOUETTE does too - same motif family as the boss rigs).
+			if n != null and "wid" in n:
+				return _fuel_sigil_mesh(str(n.get("wid")))
+			return _fuel_sigil_mesh("")
 		_:
 			return _solid_mesh_of("octa")
 
@@ -1815,6 +1827,51 @@ func _update_sigils(n: Node2D, s: Dictionary) -> void:
 	mf.emission = colf
 	mf.emission_energy_multiplier = (0.35 + glow * 1.0) * a
 
+# S10: concatenate two {verts, faces} sigil parts into one mesh payload.
+# Face indices offset by the first part's vertex count; an optional basis
+# pre-transforms part b (ring tilts bake into the geometry). Sigil parts are
+# all built in the same local units, so a merged glyph renders identically to
+# a stack of separate MeshInstances - but ONE mesh means ONE draw call.
+func _merge_data(a: Dictionary, b: Dictionary, xf := Basis()) -> Dictionary:
+	var verts: Array = (a["verts"] as Array).duplicate()
+	var base := verts.size()
+	var faces: Array = (a["faces"] as Array).duplicate()
+	for v in b["verts"]:
+		verts.append(xf * (v as Vector3))
+	for f in b["faces"]:
+		var fi: Array = f["idx"]
+		faces.append({"idx": [int(fi[0]) + base, int(fi[1]) + base, int(fi[2]) + base]})
+	return {"verts": verts, "faces": faces}
+
+# S10: the fuel-cell sigil glyph - the motif's flower (petal count) with the
+# motif's beaded rings fused around it, tilted per the rig layout so the
+# silhouette keeps the orbital read at pickup size. Everything scales down by
+# FUEL_SIGIL_SCALE from the boss-rig units. Unknown wid falls back to the
+# classic six-petal rosette + twin rings (the G3.7b boss look).
+const FUEL_SIGIL_SCALE := 0.55
+func _fuel_sigil_mesh(wid: String) -> ArrayMesh:
+	var motif: Dictionary = SIGIL_MOTIFS.get(wid, {})
+	var petals: int = int(motif.get("petals", 6))
+	var data := _flower_data(FUEL_SIGIL_SCALE, 0.02, petals)
+	if motif.has("helix"):
+		var h: Array = motif["helix"]
+		data = _merge_data(data, _spiral_beads_data(
+				float(h[0]) * FUEL_SIGIL_SCALE, float(h[1]) * FUEL_SIGIL_SCALE,
+				float(h[2]) * FUEL_SIGIL_SCALE, int(h[3]), float(h[4]) * FUEL_SIGIL_SCALE))
+	else:
+		var rings: Array = motif.get("rings", [])
+		if rings.is_empty():
+			# G3.7b fallback pair, same layout as _build_sigils
+			rings = [[1.18, 0.016, 12, 0.075, 63.0, 1.0], [1.02, 0.013, 8, 0.06, 63.0, 1.0]]
+		for spec in rings:
+			data = _merge_data(data,
+					_beaded_ring_data(float(spec[0]) * FUEL_SIGIL_SCALE,
+							float(spec[1]) * FUEL_SIGIL_SCALE, int(spec[2]),
+							float(spec[3]) * FUEL_SIGIL_SCALE,
+							float(spec[6]) if spec.size() > 6 else 1.0),
+					Basis(Vector3.RIGHT, deg_to_rad(float(spec[4]))))
+	return _raw_faceted_mesh(data)
+
 # ============================================================
 # S9: SIGIL-BLOOM LEVEL-CLEAR CEREMONY — when a boss dies the wave does not
 # just banner over: a giant sigil rig (flower + twin beaded rings, motif
@@ -1828,7 +1885,8 @@ const CER_DUR := 1.8
 const CER_MAX := 3           # concurrent cap: duo bosses + a fast re-kill
 var _ceremonies: Array = []  # {"rig", "mats", "tilt", "ang", "t"}
 
-func sigil_bloom(pos: Vector2, col: Color, wid: String = "") -> void:
+func sigil_bloom(pos: Vector2, col: Color, wid: String = "",
+		 scl := 1.0, dur := CER_DUR) -> void:
 	if _ceremonies.size() >= CER_MAX:
 		return
 	var rig := Node3D.new()
@@ -1860,7 +1918,13 @@ func sigil_bloom(pos: Vector2, col: Color, wid: String = "") -> void:
 	for m in mats:
 		(m as StandardMaterial3D).albedo_color = Color(col.r, col.g, col.b, 0.0)
 		(m as StandardMaterial3D).emission = col
-	_ceremonies.append({"rig": rig, "mats": mats, "tilt": tilt, "ang": 0.0, "t": 0.0})
+	_ceremonies.append({"rig": rig, "mats": mats, "tilt": tilt, "ang": 0.0,
+			"t": 0.0, "scl": scl, "dur": dur})
+
+# S10: the level-UP moment gets the same dissolve-to-sigil language at pickup
+# scale - a small, short bloom at the ship instead of the boss-kill giant.
+func levelup_bloom(pos: Vector2, col: Color) -> void:
+	sigil_bloom(pos, col, "", 0.45, 1.15)
 
 func _sync_ceremonies(delta: float) -> void:
 	var i := _ceremonies.size() - 1
@@ -1872,10 +1936,12 @@ func _sync_ceremonies(delta: float) -> void:
 			i -= 1
 			continue
 		c["t"] = float(c["t"]) + delta
-		var k := clampf(float(c["t"]) / CER_DUR, 0.0, 1.0)
+		var dur := float(c.get("dur", CER_DUR))
+		var scl := float(c.get("scl", 1.0))
+		var k := clampf(float(c["t"]) / dur, 0.0, 1.0)
 		# unfold: fast ease-out scale-up + spin that winds down as it dissolves
 		var ease := 1.0 - pow(1.0 - k, 3.0)
-		rig.scale = Vector3.ONE * lerpf(0.15, 2.4, ease)
+		rig.scale = Vector3.ONE * lerpf(0.15, 2.4, ease) * scl
 		c["ang"] = float(c["ang"]) + delta * (2.6 - 1.8 * k)
 		rig.basis = Basis(Vector3.UP, float(c["ang"])) * (c["tilt"] as Basis)
 		# alpha in fast (first 15%), out over the back half
