@@ -29,6 +29,8 @@ var radius := 120.0
 var boss_name := "BOSS"
 var phase := 1
 var elite := false  # roaming normal waves as a scaled elite: no phase banners/music
+var cycle_idx := -1  # N2: roster position (0..7) this instance was spawned from;
+                     # main reads it on death to mark the boss as a fallen champion
 var attack_timer := 0
 var telegraph_timer := 0
 var current_pattern := ""

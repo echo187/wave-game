@@ -7,6 +7,9 @@ var player
 var boss
 var boss2  # second boss of a duo fight (level >= BOSS_DUO_LEVEL); null otherwise
 var boss_count := 0
+var fallen_bosses: Array = []  # N2: roster indices (0..7) of bosses killed THIS
+                               # run - they may return as elite "fallen champions"
+                               # (persisted in the autosave; cleared on start_game)
 var duo_count := 0  # duos fought so far - the FIRST duo is escort-free
 var next_boss_score := 1400  # synced with Game.BOSS_FIRST
 var next_boss_from := 0      # B13: score the current boss window STARTED at
@@ -2274,6 +2277,7 @@ func start_game() -> void:
 	setpiece_t = 0
 	setpiece_spawned = {}
 	boss_count = 0
+	fallen_bosses = []   # N2: the fallen registry is per-run
 	pu_drought = 0
 	run_essence = 0
 	last_continue_cost = 0
@@ -2641,6 +2645,13 @@ func ambient_pool() -> Array:
 	return _dir().ambient_pool(level)
 
 func spawn_enemy() -> void:
+	# N2: when a champion has fallen this run, a small chance turns the ambient
+	# roll into its revenge visit (gate + chance live in spawn_director.gd).
+	if _dir().fallen_ok(level, fallen_bosses) and randf() < SpawnDirector.FALLEN_CHANCE:
+		var fidx: int = _dir().pick_fallen(fallen_bosses, randf())
+		if fidx >= 0:
+			_spawn_of("fallen", Vector2(-1.0, -1.0), fidx)
+			return
 	# B12: weighted roll lives in spawn_director.gd
 	_spawn_of(_dir().roll(ambient_pool()))
 
@@ -2731,7 +2742,7 @@ func place_at(e: Node2D, at: Vector2) -> void:
 	if e is WaveWall:
 		e.x = at.x
 
-func _spawn_of(kind: String, at := Vector2(-1.0, -1.0)) -> void:
+func _spawn_of(kind: String, at := Vector2(-1.0, -1.0), fallen_idx := -1) -> void:
 	var e
 	match kind:
 		"wall":
@@ -2816,6 +2827,16 @@ func _spawn_of(kind: String, at := Vector2(-1.0, -1.0)) -> void:
 			e.hp = 26 + level * 2
 			e.max_hp = e.hp
 			e.radius = 42.0
+		"fallen":
+			# N2: a boss killed this run returns as an ELITE enemy - the full
+			# archetype (its whole move set IS the tell), elite-scaled and a notch
+			# tankier than a random boss_elite. Crown ceremony fires in the tail.
+			e = _make_boss(fallen_idx if fallen_idx >= 0 else randi() % 8)
+			e.elite = true
+			e.setup(player.level)
+			e.hp = 34 + level * 3
+			e.max_hp = e.hp
+			e.radius = 46.0
 	# B6: endless elite roll. The kind must be set BEFORE add_world — world3d
 	# bakes the elite tint into the proxy material at registration. Walls and
 	# roaming boss-elites (e.elite) are excluded.
@@ -2835,6 +2856,8 @@ func _spawn_of(kind: String, at := Vector2(-1.0, -1.0)) -> void:
 		e.drop_chance = clampf(float(e.drop_chance) * Game.total_mult("drop_chance"), 0.0, 1.0)
 	if ek != "":
 		_apply_elite(e, ek)
+	if kind == "fallen":
+		_crowned_fallen(e)
 
 # B6: apply an elite variant's stats. Armored soaks (2x hp, ember tint);
 # champion presses (1.3x hp, 25% speed via the archetype's elite_speed).
@@ -2855,6 +2878,38 @@ func _apply_elite(e, kind: String) -> void:
 	if not elite_toasted:
 		elite_toasted = true
 		show_toast("ELITE VARIANT - " + kind.to_upper(), Color(1.0, 0.8, 0.2), 2.5)
+
+# --- N2: the boss <-> enemy cycle --------------------------------------------
+
+# A boss killed this run joins the fallen registry (roster index, deduped,
+# 0..7 only - junk from a restored save is filtered in meta._apply instead).
+func _mark_fallen(idx: int) -> void:
+	if idx >= 0 and idx <= 7 and not fallen_bosses.has(idx):
+		fallen_bosses.append(idx)
+
+# The crown ceremony: a fallen champion's entrance reads gold and named.
+func _crowned_fallen(e) -> void:
+	var nm: String = str(e.boss_name) if "boss_name" in e else "CHAMPION"
+	spawn_ring(e.position, Color(1.0, 0.8, 0.2), 12.0)
+	spawn_sparks(e.position, Color(1.0, 0.85, 0.3), 8)
+	show_toast("FALLEN CHAMPION - " + nm, Color(1.0, 0.8, 0.2), 2.2)
+	play_sound("powerup")
+
+# Promotion: the elite that survived PROMOTE_AFTER sim-seconds becomes a
+# mini-boss - fuller tank, full heal, double essence, gold ceremony. Once only
+# (the "promoted" node meta is the latch).
+func _promote_elite(e) -> void:
+	e.set_meta("promoted", true)
+	var mh := int(ceil(float(e.max_hp) * SpawnDirector.PROMOTE_HP_MULT))
+	e.max_hp = mh
+	e.hp = mh
+	if e.get("shard_base") != null:
+		e.shard_base = int(e.shard_base) * 2
+	spawn_ring(e.position, Color(1.0, 0.8, 0.2), 14.0)
+	spawn_ring(e.position, Color(1.0, 0.95, 0.6), 9.0)
+	spawn_sparks(e.position, Color(1.0, 0.85, 0.3), 12)
+	show_toast("ELITE PROMOTED - MINI-BOSS", Color(1.0, 0.8, 0.2), 2.0)
+	play_sound("powerup")
 
 func _collect_shard(s) -> void:
 	var val := int(float(s.value) * Game.total_mult("essence") * (player.essence_mult() if player else 1.0))
@@ -3536,8 +3591,10 @@ func step_game() -> void:
 		var lead_idx := (boss_count - 1) % 8
 		var second := (lead_idx + 3) % 8
 		boss = _make_boss(lead_idx)
+		boss.cycle_idx = lead_idx   # N2: roster slot, read on death for the fallen registry
 		if duo:
 			boss2 = _make_boss(second)
+			boss2.cycle_idx = second
 			# Duo showcase: give the second boss its own lane so the pair never
 			# enters (or anchors) on top of each other. Alternates side per duo
 			# fight so repeated duels don't reuse the same layout, and pushes
@@ -3741,6 +3798,15 @@ func step_game() -> void:
 			e.update(player.position)
 		else:
 			e.update()
+		# N2: a long-surviving elite is promoted to mini-boss. The life timer rides
+		# node meta (enemy scripts share no base class) and integrates in FIXED step
+		# time - bullet-time delays promotion along with everything else.
+		if e.active and not e.has_meta("promoted"):
+			var is_elite: bool = e.get("elite") == true or (e.get("elite_kind") != null and str(e.get("elite_kind")) != "")
+			if is_elite:
+				e.set_meta("life_t", float(e.get_meta("life_t", 0.0)) + STEP)
+				if _dir().should_promote(float(e.get_meta("life_t", 0.0)), false):
+					_promote_elite(e)
 		if not e.active:
 			var dead_pos: Vector2 = e.position
 			e.queue_free()
@@ -3866,10 +3932,12 @@ func step_game() -> void:
 				stop_boss_music()   # leitmotif fades out under the wave-clear swell
 			var boss_weapon: String = boss.weapon_id
 			var boss_pos: Vector2 = boss.position   # capture before freeing
+			var boss_slot: int = boss.cycle_idx     # N2: capture before freeing
 			boss.queue_free()
 			boss = null
 			register_kill(1000, boss_pos, Color(1.0, 0.9, 0.4))
 			Rec.note("boss_kills")
+			_mark_fallen(boss_slot)
 			level += 1
 			Rec.peak("level_peak", level)   # B8
 			# R5b: every boss kill drops a guaranteed burst of ITS OWN fuel —
@@ -3935,10 +4003,12 @@ func step_game() -> void:
 		if not boss2.active:
 			var b2_weapon: String = boss2.weapon_id
 			var b2_pos: Vector2 = boss2.position
+			var b2_slot: int = boss2.cycle_idx   # N2: capture before freeing
 			boss2.queue_free()
 			boss2 = null
 			register_kill(1000, b2_pos, Color(1.0, 0.9, 0.4))
 			Rec.note("boss_kills")
+			_mark_fallen(b2_slot)
 			level += 1
 			Rec.peak("level_peak", level)   # B8
 			next_boss_from = score   # B13: window starts at zero charge

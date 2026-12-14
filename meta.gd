@@ -351,6 +351,7 @@ func _capture(game) -> Dictionary:
 		"boss_count": game.boss_count if game else 0,
 		"next_boss_score": game.next_boss_score if game else 0,
 		"next_boss_from": game.next_boss_from if game else 0,  # B13 run-track window
+		"fallen_bosses": game.fallen_bosses if game else [],  # N2 per-run fallen-champion registry
 		"position": [p.position.x, p.position.y] if p else [220.0, 400.0],
 		"weapon_powerup": p.weapon_powerup if p else 0,
 		"xp": p.xp if p else 0,
@@ -565,6 +566,16 @@ func _apply(parsed: Dictionary, game) -> void:
 	# B13: run-track window anchor. Old saves lack the key -> fall back to a
 	# sane window just below the threshold; charge is clamped either way.
 	game.next_boss_from = maxi(0, mini(game.next_boss_score, int(parsed.get("next_boss_from", maxi(0, game.next_boss_score - 900)))))
+	# N2: the fallen-champion registry (per-run): junk-tolerant - only ints
+	# 0..7, deduped; a missing key (pre-N2 save) reads as nobody fallen yet.
+	var fb: Array = []
+	var raw_fb = parsed.get("fallen_bosses", [])
+	if typeof(raw_fb) == TYPE_ARRAY:
+		for v in raw_fb:
+			if (typeof(v) == TYPE_INT or typeof(v) == TYPE_FLOAT) \
+					and int(v) >= 0 and int(v) <= 7 and not fb.has(int(v)):
+				fb.append(int(v))
+	game.fallen_bosses = fb
 
 func load_slot(slot: int, game) -> bool:
 	var path := slot_path(slot)

@@ -110,6 +110,36 @@ func roll(pool: Array) -> String:
 		total += e[1]
 	return pick(pool, randf() * total)
 
+# --- N2: the boss <-> enemy cycle -------------------------------------------
+# Demotion: a boss killed in this run can come back as an ELITE ENEMY (its
+# "fallen champion" revenge visit) instead of only re-running its full-boss
+# slot on the 8-cycle. Promotion: a B6/roaming elite that SURVIVES long
+# enough on the field is promoted to a mini-boss. Both decisions live here as
+# pure functions; main.gd owns the state (fallen_bosses, per-enemy life timers
+# via node meta) and the ceremonies.
+
+const FALLEN_MIN_LEVEL := 6      # earliest level a fallen champion may roam
+const FALLEN_CHANCE := 0.14      # ambient-spawn override chance when one awaits
+const PROMOTE_AFTER := 18.0      # sim-seconds a elite must survive to promote
+const PROMOTE_HP_MULT := 1.6     # mini-boss max-HP multiplier (and full heal)
+
+# Gate for the ambient fallen-champion override: enough runs depth for the
+# kill to matter, and at least one champion actually fallen.
+func fallen_ok(level: int, fallen: Array) -> bool:
+	return level >= FALLEN_MIN_LEVEL and not fallen.is_empty()
+
+# Uniform pick over the fallen registry; r in [0,1). Empty registry -> -1
+# (caller must have checked fallen_ok first; the -1 keeps it safe anyway).
+func pick_fallen(fallen: Array, r: float) -> int:
+	if fallen.is_empty():
+		return -1
+	return clampi(int(r * fallen.size()), 0, fallen.size() - 1)
+
+# Once-per-elite promotion check: true exactly when an unpromoted elite has
+# survived PROMOTE_AFTER sim-seconds. `already` is the per-enemy meta flag.
+func should_promote(life_t: float, already: bool) -> bool:
+	return not already and life_t >= PROMOTE_AFTER
+
 func banner(kind: String) -> Dictionary:
 	return BANNERS.get(kind, {"title": kind.to_upper(), "sub": "", "col": Color.WHITE})
 

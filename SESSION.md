@@ -1,8 +1,31 @@
 # Wave Game — Session State
-Last updated: 2026-12-14 (N4 arena motion + themes v1: wall-slaved floor slide + per-region deck skins).
+Last updated: 2026-12-14 (N2 boss<->enemy cycle v1: survivor promotion + fallen-boss registry & revisit spawns).
 Read this first after a context reset. Everything older lives in `docs/HISTORY.md` + git log.
 
 ## RESUME HERE
+- **N2 boss<->enemy cycle v1 SHIPPED (tests/_test_n2.gd, 29 checks 0 FAILs; regressions
+  _test_b12 / _test_save_ver / _test_n3 / _test_n5_n10 / _driver_run all green).**
+  - **Promotion (survivors)** — any enemy alive 18 s (`PROMOTE_AFTER`) of FIXED-step life
+    promotes via `_promote_elite()` (main.gd): +60% max HP & full heal (`PROMOTE_HP_MULT=1.6`),
+    doubled `shard_base`, gold-ring ceremony + toast, once-only latch via node meta
+    (`life_t`, `promoted`). Life integrates in STEP time so chrono/bullet-time delays
+    promotion (N4 coherence).
+  - **Fallen (dead bosses return)** — killing a boss files its roster slot in
+    `main.fallen_bosses` (`_mark_fallen`: deduped, 0..7 filtered); persisted through Meta
+    `"fallen_bosses"` with junk-tolerant `_apply` (ints/floats only, missing key = empty).
+    From level 6 (`FALLEN_MIN_LEVEL`) the ambient spawner rolls 14% (`FALLEN_CHANCE`) to
+    revisit one as a "fallen" champion: `_spawn_of("fallen", pos, idx)` builds the FULL boss
+    archetype via `_make_boss`, elite, HP `34+level*3`, radius 46, gold crown ceremony
+    (`_crowned_fallen`). Bosses stamp `cycle_idx` so their slot is remembered.
+  - **Director stays pure (B12 pattern)** — `fallen_ok(level, fallen)`, `pick_fallen(fallen, r)`
+    (returns roster INDEX, -1 when empty — _make_boss wants the index), `should_promote(t, done)`.
+  - **Deferred to v2:** essence-feeding promotion trigger, demoted-boss "tell" (one signature
+    phase pattern), world3d crown visual rig, whether the 8-cycle slot converts on revisit.
+  - **Gotchas:** script-constant-style calls (`SpawnDirector.FALLEN_MIN_LEVEL` as function)
+    don't compile from GDScript — route director calls through the `_dir()` indirection;
+    `start_game()` clears the registry (test must re-arm); line endings are per-file mixed —
+    `tests/_test_n2.gd` is CRLF, `meta.gd` is LF (re-check with a byte read before batch
+    replaces; the N4 note claiming main.gd is LF did not hold for this session's edits).
 - **N4 arena motion + themes v1 SHIPPED (tests/_test_n4.gd, 23 checks 0 FAILs; full sweep +
   _driver_run ALL DONE).** Two halves:
   - **Floor slide** — the deck's albedo `uv1_offset.x` integrates in FIXED step time: main's
@@ -76,7 +99,7 @@ Read this first after a context reset. Everything older lives in `docs/HISTORY.m
   meta is garbage ('E' on a C♯m piece) — detect key from pitch histogram, not meta; (3) heavy
   rubato + mean velocity 45/127 — quantize/normalize before feeding game loops; (4) grid
   vocabulary maps 1:1 onto gen_music.py primitives (pad/pluck/bell/bass) for (b).
-- **Next:** N4 done (same day); next per ROADMAP §3b: N2 (boss↔enemy cycle), then N9, N8b. Still owed from last
+- **Next:** N4 + N2 done (same day); next per ROADMAP §3b: N9 (ship choice), then N8b (per-boss sigils). Still owed from last
   session: the in-game eyeball of parry white-hot window + reflected bolt + B15 kinds
   side-by-side (needs windowed Godot) — fold the new N10 ring outline and N5 death variants
   into that same visual pass.
