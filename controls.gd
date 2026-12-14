@@ -25,10 +25,14 @@ extends Node
 #   plus a powerful frontal DEFLECTOR projected by HOLDING RMB. The shield
 #   action claims RMB by default; keybinds.json files at ver < 3 migrate on
 #   load (an empty shield binding takes the RMB default).
+# THRUSTER (2026-12-14): the thruster jump claims SPACE. FIRE loses its SPACE
+#   primary (LMB remains) so the two actions can never fire together; ver-3
+#   files are migrated on load (the SPACE entry is stripped from fire).
 # ============================================================================
 
 const BIND_PATH := "user://keybinds.json"
-const VER := 3   # v3 (R1): shield claims RMB; ver-1/2 files are migrated on load
+const VER := 4   # v4: thruster claims SPACE; fire drops its SPACE primary.
+                 # ver-1/2/3 files are migrated on load.
 
 const K_KEY := "key"
 const K_MOUSE := "mouse"
@@ -40,6 +44,7 @@ const PAGE := [
 	["move_left",  "MOVE LEFT",      "strafe / menu left"],
 	["move_right", "MOVE RIGHT",     "strafe / menu right"],
 	["boost",      "BOOST",          "hold while moving (SHIFT)"],
+	["thruster",   "THRUSTER JUMP",  "tap: air-hop - enemy fire slips under you"],
 	["fire",       "FIRE / CHARGE",  "hold to charge, release to fire"],
 	["secondary",  "SECONDARY FIRE", "tap: volley · hold: charge shot (boss weapon)"],
 	["chrono",     "CHRONO",         "toggle bullet-time"],
@@ -64,7 +69,9 @@ const DEFAULTS := {
 	"move_left":  [{"kind": K_KEY, "code": KEY_A}, {"kind": K_KEY, "code": KEY_LEFT}],
 	"move_right": [{"kind": K_KEY, "code": KEY_D}, {"kind": K_KEY, "code": KEY_RIGHT}],
 	"boost":      [{"kind": K_KEY, "code": KEY_SHIFT}],
-	"fire":       [{"kind": K_KEY, "code": KEY_SPACE}, {"kind": K_MOUSE, "code": MOUSE_BUTTON_LEFT}],
+	# THRUSTER owns SPACE now; fire is LMB-only so a hop can never also shoot.
+	"thruster":   [{"kind": K_KEY, "code": KEY_SPACE}],
+	"fire":       [{"kind": K_MOUSE, "code": MOUSE_BUTTON_LEFT}],
 	# R5b: the equipped boss weapon fires here — LMB/SPACE stay the PRIMARY
 	# blaster. _load() starts from DEFAULTS, so existing keybinds.json files
 	# simply pick this up on next launch (no version bump needed).
@@ -362,7 +369,7 @@ func _load() -> void:
 	if not (parsed is Dictionary):
 		return
 	var ver := int(parsed.get("ver", 0))
-	if ver != VER and ver != 1 and ver != 2:
+	if ver != VER and ver != 1 and ver != 2 and ver != 3:
 		return   # unknown / future version: keep defaults
 	var src = parsed.get("binds", {})
 	if not (src is Dictionary):
@@ -391,4 +398,13 @@ func _load() -> void:
 	if ver < 3:
 		if binds.get("shield", []).is_empty():
 			binds["shield"] = [{"kind": K_MOUSE, "code": MOUSE_BUTTON_RIGHT}]
+	# v3 -> v4 (THRUSTER): SPACE was demoted from FIRE so the thruster jump can
+	# own it. Only the SPACE key entry is stripped - a player-rebound fire key
+	# (or LMB) survives untouched.
+	if ver < 4:
+		var fs: Array = []
+		for b: Dictionary in binds.get("fire", []):
+			if not (str(b.get("kind", "")) == K_KEY and int(b.get("code", -1)) == KEY_SPACE):
+				fs.append(b)
+		binds["fire"] = fs
 	_save()   # persist the migrated file so it isn't re-migrated every load

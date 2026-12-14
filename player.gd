@@ -67,6 +67,15 @@ var stamina_max := 100.0
 const STAMINA_SPEED_REF := 16.0    # ~boost terminal velocity, px/step
 const STAMINA_REGEN_DELAY := 30    # no-boost frames before regen resumes (0.5 s)
 var stamina_idle := STAMINA_REGEN_DELAY   # frames since the last boost frame
+# --- THRUSTER JUMP (SPACE, 2026-12-14): tap for a brief air-hop. While
+# airborne every enemy/contact hit-check in main skips the player (fire slips
+# under the hull). Cooldown-gated, free, purely an added dodge layer ---
+const AIR_TIME := 0.45      # seconds airborne per hop
+const AIR_CD := 0.95        # cooldown, measured from hop start
+const HOP_PX := 34.0        # apex height in arena px (visual lift only)
+var air_t := 0.0            # seconds of air left (>0 = airborne)
+var air_cd := 0.0           # seconds until the next hop is allowed
+var air_landed := false     # one-step flag for main's landing FX
 var xp := 0
 var level := 1
 var xp_to_next := 60
@@ -108,10 +117,20 @@ var is_boosting := false     # SHIFT sprint active + moving (drives atmosphere w
 var loadout: Array = ["", "", ""]
 var unlocked: Array = []
 
-# Free movement across the whole screen: 40px margin on every edge of the
-# 1280x720 game space. (Was 920x720 — blocked a 320px strip at the right
-# edge and let the ship 40px below the bottom; fixed 2026-12-10.)
-const BOUNDS := Rect2(40.0, 40.0, 1200.0, 640.0)
+# P1 play area (2026-12-13 #3): a TRAPEZOID traced from the user's red arrows
+# on a 1080p capture - half-width ~1140 arena px at the top row, ~744 at the
+# bottom row, y from 180 (deck far edge 144 + 36) to 750 (arrow bottom, still
+# on the 784 deck). x bounds lerp between those half-widths so the ship tracks
+# the drawn trapezoid. (Was the 1280x720 rectangle Rect2(40,40,1200,640); then
+# the wide trapezoid of 2026-12-13 #1/#2; before that 920x720, fixed 12-10.)
+# Tunables live in Game (game_constants.gd: PLAY_TOP / PLAY_BOTTOM /
+# PLAY_HW_TOP / PLAY_HW_BOT) so world3d's deck extensions stay in sync.
+
+func _clamp_play(p: Vector2) -> Vector2:
+	var t := clampf((p.y - Game.PLAY_TOP) / (Game.PLAY_BOTTOM - Game.PLAY_TOP), 0.0, 1.0)
+	var hw := lerpf(Game.PLAY_HW_TOP, Game.PLAY_HW_BOT, t)
+	return Vector2(clampf(p.x, Game.CENTER.x - hw, Game.CENTER.x + hw),
+			clampf(p.y, Game.PLAY_TOP, Game.PLAY_BOTTOM))
 
 func ship_color() -> Color:
 	var col := Color(0.0, 1.0, 1.0)
@@ -229,6 +248,15 @@ func update() -> void:
 		phase_timer -= 1.0
 		if phase_timer < 0.0:
 			phase_timer = 0.0
+	if air_cd > 0.0:
+		air_cd -= 1.0 / 60.0   # update() runs on the fixed 1/60 step
+		if air_cd < 0.0:
+			air_cd = 0.0
+	if air_t > 0.0:
+		air_t -= 1.0 / 60.0
+		if air_t <= 0.0:
+			air_t = 0.0
+			air_landed = true
 	if speed_boost > 0:
 		speed_boost -= 1
 	# B11: overshield bleeds one point per 6 s without a refresh
@@ -319,7 +347,16 @@ func update() -> void:
 		facing = lerp_angle(facing, input_dir.angle(), 0.28)
 	position += vel
 	vel *= 0.90
-	position = position.clamp(BOUNDS.position, BOUNDS.end)
+	var pre_clamp := position
+	position = _clamp_play(position)
+	# hybrid play-bounds wall: flare the edge we bumped (0 top, 1 bottom, 2 left,
+	# 3 right) so the invisible clamp reads as a surface; retriggering while
+	# pushing into it keeps the flare hot, it cools ~0.8 s after release
+	if position != pre_clamp and game != null and game.world3d != null:
+		if position.y != pre_clamp.y:
+			game.world3d.border_hit(0 if position.y < pre_clamp.y else 1)
+		if position.x != pre_clamp.x:
+			game.world3d.border_hit(2 if position.x < Game.CENTER.x else 3)
 	# pyramid spin: base rate + extra while thrusting / boosting, eases back when coasting
 	var boost_now := Controls.pressed("boost") and stamina > 1.0
 	var spin_rate := 1.8 + minf(vel.length() * 0.40, 5.0) + (3.0 if boost_now else 0.0)
@@ -459,13 +496,36 @@ func _draw() -> void:
 # screen right; facing PI/2 -> apex -Y (world down), unchanged.
 # Roll about the nose axis (+Y) fixes (0,1,0), so the nose direction is
 # untouched by spin + bank.
+# --- thruster jump API (pure logic; main triggers the press + FX) ---
+func try_jump() -> bool:
+	if air_cd > 0.0 or air_t > 0.0:
+		return false
+	air_t = AIR_TIME
+	air_cd = AIR_CD
+	air_landed = false
+	return true
+
+func airborne() -> bool:
+	return air_t > 0.0
+
+# Hop arc, pure: 0 at takeoff and landing, HOP_PX at mid-air. Takes the
+# REMAINING air time so entity_visual can call it with air_t directly.
+static func jump_height(air_left: float) -> float:
+	var t := clampf(1.0 - air_left / AIR_TIME, 0.0, 1.0)
+	return sin(PI * t) * HOP_PX
+
 func entity_visual() -> Dictionary:
 	var aim := Basis(Vector3.BACK, facing + PI / 2.0)
 	# lateral speed along the facing line -> bank (G3.2 ask: ship banks from speed)
 	var lat := Vector2.RIGHT.rotated(facing).dot(vel) / 420.0
 	var roll := spin_phase * 0.35 + clampf(lat, -1.0, 1.0) * 0.4
 	var basis := aim * Basis(Vector3.UP, roll)
-	return {"basis": basis, "col": ship_color(), "scale": 1.0}
+	var v := {"basis": basis, "col": ship_color(), "scale": 1.0}
+	if air_t > 0.0:
+		# thruster hop: lift the 3-D proxy through the shared entity_visual
+		# contract (P3 "off", arena px). The 2-D sim position never moves.
+		v["off"] = Vector3(0.0, jump_height(air_t), 0.0)
+	return v
 
 func _tri(a: Vector2, b: Vector2, c: Vector2, col: Color, w: float) -> void:
 	draw_line(a, b, col, w)

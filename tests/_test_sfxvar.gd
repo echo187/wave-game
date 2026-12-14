@@ -1,7 +1,7 @@
 extends SceneTree
 # B10 (T13) verification: timbre-variant pools are baked at setup, play_sound
 # jitters pitch within bounds for listed sounds, passes explicit pitches
-# through untouched, and the base sfx dict contract (15 players) is intact.
+# through untouched, and the base sfx dict contract (16 players) is intact.
 
 var fails := 0
 var f := 0
@@ -55,8 +55,8 @@ func run_tests() -> void:
 				all_bus = false
 		check("pool[%s] all on Sfx bus" % n, all_bus, true)
 
-	# --- base dict contract unchanged (test_audio pins size 15) ---
-	check("base sfx dict still 15", sfx.size(), 15)
+	# --- base dict contract (test_audio pins size 16: 15 + "hit") ---
+	check("base sfx dict now 16", sfx.size(), 16)
 
 	# --- variant streams are genuine alternates (noise re-seed) ---
 	var booms: Array = pool["boom"]

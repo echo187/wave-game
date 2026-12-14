@@ -23,6 +23,16 @@ func _ready() -> void:
 		cells.append(randf() > 0.34)
 	if cells.size() > 0 and cells.all(func(c): return c):
 		cells[randi() % cells.size()] = false
+	# 2026-12-13 #4: 3-D handoff - the barrier becomes real floor-standing
+	# energy slabs (the node stays at the origin; the rig rides `x`). Without
+	# this the wall was invisible-but-lethal in mode_3d: only the 2-D canvas
+	# drew it, and the canvas is retired in 3-D.
+	if game != null and game.world3d != null:
+		game.world3d.wall_register(self)
+
+func _exit_tree() -> void:
+	if game != null and game.world3d != null:
+		game.world3d.wall_unregister(self)
 
 func _process(_delta: float) -> void:
 	hit_flash = maxf(hit_flash - 0.25, 0.0)

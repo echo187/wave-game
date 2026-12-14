@@ -1,6 +1,27 @@
 extends Node
 
 const WIDTH := 1280
+# --- P1 deck + play-area constants (2026-12-13 #3) ---
+# The arena floor slab is CUT to a band (world3d reads these), and the player's
+# movement area follows as a TRAPEZOID traced from the user's red arrows.
+# 2026-12-13 (v2, user-drawn lines on a 1080p capture): the deck no longer
+# fills the frame. The floor is CUT to the band between the user's two red
+# lines - far edge at arena y=144 (screen y~436 vs the drawn 430), near edge
+# at arena y=784 (screen y~977 vs the drawn 985). Both ends land exactly on
+# 64px grid lines (grid phase is set by the NEAR extension alone: y0 =
+# -360-ext_n must stay 24 mod 64, so ext_n in multiples of 64; the far end
+# 360+ext_f=216 = -424+64*10 also lands on a line). Negative FAR ext = the
+# deck starts INSIDE the arena; above it is dome/starfield void, and so is the
+# strip below the near edge (behind the HUD).
+const FLOOR_FAR_EXT := -144.0  # deck far edge cuts INTO the arena (arena y=144)
+const FLOOR_NEAR_EXT := 64.0   # deck near edge (arena y=784), just shy of screen bottom
+# Ship trapezoid follows the user's red arrows (screen x~25/1900, y~450/930):
+# solved through the pinhole camera (eye (0,7.6,-6.4), vfov 62, F~899px@1080p)
+# -> half-width ~1140 at the top row, ~744 at the bottom row of the arrows.
+const PLAY_TOP := 180.0        # ship centre limit, far end (deck edge + 36 px)
+const PLAY_BOTTOM := 750.0     # ship centre limit, near end (arrow bottom, on deck)
+const PLAY_HW_TOP := 1140.0    # trapezoid half-width at PLAY_TOP (arena px)
+const PLAY_HW_BOT := 744.0     # trapezoid half-width at PLAY_BOTTOM (arena px)
 # --- Boss pacing (tuned 2026-12-09: bosses appeared too early) ---
 # Score the first boss needs, the gap between bosses (grows with level), and
 # the run level where bosses start drawing escort enemies.

@@ -8,6 +8,10 @@ _*.png
 _*.png.import
 # Baseline comparison shots
 /shots/
+# Loose capture artifacts at repo root + regenerable capture output (2026-12-14)
+shot_*.png
+shot_*.png.import
+tests/out/
 diag_view.png
 diag_view.png.import
 

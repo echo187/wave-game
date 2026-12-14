@@ -82,14 +82,16 @@ func run_tests() -> void:
 	var e_conflicts: Array = C.actions_for_key(KEY_E).filter(func(a): return a != "secondary")
 	check("E binds nothing else", e_conflicts.size(), 0)
 	# 3. resolution
-	check("actions_for_key(SPACE)", str(C.actions_for_key(KEY_SPACE)), str(["fire", "confirm"]))
+	# v4 keybind scheme: SPACE owns the new thruster action; fire is LMB-only
+	check("actions_for_key(SPACE)", str(C.actions_for_key(KEY_SPACE)), str(["thruster", "confirm"]))
 	check("actions_for_key(UP) has move_up", C.actions_for_key(KEY_UP).has("move_up"), true)
 	check("actions_for_key(F11)", str(C.actions_for_key(KEY_F11)), str(["fullscreen"]))
 	check("matches fire LMB", C.matches("fire", "mouse", MOUSE_BUTTON_LEFT), true)
 	check("matches pause LMB", C.matches("pause", "mouse", MOUSE_BUTTON_LEFT), false)
 	# 4. key labels
 	check("label W", C.key_label("move_up"), "W")
-	check("label SPACE", C.key_label("fire"), "SPACE")
+	check("label fire LMB", C.key_label("fire"), "LMB")
+	check("label SPACE thruster", C.key_label("thruster"), "SPACE")
 	check("label RMB", C.binding_name({"kind": "mouse", "code": MOUSE_BUTTON_RIGHT}), "RMB")
 	# 5. plain rebind frees the old primary
 	C.rebind("move_up", {"kind": "key", "code": KEY_I})

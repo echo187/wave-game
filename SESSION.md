@@ -1,6 +1,36 @@
 # Wave Game — Session State
-Last updated: 2026-12-14 (entity hull-detail texture pass shipped; awaiting user eyeball).
+Last updated: 2026-12-14 (POW! powerup + thruster jump shipped; full sweep green; session wrap).
 Read this first after a context reset.
+
+## POW! + THRUSTER JUMP, 2026-12-14
+- **POW! burst powerup** (`_pow_burst` in main.gd, "pow" type in powerup.gd):
+  pickup detonates a 400px comic shockwave — vaporises enemy bullets (spark
+  per pop), 5x tier damage to enemies (kills pay shards, no loot chain), half
+  bite to nearby bosses, double ring + sparks + shake + boom, HUD "POW!" glyph
+  (hud.pow_burst, tilt + pop-in). Sources: any-kill rare drop (~2.2%), boss
+  drop pools, ambient pool. Knobs: radius/damage live in `_pow_burst`.
+- **Thruster jump (SPACE)**: player.gd consts AIR_TIME 0.45s / AIR_CD 0.95s /
+  HOP_PX 34 (visual lift only, via entity_visual "off"; sim untouched). All
+  four hit gates in main.gd skip the player while `player.airborne()`.
+- **Keybind scheme v4**: SPACE now owns the new `thruster` action; fire is
+  LMB-only. controls.gd migrates v3 saves (strips SPACE from fire, keeps
+  customs, backup file written). CONTROLS page lists thruster. **If fire-on-
+  space feels missed, rebind fire or flip the defaults — user decision.**
+- **Tests**: new tests/_test_powjump.gd (24 checks: hop logic, all 4 gates,
+  live POW burst vs real bullet/dart fixtures, v3->v4 migration). Fixed two
+  real bugs it caught: `EnemyBullet` has no `.active` (use queue_free), and a
+  type-inference parse error. tests/_test_controls.gd expectations updated to
+  the v4 scheme (SPACE->thruster, fire label LMB).
+- **Full sweep 2026-12-14**: all 41 suites exit 0, zero real failures; driver
+  scene (`res://tests/_driver_run.tscn`, NOT a -s script) T1-T6 ok. Known
+  benign noise: b12/b14 Nil-fixture SCRIPT ERRORs + nebulae save_png-null in
+  headless — all pre-existing, tests pass through them.
+- Capture scripts: tests/_cap_powjump.gd -> tests/out/cap_powjump_{pow,jump}.png.
+  Hop A/B pixel probe (cap_hop_a_grounded/b_apex) was INCONCLUSIVE (teal
+  threshold caught star noise) — user to eyeball hop height in-game; HOP_PX
+  is the knob.
+- User confirmed wall brightness reads fine 2026-12-14 (closes the open item
+  below).
 
 ## ENTITY HULL-DETAIL TEXTURES, 2026-12-14 (parked-plan item finally shipped)
 - **UVs everywhere**: `_faceted_mesh` now emits per-triangle box-projection UVs
@@ -27,8 +57,7 @@ Read this first after a context reset.
 - **Knobs if user wants more/less**: detail range in the baked PNG (re-bake with
   PIL, e.g. 0.55..1.15 = stronger), `ENT_TEX_REPEAT` (more panel lines), or
   `ENT_SKIN=none` per launch.
-- STILL OPEN from 2026-12-14 wrap: user to confirm wall brightness reads right
-  (four knobs listed in SESSION CLOSE below).
+- CLOSED 2026-12-14: user confirmed wall brightness reads fine.
 
 ## SESSION CLOSE 2026-12-14
 - Wall restyle + brightness pass wrapped here; user: "good progress for today, let's wrap it up".

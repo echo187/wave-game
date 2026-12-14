@@ -73,7 +73,7 @@ func run_tests() -> void:
 	check("music_player bus", mp.bus, "Music")
 	check("music_player playing", mp.is_playing(), true)
 	var sfxmap: Dictionary = main.get("sfx")
-	check("sfx player count", sfxmap.size(), 15)
+	check("sfx player count", sfxmap.size(), 16)  # 15 + "hit" (blaster impact)
 	var all_sfx := true
 	for k in sfxmap:
 		if (sfxmap[k] as AudioStreamPlayer).bus != "Sfx":

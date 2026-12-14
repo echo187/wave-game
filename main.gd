@@ -10,7 +10,7 @@ var boss_count := 0
 var duo_count := 0  # duos fought so far - the FIRST duo is escort-free
 var next_boss_score := 1400  # synced with Game.BOSS_FIRST
 var next_boss_from := 0      # B13: score the current boss window STARTED at
-                             # (run track charges against [from, to))
+							 # (run track charges against [from, to))
 const BOSS_SOLSTICE := preload("res://boss.gd")
 const BOSS_MERKABA := preload("res://boss_merkaba.gd")
 const BOSS_AEGIS := preload("res://boss_aegis.gd")
@@ -98,17 +98,17 @@ var heat_level := 0.0         # smoothed 0..1 follower for the crossfade
 # Overlapping voices allowed per SFX (item 6): at max_polyphony 1 (the default)
 # rapid fire restarts the shot and clips its tail; sized per sound as
 # length / shortest trigger gap, rounded up.
-const POLYPHONY := {"shoot": 4, "enemy_shot": 3, "essence": 3, "boom": 2, "break": 2, "pickup": 2}
+const POLYPHONY := {"shoot": 4, "enemy_shot": 3, "essence": 3, "boom": 2, "break": 2, "hit": 3, "pickup": 2}
 # B10 (T13): SFX variation pools. Frequent sounds get pre-rendered timbre
 # alternates (noise synths re-seed per render); every listed sound also gets
 # per-play pitch jitter unless the caller passes an explicit pitch (combo keeps
 # its exact chain pitch). `denied` is deliberately jitter-free: UI feedback
 # should stay consistent.
-const SFX_VARIANTS := {"boom": 3, "break": 3, "pickup": 3, "crash": 2}
+const SFX_VARIANTS := {"boom": 3, "break": 3, "hit": 3, "pickup": 3, "crash": 2}
 const SFX_JITTER := {"shoot": 0.06, "boom": 0.045, "break": 0.05, "pickup": 0.06,
 	"essence": 0.05, "enemy_shot": 0.08, "buy": 0.04, "powerup": 0.035,
 	"charge_ready": 0.03, "charge_shot": 0.04, "crash": 0.05, "dash": 0.06,
-	"level_up": 0.02}
+	"hit": 0.05, "level_up": 0.02}
 var cam: Camera2D
 var shake := 0.0
 # --- camera director (G1.3): ambient camera life on top of shake/roll ---
@@ -314,6 +314,7 @@ func _ready() -> void:
 		"shoot": Sfx.shoot(),
 		"boom": Sfx.boom(),
 		"break": Sfx.break_hit(),
+		"hit": Sfx.hit(),
 		"powerup": Sfx.powerup(),
 		"level_up": Sfx.levelup(),
 		"crash": Sfx.crash(),
@@ -2373,9 +2374,12 @@ func _shoot_default(a: float) -> void:
 	if lvl == 1:
 		add_bullet(player.position, a, "normal")
 	elif lvl == 2:
-		add_bullet(player.position, a, "normal")
-		add_bullet(player.position, a - 0.26, "spread")
-		add_bullet(player.position, a + 0.26, "spread")
+		# 2-shot phase (2026-12-13): a tight twin volley as the step between the
+		# single shot and the 3-shot hyper tier (was: straight to 1+2 spread).
+		# Same total damage as the old spread volley (2+2 vs 2+1+1... kept at
+		# two full-damage bolts so the tier still feels like a real upgrade).
+		add_bullet(player.position, a - 0.07, "normal")
+		add_bullet(player.position, a + 0.07, "normal")
 	else:
 		add_bullet(player.position, a, "hyper")
 		add_bullet(player.position, a - 0.09, "hyper")
@@ -2821,6 +2825,52 @@ func _spawn_drop(type: String, pos: Vector2, tier: int = 0) -> void:
 	powerups.append(pu)
 	pu.position = pos
 
+# --- POW! (2026-12-14): comic-book burst powerup. On pickup a shockwave
+# vaporises every enemy bullet within POW_R, damages nearby enemies (kills
+# pay a token shard — no drop chain; seam walls are excluded because their
+# node sits at the origin), clips nearby bosses for half bite, and pops the
+# HUD "POW!" glyph under rings, shake and a boom.
+const POW_R := 400.0
+
+func _pow_burst(pos: Vector2, m: int) -> void:
+	# 1) vaporise enemy fire in the radius
+	for eb in enemy_bullets.duplicate():
+		if eb.position.distance_to(pos) <= POW_R:
+			spawn_sparks(eb.position, Color(1.0, 0.9, 0.5), 3)
+			eb.queue_free()
+			enemy_bullets.erase(eb)
+	# 2) hurt nearby enemies; kills pay essence, not loot
+	var dmg := 5 * m
+	for e in enemies.duplicate():
+		if e is WaveWall or not e.has_method("check_hit"):
+			continue
+		if e.position.distance_to(pos) > POW_R:
+			continue
+		var was: bool = e.active
+		e.check_hit(e.position)
+		if was and not e.active:
+			register_kill(10, e.position, Color(1.0, 0.85, 0.2))
+			spawn_ring(e.position, Color(1.0, 0.85, 0.2), 8.0)
+			spawn_shards(e.position, 1, 1)
+	# 3) bosses feel it too — halved, they are siege engines not fodder
+	for bs in [boss, boss2]:
+		if bs == null or not is_instance_valid(bs) or not bs.has_method("check_hit"):
+			continue
+		if bs.position.distance_to(pos) > POW_R + 120.0:
+			continue
+		for _k in maxi(1, dmg / 2):
+			bs.check_hit(bs.position)
+	# 4) showtime
+	spawn_ring(pos, Color(1.0, 1.0, 1.0), 22.0)
+	spawn_ring(pos, Color(1.0, 0.8, 0.15), 34.0)
+	spawn_sparks(pos, Color(1.0, 0.85, 0.3), 16)
+	for _k in 14:
+		spawn_particle(pos, Color(1.0, 0.8, 0.15))
+	add_shake(1.2)
+	play_sound("boom")
+	if hud:
+		hud.pow_burst()
+
 func spawn_shard(pos: Vector2, base_value: int) -> void:
 	var s := EssenceShard.new()
 	s.position = pos
@@ -2929,6 +2979,20 @@ func _process(delta: float) -> void:
 			Rec.note_run("phases_run")
 			play_sound("powerup")
 			show_toast("PHASE SHIFT", Color(0.75, 0.5, 1.0), 1.2)
+		# THRUSTER JUMP (SPACE, 2026-12-14): short air-hop that slips enemy
+		# fire; cooldown-gated. Sparks kick out behind the hull, the dash sting
+		# sells the burst.
+		if Controls.just_pressed("thruster") and player.try_jump():
+			play_sound("dash")
+			var thrust_dir := Vector2.from_angle(player.facing)
+			spawn_sparks_dir(player.position - thrust_dir * 16.0, Color(0.5, 0.9, 1.0), 8, -thrust_dir)
+			spawn_ring(player.position, Color(0.55, 0.9, 1.0), 10.0)
+		# landing: one-shot ring + sparks when the hop touches back down
+		if player.air_landed:
+			player.air_landed = false
+			spawn_ring(player.position, Color(0.55, 0.9, 1.0), 9.0)
+			spawn_sparks(player.position, Color(0.8, 0.95, 1.0), 5)
+			play_sound("hit", 0.5)
 			spawn_ring(player.position, Color(0.75, 0.5, 1.0), 12.0)
 			add_flash(Color(0.7, 0.5, 1.0), 0.25)
 		if chrono_on and player.chrono <= 0.5:
@@ -3124,7 +3188,7 @@ func step_game() -> void:
 			if randf() < 0.10 or pu_drought >= 8:
 				pu_drought = 0
 				var pu := PowerUp.new()
-				var pool := ["weapon", "shield", "invincible", "speed", "xp", "health", "energy", "stamina", "phase"]
+				var pool := ["weapon", "shield", "invincible", "speed", "xp", "health", "energy", "stamina", "phase", "pow"]
 				pu.type = pool[randi() % pool.size()]
 				pu.game = self  # G3.3b
 				add_world(pu)
@@ -3231,13 +3295,13 @@ func step_game() -> void:
 			# charge shot pierces the boss
 			if b.type != "charge":
 				hit = true
-			play_sound("break")
+			play_sound("hit")
 			spawn_sparks(b.position, Color(1.0, 0.9, 0.5), 3)
 		# duo fights: the second boss takes its own hits
 		if boss2 != null and boss2.check_hit(b.position, boss_damage_for(b), b.weapon_id):
 			if b.type != "charge":
 				hit = true
-			play_sound("break")
+			play_sound("hit")
 			spawn_sparks(b.position, Color(1.0, 0.9, 0.5), 3)
 		# essence shards: shooting one collects it (charge pierces)
 		for s in shards:
@@ -3258,7 +3322,7 @@ func step_game() -> void:
 					continue
 				hp_at = cp
 			if e.check_hit(hp_at):
-				play_sound("break")
+				play_sound("hit")
 				# WaveWall's NODE sits at the origin (the face rides `x`), so every
 				# effect must use the real seam position — e.position here is (0,0),
 				# the top-left corner (same trap the deflect path documents).
@@ -3331,6 +3395,9 @@ func step_game() -> void:
 					# R6: rare phase-shift charge from any kill
 					if randf() < 0.045:
 						_spawn_drop("phase", e.position)
+					# POW! comic burst — rarer still; pickup detonates a shockwave
+					if randf() < 0.022:
+						_spawn_drop("pow", e.position)
 					# shockwave rings + white impact flash + colored burst
 					spawn_ring(e.position, Color(1.0, 1.0, 1.0), 8.0)
 					spawn_ring(e.position, Color(1.0, 0.0, 1.0), 14.0)
@@ -3363,9 +3430,9 @@ func step_game() -> void:
 				# elite boss bounty: rich shard burst + a chance at a powerup
 				spawn_shards(dead_pos, 6, 6, 46.0)
 				if randf() < 0.30:
-					var btypes := ["shield", "health", "energy", "speed"]
+					var btypes := ["shield", "health", "energy", "speed", "pow"]
 					_spawn_drop(btypes[randi() % btypes.size()], dead_pos, _roll_tier(10.0))
-		elif player.invuln == 0 and player.invincible == 0 and e.check_col(player.position):
+		elif player.invuln == 0 and player.invincible == 0 and not player.airborne() and e.check_col(player.position):
 			# WaveWall tracks its face with its own `x` (the node itself stays
 			# at the origin), so hand the deflect the real contact point — not
 			# the node position — or the frontal test reads a hit from the
@@ -3430,7 +3497,7 @@ func step_game() -> void:
 				spawn_sparks(eb.position, Color(0.75, 0.5, 1.0), 5)
 				spawn_ring(eb.position, Color(0.75, 0.5, 1.0), 5.0)
 				continue
-		if player.invuln == 0 and player.invincible == 0 and eb.position.distance_to(player.position) < 18.0:
+		if player.invuln == 0 and player.invincible == 0 and not player.airborne() and eb.position.distance_to(player.position) < 18.0:
 			if player.try_deflect(eb.position):
 				# R1: frontal shot deflected — cheaper sparks, no i-frames
 				eb.queue_free()
@@ -3520,7 +3587,7 @@ func step_game() -> void:
 			# B1: harvest rank >= 3 makes the boss drop EPIC (×5); else 35% epic
 			spawn_shards(Game.CENTER, 8, 10, 80.0)
 			_spawn_drop("invincible", Game.CENTER, _roll_tier(100.0 if Meta.rank_of("harvest") >= 3 else 35.0))
-		elif player.invuln == 0 and player.invincible == 0 and boss.check_col(player.position):
+		elif player.invuln == 0 and player.invincible == 0 and not player.airborne() and boss.check_col(player.position):
 			_end_game(false)
 
 	# Duo: second boss fights and dies on its own terms - full payout, but the
@@ -3553,7 +3620,7 @@ func step_game() -> void:
 				world3d.sigil_bloom(b2_pos, w2c, b2_weapon)
 			if not Meta.is_weapon_unlocked(b2_weapon):
 				Meta.unlock_weapon(b2_weapon)
-		elif player.invuln == 0 and player.invincible == 0 and boss2.check_col(player.position):
+		elif player.invuln == 0 and player.invincible == 0 and not player.airborne() and boss2.check_col(player.position):
 			_end_game(false)
 
 	# Powerups
@@ -3615,6 +3682,9 @@ func step_game() -> void:
 					# R6: bank a phase-shift charge (Q activates the duplicates)
 					player.phase_charges = mini(player.phase_max, player.phase_charges + m)
 					show_toast("+%d PHASE  [%s]" % [m, Controls.key_label("phase")], Color(0.75, 0.5, 1.0), 1.4)
+				"pow":
+					# POW! — the burst detonates where the drop was grabbed
+					_pow_burst(pu.position, m)
 			if pu.tier > 0:
 				show_toast("%s %s ×%d" % [PowerUp.TIER_NAME[pu.tier], pu.type.to_upper(), m], PowerUp.TIER_COL[pu.tier], 1.6)
 			pu.queue_free()

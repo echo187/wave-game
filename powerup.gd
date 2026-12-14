@@ -48,6 +48,9 @@ func entity_visual() -> Dictionary:
 		"phase":
 			# R6: slow dreamy tumble — the ring rolls over its own axis
 			b = Basis(Vector3.UP, t * 0.3) * Basis(Vector3.FORWARD, t * 0.95)
+		"pow":
+			# energetic double tumble — a spike ball begging to detonate
+			b = Basis(Vector3.UP, t * 0.85) * Basis(Vector3.RIGHT, t * 1.15)
 		_:
 			pass
 	var vc := _color()
@@ -90,6 +93,8 @@ func _color() -> Color:
 			return Color(1.0, 0.62, 0.2)
 		"phase":
 			return Color(0.72, 0.45, 1.0)
+		"pow":
+			return Color(1.0, 0.8, 0.12)   # comic-book yellow
 	return Color.WHITE
 
 func _label() -> String:
@@ -112,6 +117,8 @@ func _label() -> String:
 			return "ST"
 		"phase":
 			return "P"
+		"pow":
+			return "POW"
 	return "?"
 
 func _draw() -> void:
@@ -173,6 +180,9 @@ func _draw() -> void:
 		"stamina":
 			# hexahedron cube
 			Fx3d.poly(self, _CUBE, cc, 10.0, t * 0.55, t * 0.85, t * 0.22, c, 1.6, 0.5, 0.0)
+		"pow":
+			# stellated spike ball, spinning hot — the burst waiting to happen
+			Fx3d.stellated(self, cc, 8.0, t * 0.85, t * 1.15, t * 0.5, c, 1.7, 0.6, 0.0)
 		_:
 			Fx3d.octa(self, cc, 12.0, t * 0.6, t * 0.9, 0.0, c, 1.6, 0.5, 0.0)
 	# small label under the glyph

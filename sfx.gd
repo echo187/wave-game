@@ -12,6 +12,7 @@ static func variant(name: String, p: float = 1.0) -> AudioStreamWAV:
 	match name:
 		"boom": return boom(p)
 		"break": return break_hit(p)
+		"hit": return hit(p)
 		"pickup": return pickup_whoosh(p)
 		"crash": return crash(p)
 		"shoot": return shoot(p)
@@ -73,6 +74,28 @@ static func break_hit(p: float = 1.0) -> AudioStreamWAV:
 		var t := float(i) / float(n)
 		phase += TAU * 2400.0 * p / float(RATE)
 		out[i] = randf_range(-1.0, 1.0) * (1.0 - t) * 0.45 + sin(phase) * (1.0 - t) * 0.55
+	return _stream(out)
+
+# Blaster impact (2026-12-13): player shots landing on bosses/enemies. The
+# old `break` tick (2.4 kHz sine + bare noise) read as glass clinking; this
+# is a downward square "pew-thud" with a low-passed noise crack and a sub
+# thump — a bolt hitting armour, not porcelain.
+static func hit(p: float = 1.0) -> AudioStreamWAV:
+	var n := int(RATE * 0.12)
+	var out := PackedFloat32Array()
+	out.resize(n)
+	var phase := 0.0
+	var sub := 0.0
+	var lp := 0.0
+	for i in n:
+		var t := float(i) / float(n)
+		phase += TAU * lerpf(420.0 * p, 90.0 * p, pow(t, 0.6)) / float(RATE)
+		var sq := signf(sin(phase)) * 0.5 + sin(phase) * 0.3
+		sub += TAU * lerpf(110.0 * p, 48.0 * p, t) / float(RATE)
+		var x := randf_range(-1.0, 1.0)
+		var fc := lerpf(2600.0, 500.0, minf(1.0, t * 6.0))
+		lp += (1.0 - exp(-TAU * fc / float(RATE))) * (x - lp)
+		out[i] = (sq * 0.5 + sin(sub) * 0.55 + lp * 0.5) * pow(1.0 - t, 1.8) * 0.85
 	return _stream(out)
 
 # Power-up: rising triangle arpeggio C5 G5 C6
