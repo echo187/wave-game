@@ -867,6 +867,14 @@ func _draw_game() -> void:
 	# B11: overshield buffer — white-blue hexes parked past the recharge bar
 	for i in p.overshield:
 		_hex(136.0 + p.shield_max * 18.0 + i * 18.0, py + 19.0, 6.5, Color(0.75, 0.95, 1.0), true)
+	# B11 part 2: shield-slam armed light — brightens once the AEGIS is full
+	# AND the stamina price is affordable; the release of the shield key then
+	# detonates the ring. Dim grey = not armed.
+	var slam_armed: bool = p.shield_hp >= p.shield_max and p.stamina >= game.SLAM_STAMINA_COST
+	var scol := Color(0.5, 0.9, 1.0) if slam_armed else Color(0.3, 0.35, 0.42)
+	if slam_armed:
+		scol = scol.lerp(Color.WHITE, 0.25 + 0.2 * sin(float(Time.get_ticks_msec()) * 0.008))
+	draw_string(f, Vector2(16.0 + p.shield_max * 18.0 + 52.0, py + 24.0), "SLAM", HORIZONTAL_ALIGNMENT_LEFT, 60, 12, scol)
 	if p.shield_hp < p.shield_max:
 		var rc := clampf(float(p.shield_recharge) / float(p.shield_recharge_max), 0.0, 1.0)
 		_bar(54.0 + p.shield_max * 18.0 + 6.0, py + 13.0, 40.0, 9.0, rc, Color(0.3, 0.9, 0.6))

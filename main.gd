@@ -2343,6 +2343,34 @@ func boss_damage_for(b) -> int:
 		return maxi(1, int(float(b.dmg) * 0.5))
 	return b.dmg
 
+# --- B11 part 2: SHIELD SLAM (v7 T14, ties the shield to offense) ------------
+# Release the shield key while the AEGIS is at FULL pips: spend stamina and
+# detonate a ring of bolts around the hull. The stamina price is the anti-spam
+# gate (boosting is the other claimant on the same pool), and the full-shield
+# requirement means the slam is a "spent nothing, pay it forward" tool: block
+# with a full bar, cash it in. Bolts reuse the normal bullet path, so damage,
+# kills, drops and combo all behave exactly like a primary shot.
+const SLAM_STAMINA_COST := 35.0
+const SLAM_BOLTS := 10
+const SLAM_BOLT_DMG := 6.0
+
+func try_shield_slam() -> bool:
+	if state != "game" or player == null:
+		return false
+	if player.shield_hp < player.shield_max or player.stamina < SLAM_STAMINA_COST:
+		return false
+	player.stamina -= SLAM_STAMINA_COST
+	play_sound("charge_shot")
+	play_sound("boom")
+	add_shake(9.0)
+	spawn_ring(player.position, Color(0.55, 0.85, 1.0), 30.0)
+	spawn_sparks(player.position, Color(0.6, 0.9, 1.0), 14)
+	if world3d != null:
+		world3d.flash_light(player.position, Color(0.5, 0.8, 1.0), 0.12, 0.5, 0.9)
+	for i in SLAM_BOLTS:
+		add_bullet(player.position, TAU * float(i) / float(SLAM_BOLTS), "normal", SLAM_BOLT_DMG)
+	return true
+
 func fire_charge() -> void:
 	play_sound("charge_shot")
 	var a: float = player.facing
@@ -2979,6 +3007,13 @@ func _process(delta: float) -> void:
 	if state == "game" and player:
 		if player.deflector_up():
 			player.proj_hp = maxf(0.0, player.proj_hp - player.proj_drain * delta)
+		# B11 part 2: SHIELD SLAM — letting go of the shield key with the AEGIS
+		# at full pips detonates a radial bolt burst for a stamina cost. The
+		# release edge is polled (Controls.released), so a tap longer than one
+		# frame registers; taps below a frame are lost, same as every other
+		# polled edge in the game.
+		if Controls.released("shield"):
+			try_shield_slam()
 	var target_ts := 0.35 if chrono_active else 1.0
 	time_scale = lerpf(time_scale, target_ts, 1.0 - exp(-delta * 14.0))
 	# bullet-time visual blend: eased on its own curve so the grade, speed lines

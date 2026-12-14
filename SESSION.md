@@ -1,12 +1,51 @@
 # Wave Game — Session State
-Last updated: 2026-12-13 (B10 + B5 + B9 shipped; "do all of it" backlog run in progress).
+Last updated: 2026-12-13 (B11 DONE — both parts; "do all of it" backlog run in progress).
 Read this first after a context reset.
 
 ## BACKLOG RUN 2026-12-13 (user: "lets do all of it") — IN PROGRESS
-Order of attack: B10 ✅ → B5 ✅ → B9 ✅ → B11 → B6 → transitions+sigil drops →
+Order of attack: B10 ✅ → B5 ✅ → B9 ✅ → B11 ✅ → B6 → transitions+sigil drops →
 B14 → B13 → B12 (only if main.gd still sane) → D2 live playtest (user).
 Ghost replay stays parked (needs deterministic sim — document plan, don't
 half-build).
+
+### B11 — shield depth: DONE (2026-12-13, commits 91263bd + next)
+**Part 1 — overshield + last stand** (91263bd):
+- `player.gd`: `overshield` (max 2, `shield_absorb()` eats it BEFORE pips,
+  decays 1 pt / 6 s via `overshield_decay` frame counter), `try_laststand()`
+  (once per wave: 1 pip + 90 i-frames, gated on the LAST STAND mod).
+- `game_constants.gd`: LAST STAND mod, unlock 14 (mod tables now 13 entries —
+  `_test_mods` counts updated 12→13).
+- `main.gd`: both lethal-hit sites route shield_absorb → try_laststand →
+  `_end_game`; shield/health pickups convert to overshield at full shield;
+  overshield/laststand reset at the two wave-reset sites.
+- `hud.gd`: overshield = white-blue hexes past the recharge bar.
+- Test: `tests/_test_b11.gd` — 17 checks green.
+- **Harness gotchas:** (1) autoload `Game` is NOT resolvable under `-s`
+  SceneTree runs — preload the constants script / instantiate directly.
+  (2) `main.player` is nil until `start_game()` — standalone
+  `load("res://player.gd").new()` + `root.add_child` for unit checks.
+
+**Part 2 — shield slam** (ties shield to offense, T14 spec):
+- `main.gd`: `SLAM_STAMINA_COST 35 / SLAM_BOLTS 10 / SLAM_BOLT_DMG 6`.
+  `try_shield_slam()`: needs `state=="game"` + FULL AEGIS + stamina ≥ cost;
+  deducts stamina, FX (ring/sparks/shake/light, charge_shot+boom), spawns a
+  10-bolt radial ring via `add_bullet(pos, ang, "normal", 6)` — the bolt
+  path means kills/drops/combo/Rec.note_kill come free. Trigger: the
+  fixed-step update polls `Controls.released("shield")` next to the
+  deflector-drain block (poll-based edge; sub-frame taps are lost like
+  every other polled edge).
+- `hud.gd`: pulsing "SLAM" armed-light by the AEGIS hexes — cyan when
+  shield full + stamina affordable, dim grey otherwise. **Gotcha: hud.gd's
+  game ref is `game`, NOT `main`** (cost one debug cycle — the first edit
+  wrote `main.SLAM_STAMINA_COST`).
+- Test: `tests/_test_slam.gd` — 12 checks green (both gates, release-edge
+  trigger, stamina deduction, ring size, bolt dmg, real chaser kill).
+- **Test-timing note (inherited from _test_shield):** process_frame runs
+  BEFORE Controls re-snapshots input, so injected press/release polls 1–2
+  frames late — size windows for that (`_test_slam` uses a dynamic
+  pass-by-deadline pattern).
+- Regressions after part 2: shield/b11/controls/settings/mods/stamina/
+  combo/highscore/palette/pacing/weapons all exit 0.
 
 ### B9 — colorblind palettes: DONE (2026-12-13)
 - `palette.gd` (NEW, `class_name Palette`): `Palette.mode` (0/1/2) +
