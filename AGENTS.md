@@ -4,8 +4,8 @@ Godot 4.7 fixed-step (1/60) arcade wave shooter. Sim is 2-D internally (arena px
 
 ## File roles (load in this order)
 1. **SESSION.md** — rolling state. Read FIRST after any context reset; update it at the END of every work session (what shipped, what's next, gotchas, test status).
-2. **ROADMAP.md** — reference only, ~42KB: do NOT load whole. Read the section you need: §0 handoff checklist, §2 planned work, §4 verify, §5 lessons, FORWARD ROADMAP.
-3. `roadmap-old.md`, `dec7sess.md`, `ROADMAP_v1.md` — archives; only for history digs.
+2. **ROADMAP.md** — census (1–37) + per-system evaluation matrix (§2) + quick-win shortlist (§3) + verify how-to (§4). ~10 KB, safe to read whole.
+3. `docs/HISTORY.md` — consolidated archive (old roadmaps, pre-slim SESSION, dec7sess); only for history digs.
 
 ## Hard rules (learned the expensive way — do not re-litigate)
 - Entity proxies ≥24px at the floor cam (charge/heavy ≥40px) or they are invisible (sub-pixel rule, P2).
