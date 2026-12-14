@@ -405,8 +405,8 @@ feel untouched). Order: G4a → G4b → G4c → G4d → G4e.
 - **D1b ✅** pool = base 6, cap 9, no level scaling; difficulty `shield_bonus` kept.
 - **D4 ✅** cursor: cyan aim-crosshair motif — **shipped with R6**.
 - **D5 ✅** high score derived from slots — **shipped with R3**.
-- **D2 🔶** chrono numbers SHIPPED as proposed (180 / 20 per s / ~9 s, recharge 16) — still
-  wants a live playtest; essence cut part pending R4.
+- **D2 ✅** chrono numbers SHIPPED as proposed (180 / 20 per s / ~9 s, recharge 16) —
+  **live playtest sign-off 2026-12-13: "feels great"** (user, post-backlog build).
 - **D3 ⏳** fuel economy (starting grant, burst size, price/10 units) — settle when R5b is built.
 
 ### Code findings still live (full F1–F7 table in `roadmap-old.md`)
@@ -622,8 +622,9 @@ lance/void 40, ebullet 36; chasers read at 68. Harness: `tests/_cap_p2_combat.gd
 
 The content track is complete too (R8 shipped 2026-12-10, b157fbe — the "R8 boss data
 rows" pointer in old session notes was stale; verified green 2026-12-12). Remaining
-content-track work: **M1 adaptive music** (prefaced by backlog B2 volume sliders),
-backlog B-items, and the D2 live-playtest sign-off.
+content-track work: **M1 adaptive music** (prefaced by backlog B2 volume sliders).
+Backlog B-items DONE 2026-12-13 (B10/B5/B9/B11/B6/S10/B14/B13/B12) and the D2
+live-playtest sign-off LANDED the same day — the track is clear.
 
 **Parked ideas** (see SESSION.md): level-completion transition layer effects
 (2026-12-12, user request) + sigil types tied to boss weapon drops — pair

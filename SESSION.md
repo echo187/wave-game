@@ -1,11 +1,18 @@
 # Wave Game — Session State
-Last updated: 2026-12-13 (B12 DONE — director/music brain split; next: D2 live playtest).
+Last updated: 2026-12-13 (ROADMAP CLEAR — backlog done, D2 playtest signed off "feels great").
 Read this first after a context reset.
+
+## STATE: ROADMAP CLEAR 🎉
+All backlog B-items shipped (B10, B5, B9, B11, B6, S10, B14, B13, B12) with a
+green 39-suite sweep, and the user live-playtested the build: **"feels great"**.
+D2 (chrono + R1/R2 numbers) signed off 2026-12-13. No open code items.
+Possible future work (all parked, not committed): M1 adaptive music, ghost
+replay (needs deterministic sim), level-completion transitions + sigil drops.
 
 ## BACKLOG RUN 2026-12-13 (user: "lets do all of it") — IN PROGRESS
 Order of attack: B10 ✅ → B5 ✅ → B9 ✅ → B11 ✅ → B6 ✅ → transitions+sigil drops ✅ (S10)
-→ B14 ✅ → B13 ✅ → B12 ✅ → D2 live playtest (user).
-Backlog code items are DONE. Only D2 (live playtest — user) remains.
+→ B14 ✅ → B13 ✅ → B12 ✅ → D2 ✅ (user playtest: "feels great", 2026-12-13).
+**RUN COMPLETE — nothing remains.**
 
 ### _test_slam flake — SOLVED 2026-12-13 (test-only fix, game untouched)
 The ~40-75% "slam fired on release" failures were NEVER the full-AEGIS gate
