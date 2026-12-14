@@ -1,7 +1,8 @@
-# Sacred Geometry — Development Roadmap (v17.1 — slim, 2026-12-14)
+# Sacred Geometry — Development Roadmap (v18 — 2026-12-14, adds §3b brainstorm backlog)
 
-> **START HERE (next session):** SESSION.md (RESUME HERE), then §2 evaluation matrix
-> + §3 quick-win shortlist. Plan: walk systems 1–37 one at a time, polish + enhance each.
+> **START HERE (next session):** SESSION.md (RESUME HERE), then §2 evaluation matrix,
+> §3 quick-win shortlist, §3b brainstorm backlog (N1–N10). Plan: walk systems 1–37 one
+> at a time, polish + enhance each; then work §3b phases A→B→C.
 
 How to read: **C/E** = effort (S/M/L) · **I/W** = impact (H/M/L/HIGH/MED/LOW) · 🟢 solid / 🟡 thin / 🔴 gap.
 **This file is the live roadmap** (~10 KB — safe to read whole). All superseded sections,
@@ -162,11 +163,46 @@ Enhancements are tagged **[E = effort S/M/L · I = impact H/M/L]**; ★ = quick 
 8. **#3+#6 gamepad** — one pass through Controls unlocks pad play [M·H]
 9. **#16 boss affixes (NG+)** — replayability, rides B6 [M·H]
 10. **#2 backup save slot** — cheap insurance for the save system [S·M]
+11. **N10 shield polish** — translucent bubble + rotating outline + hit pulse [S·M]★ (v18)
+12. **N5 death FX** — explosive death + sound (singularity variant optional) [S·H]★ (v18)
 
 ### Still-open roadmap items (pre-v17)
 - **G4** full 3-D conversion of everything · C L · W HIGH · open
 - **D2** live playtest sign-off · open
 - Ghost replay — parked (needs deterministic sim)
+
+## 3b. Brainstorm backlog — v18 (2026-12-14 night planning session)
+
+User brainstorms, organized. **Not census rows yet** — they graduate into §1/§2 when
+started. C = effort to change · I = impact. Design questions are listed on purpose —
+answer them at implementation time, not now.
+
+### Phase A — quick wins (slot in around the §3 walk)
+| ID | Idea | Systems / files | C·I | Notes |
+|---|---|---|---|---|
+| **N5** | **Death FX** — dying must read instantly: explosion burst + sound | #26/#27/#31 | **S·H**★ | Option: singularity variant — ship crumples into a collapsing black hole (rides #36 visual language); pick one or roll by region |
+| **N10** | **Shield polish** — near-full-transparency shield, rotating outline only, pulse ripple on hit | #8, `player.gd`, world3d proxy | **S·M**★ | Pair with #8 parry flash so the window is legible; pulse = scale+alpha spike on absorb |
+| **N8a** | **Sigil bloom scale-down** — player-facing sigil explosion is too big | `world3d.sigil_bloom()`, main.gd pickup/kill ceremonies | **S·M** | Shrink + fade faster; keep boss-kill ceremony large (it's the payoff) |
+
+### Phase B — content expansion
+| ID | Idea | Systems / files | C·I | Notes |
+|---|---|---|---|---|
+| **N1** | **Full musical score** — emotional multi-movement score (Moonlight-Sonata-class feel) that escalates with skill/level; need a library of MIDI samples to test against | #32/#33, `music.gd`, `assets/music/`, `tools/gen_music.py` | **L·H** | Pipeline exists (numpy event-grid composer + WAV stems + heat layers). Sub-steps: (a) spike — MIDI→event-grid renderer (pretty_midi/mido) + public-domain corpus (Musopen has Moonlight Sonata et al.); (b) score v1 for region 0, handmade quality; (c) skill-adaptive intensity riding #33 heat; (d) boss themes v2. User estimate M·H — rated L·H at full scope, but (a) is an S spike that de-risks everything |
+| **N2** | **Boss↔enemy cycle** — every enemy can become a boss; beaten bosses return as enemies once bosses start appearing | #16/#17, `boss_base.gd`, `spawn_director.gd`, Meta flag | **M·H** | Promotion: elites fed essence / long-survivors promote to mini-boss (affix glow, rides #16 NG+ affixes). Demotion: a boss killed once re-spawns later as its elite enemy variant. Persist `meta.bosses_killed`. Design Qs: promote trigger? does a demoted boss keep one phase pattern as its "tell"? |
+| **N3** | **Living skies** — many new background types, and motion: nebulae drift/pulse instead of sitting static | #28, `background_generator.gd` | **M·H** | New generator families per level/region (aurora curtains, pulsar sweep, crystal field, ion storm…); slow parallax drift + shader pulse so the sky breathes. Region identity (L1 palette) is the anchor |
+| **N4** | **Arena motion + themes** — floor flows forward at wave-wall/enemy scroll speed; different arena texturing per level | #25/#26/#28, `world3d.gd` floor | **M·H** | Scroll rate slaved to wall speed; must stay coherent under chrono/bullet-time (#10). Per-level texture theme table (granite/metal exist — add families) |
+| **N8b** | **Per-boss sigil designs** — one shared flower-of-life rig today; give each boss its own sacred-geometry motif | #16, `world3d.gd` (`_flower_data` L1761, rig L1343+) | **M·M–H** | Motif table beside `_flower_data`: golden spiral, Metatron's cube, Leo, Big Dipper, etc. Fuel-cell glyphs are already per-weapon (S10) — extend the same table to rigs |
+| **N9** | **Ship choice** — multiple fractal hulls, pick at run start | new hangar flow (#30), `world3d.gd`/`fx3d.gd` meshes, Meta field | **M·H** | Same faceted-mesh family, different fractal silhouettes; junk-tolerant save restore rule applies |
+
+### Phase C — systems pass (deliberately AFTER content grows — user's call: balance/AI now would just get rebalanced again)
+| ID | Idea | Systems / files | C·I | Notes |
+|---|---|---|---|---|
+| **N6** | **Weapon balance pass** — data-driven DPS/TTK table across 4 fire modes + 8 boss weapons | #7, `game_constants.gd` | M·H | Wait for N2 (boss-as-enemy changes enemy HP budgets) and #24 sink |
+| **N7** | **Enemy AI enhancement** — per-archetype tactics: flanking, focus-fire, retreat-when-hurt, formation sense | #15/#17/#19 | M·H | Builds on the B3/B15 archetype scripts; elite AI tiers ride N2 promotion |
+
+**Suggested order once we exit planning:** finish §3 walk items 3–10 (#8 parry first) and
+Phase A interleaved → Phase B in the order N5-done, N10, N8a, N1-spike, N3, N4, N2, N9,
+N8b → Phase C last.
 
 ## 4. Verify — how testing is done (read before writing any test)
 Headless capture per `SESSION.md` (`_cap.gd` + `--script`), PNG ≈190KB+ = real render. All scripts parse clean before a capture run.

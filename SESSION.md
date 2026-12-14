@@ -15,9 +15,14 @@ Read this first after a context reset. Everything older lives in `docs/HISTORY.m
   - Test-side lessons: GDScript `yes()` → `check()`; parse-time `Game.` refs poison -s
     compile (get node at runtime); GDScript has no `%g`; bare Node2D in `enemies` breaks
     `step_game`; `cos(260.0)` is radians; const can't call `cos()` (use literal).
-- **Next (quick-win shortlist order):** #8 perfect-deflect parry, then #12 level-up
-  choice card. Optional: visual capture of the 3 new kinds side-by-side (needs windowed
-  Godot, not headless) + in-game eyeball.
+- **PLANNING DONE (v18): user brainstorm captured as ROADMAP §3b backlog N1–N10**
+  (Phase A quick: N5 death FX, N10 shield polish, N8a sigil bloom shrink · Phase B
+  content: N1 full musical score (MIDI/Musopen spike via tools/gen_music.py pipeline),
+  N2 boss↔enemy promotion cycle, N3 living skies, N4 arena motion+themes, N8b per-boss
+  sigils, N9 ship choice · Phase C after content: N6 weapon balance, N7 enemy AI).
+- **Next:** #8 perfect-deflect parry (first §3 quick-win), then Phase A. Optional:
+  visual capture of the 3 new B15 kinds side-by-side (needs windowed Godot) + in-game
+  eyeball.
 - The roadmap is now a **per-system evaluation matrix** (ROADMAP §2) covering systems 1–37
   with complexity ratings and effort/impact-tagged enhancements, plus a **quick-win
   shortlist** (§3). User's plan: walk 1–37 slowly, polish + enhance each system one at
