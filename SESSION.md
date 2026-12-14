@@ -3,7 +3,7 @@ Last updated: 2026-12-14 (Phase A complete: N5 death FX + N10 shield polish + N8
 Read this first after a context reset. Everything older lives in `docs/HISTORY.md` + git log.
 
 ## RESUME HERE
-- **PHASE A QUICK-WINS DONE (this commit): N5 + N10 + N8a.**
+- **PHASE A QUICK-WINS DONE (committed ff03c84): N5 + N10 + N8a.**
   - **N5 death FX** — dying now reads instantly and rolls by region: `death_is_singular(region)`
     (odd = singularity) in main.gd dispatches `_death_blast` (classic hull burst: triple shockwave
     rings, sparks, 40 particles, flash/shake/hit-stop/bloom) or `_death_collapse` (unfold groan,
@@ -27,7 +27,10 @@ Read this first after a context reset. Everything older lives in `docs/HISTORY.m
   - **Tests:** new `tests/_test_n5_n10.gd` — 21 checks (region roll, ship_death stream+dict,
     PARRY_WIN_3D, pw_heat 1/0.5/0, two rig rings, collapse queue→retire→done, pulse spike/decay)
     — green; `_test_s10` +3 N8a pins; `_test_audio`/`_test_sfxvar` dict pins 19→20.
-    Full 47-suite sweep green.
+    Sweep: 46/46 `-s` suites green (`_test_nebulae` save_png headless error = known benign).
+    **`_test_driver.gd` is NOT a `-s` test** — it hangs forever under `-s`; run it via the
+    scene runner `res://tests/_driver_run.tscn` instead (verified green: T1–T6 ALL DONE).
+    Any future sweep loop must exclude `_test_driver` or timeout each suite.
   - **Test-side lessons:** headless frame delta is tiny (~0.007 s) — a 0.6 s rig lives ~90+
     frames, so POLL for retirement instead of fixed `wait_frames`; world3d.gd continuation lines
     mix tabs + alignment spaces — `repr()` the anchor bytes before writing any batch replace;
