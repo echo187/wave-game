@@ -64,6 +64,52 @@ static func boom(p: float = 1.0) -> AudioStreamWAV:
 		out[i] = lp * pow(1.0 - t, 2.2) * 1.4
 	return _stream(out)
 
+# Singularity unfold (#36): a low gravitational groan — detuned sub sines
+# sweeping 110->30 Hz under a swelling, slowly-decaying filtered-noise bed.
+static func hole(p: float = 1.0) -> AudioStreamWAV:
+	var n := int(RATE * 1.5)
+	var out := PackedFloat32Array()
+	out.resize(n)
+	var ph1 := 0.0
+	var ph2 := 0.0
+	var lp := 0.0
+	for i in n:
+		var t := float(i) / float(n)
+		var freq := lerpf(110.0 * p, 30.0 * p, t * t)  # sags faster near the end
+		ph1 += TAU * freq / float(RATE)
+		ph2 += TAU * freq * 1.007 / float(RATE)        # detune -> slow beating
+		var x := randf_range(-1.0, 1.0)
+		var fc := lerpf(90.0 * p, 420.0 * p, t)         # noise bed opens up
+		var a := 1.0 - exp(-TAU * fc / float(RATE))
+		lp += a * (x - lp)
+		var trem := 0.75 + 0.25 * sin(TAU * 6.5 * t)
+		var env := minf(t * 6.0, 1.0) * (1.0 - t)
+		out[i] = ((sin(ph1) + sin(ph2)) * 0.5 * trem + lp * 0.55 * t) * env * 1.2
+	return _stream(out)
+
+# Singularity collapse (#36): short reverse-suck — rising pitched noise gulp
+# that cuts to a soft low thump.
+static func hole_collapse(p: float = 1.0) -> AudioStreamWAV:
+	var n := int(RATE * 0.5)
+	var out := PackedFloat32Array()
+	out.resize(n)
+	var lp := 0.0
+	var ph := 0.0
+	for i in n:
+		var t := float(i) / float(n)
+		var x := randf_range(-1.0, 1.0)
+		var fc := lerpf(200.0 * p, 2400.0 * p, t * t)   # gulp opens upward
+		var a := 1.0 - exp(-TAU * fc / float(RATE))
+		lp += a * (x - lp)
+		var freq := lerpf(70.0 * p, 190.0 * p, t)
+		ph += TAU * freq / float(RATE)
+		var gulp := lp * t * (1.0 - t) * 2.2
+		var thump := 0.0
+		if t > 0.82:                                     # closing thud
+			thump = sin(ph * 0.35) * (t - 0.82) / 0.18 * 0.5
+		out[i] = (gulp * (1.0 if t <= 0.82 else 0.0) + thump) * 0.9
+	return _stream(out)
+
 # Wall break: short noise crack + high tick
 static func break_hit(p: float = 1.0) -> AudioStreamWAV:
 	var n := int(RATE * 0.09)

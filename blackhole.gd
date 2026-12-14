@@ -40,6 +40,13 @@ func _physics_process(delta: float) -> void:
 		var d := to_c.length()
 		if d < 1.0 or d > PULL_R:
 			continue
+		# #36 flee-AI: ships panic and swim outward against the flow — struggle
+		# peaks near the core (net force stays inward, so everything still falls in)
+		var panic := clampf((CORE_R * 3.0 - d) / (CORE_R * 2.0), 0.0, 1.0)
+		e.position -= to_c / d * (PULL * 0.55 * panic) * delta
+		# struggle wobble: a little tangential jitter so they look like they're fighting
+		var wob := sin(spin * 11.0 + float(e.get_instance_id() % 97)) * 0.9 * panic
+		e.position += to_c.orthogonal() / d * wob * 60.0 * delta
 		e.position += to_c / d * (PULL * (1.2 - d / PULL_R)) * delta
 		if d < CORE_R:
 			var was: bool = e.active

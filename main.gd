@@ -337,6 +337,8 @@ func _ready() -> void:
 		"essence": Sfx.essence(),
 		"combo": Sfx.combo(),
 		"enemy_shot": Sfx.enemy_shot(),
+		"hole": Sfx.hole(),                # #36: singularity unfold groan
+		"hole_collapse": Sfx.hole_collapse(),  # #36: collapse gulp + thump
 	}
 	for k in defs:
 		var sp := AudioStreamPlayer.new()
@@ -2917,7 +2919,7 @@ func spawn_blackhole(pos: Vector2) -> void:
 	add_world(bh)
 	blackholes.append(bh)
 	spawn_ring(pos, Color(0.6, 0.35, 1.0), 24.0)
-	play_sound("dash")
+	play_sound("hole")  # #36: gravitational groan on unfold
 
 func _pow_burst(pos: Vector2, m: int) -> void:
 	# 1) vaporise ALL enemy fire, wherever it is
@@ -3892,6 +3894,7 @@ func step_game() -> void:
 	# Black holes: self-driven (blackhole.gd); reap the collapsed ones here
 	for bh in blackholes.duplicate():
 		if not bh.active:
+			play_sound("hole_collapse")  # #36: audible collapse
 			blackholes.erase(bh)
 	# Essence shards: drift, magnet pull, collect
 	for s in shards.duplicate():

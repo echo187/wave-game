@@ -3,6 +3,10 @@ Last updated: 2026-12-14 (docs consolidation: ROADMAP v17.1 matrix, archive in `
 Read this first after a context reset. Everything older lives in `docs/HISTORY.md` + git log.
 
 ## RESUME HERE
+- **IN FLIGHT (WIP, untested):** #36 black hole polish — `Sfx.hole()` + `Sfx.hole_collapse()`
+  synths added to sfx.gd, registered in main.gd defs, spawn plays "hole", reap plays
+  "hole_collapse"; flee-AI (panic struggle + tangential wobble) added to blackhole.gd.
+  **First task: run the test sweep (`run_test.bat`) + eyeball a capture, then commit as done.**
 - The roadmap is now a **per-system evaluation matrix** (ROADMAP §2) covering systems 1–37
   with complexity ratings and effort/impact-tagged enhancements, plus a **quick-win
   shortlist** (§3). User's plan: walk 1–37 slowly, polish + enhance each system one at
