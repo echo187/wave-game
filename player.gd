@@ -79,6 +79,32 @@ const HOP_PX := 75.0        # apex height in arena px (visual lift only)
 var air_t := 0.0            # seconds of air left (>0 = airborne)
 var air_cd := 0.0           # seconds until the next hop is allowed
 var air_landed := false     # one-step flag for main's landing FX
+# --- THRUSTER HOVER + SLAM (2026-12-14 part 2, user ask): a second SPACE
+# press mid-hop either SLAMS (quick double-tap within SLAM_WINDOW, or any
+# press while hovering — cuts the thruster and dives) or starts the
+# THRUSTER: sustained hover on a gauge until it runs out. air_h is the one
+# source of truth for visual height now (hop arc, hover, cut and slam all
+# feed it); the 2-D sim position still never moves.
+const THRUST_MAX := 100.0    # gauge capacity (arbitrary units)
+const THRUST_DRAIN := 55.0   # units/sec while hovering (~1.8 s of flight)
+const THRUST_REGEN := 30.0   # units/sec refilled while grounded
+const THRUST_MIN := 20.0     # gauge needed to ignite the thruster
+const SLAM_WINDOW := 0.28    # s after takeoff where a 2nd tap is a SLAM
+const SLAM_SPEED := 620.0    # px/s slam descent
+const SLAM_R := 150.0        # landing shockwave radius (main reads this)
+const CUT_SPEED := 220.0     # px/s gentle descent when the gauge runs dry
+var thrust_gauge := THRUST_MAX
+var thrusting := false       # hovering: height pinned at HOP_PX, gauge burning
+var cutting := false         # gauge ran out: easing back down
+var slam_falling := false    # slam dive in progress
+var air_h := 0.0             # current visual lift in px (entity_visual reads this)
+var hop_age := 0.0           # seconds since takeoff (drives the slam window)
+var slam_landed := false     # one-step flag: main applies the impact + damage
+# thrust_press() return codes (main routes FX from these)
+const TEV_NONE := 0
+const TEV_HOP := 1
+const TEV_THRUST := 2
+const TEV_SLAM := 3
 var xp := 0
 var level := 1
 var xp_to_next := 60
@@ -255,11 +281,42 @@ func update() -> void:
 		air_cd -= 1.0 / 60.0   # update() runs on the fixed 1/60 step
 		if air_cd < 0.0:
 			air_cd = 0.0
-	if air_t > 0.0:
+	# --- thruster state machine (hop arc | hover | cut | slam) ---
+	if thrusting:
+		air_t = AIR_TIME          # hover pins the hop window open
+		hop_age += 1.0 / 60.0
+		thrust_gauge -= THRUST_DRAIN / 60.0
+		air_h = minf(air_h + 260.0 / 60.0, HOP_PX)
+		if thrust_gauge <= 0.0:
+			thrust_gauge = 0.0
+			thrusting = false
+			cutting = true        # fuel dry: ease back down
+			air_t = 0.0
+			air_cd = AIR_CD
+	elif slam_falling:
+		hop_age += 1.0 / 60.0
+		air_h -= SLAM_SPEED / 60.0
+		if air_h <= 0.0:
+			air_h = 0.0
+			slam_falling = false
+			slam_landed = true
+	elif cutting:
+		air_h -= CUT_SPEED / 60.0
+		if air_h <= 0.0:
+			air_h = 0.0
+			cutting = false
+			air_landed = true
+	elif air_t > 0.0:
 		air_t -= 1.0 / 60.0
+		hop_age += 1.0 / 60.0
+		air_h = jump_height(air_t)
 		if air_t <= 0.0:
 			air_t = 0.0
+			air_h = 0.0
 			air_landed = true
+	# gauge refills whenever the hull is on the deck
+	if not thrusting and not slam_falling and air_h <= 0.0:
+		thrust_gauge = minf(THRUST_MAX, thrust_gauge + THRUST_REGEN / 60.0)
 	if speed_boost > 0:
 		speed_boost -= 1
 	# B11: overshield bleeds one point per 6 s without a refresh
@@ -501,15 +558,47 @@ func _draw() -> void:
 # untouched by spin + bank.
 # --- thruster jump API (pure logic; main triggers the press + FX) ---
 func try_jump() -> bool:
-	if air_cd > 0.0 or air_t > 0.0:
+	if air_cd > 0.0 or air_t > 0.0 or air_h > 0.0:
 		return false
 	air_t = AIR_TIME
 	air_cd = AIR_CD
 	air_landed = false
+	hop_age = 0.0
+	return true
+
+# One SPACE press. Routes by state: on the deck it hops; in the air a
+# QUICK double-tap (<= SLAM_WINDOW) slams, any later tap ignites the
+# thruster hover; while hovering (or cutting down from a failed start) a
+# press slams. Returns TEV_* so main can pick FX.
+func thrust_press() -> int:
+	if thrusting:
+		return TEV_SLAM if try_slam() else TEV_NONE
+	if air_h > 0.0:
+		if slam_falling:
+			return TEV_NONE
+		if hop_age <= SLAM_WINDOW:
+			return TEV_SLAM if try_slam() else TEV_NONE
+		if thrust_gauge >= THRUST_MIN:
+			thrusting = true
+			return TEV_THRUST
+		return TEV_NONE
+	if air_cd > 0.0:
+		return TEV_NONE
+	return TEV_HOP if try_jump() else TEV_NONE
+
+# Cancel whatever is keeping us up and dive. Only legal off the deck.
+func try_slam() -> bool:
+	if air_h <= 0.0 or slam_falling:
+		return false
+	thrusting = false
+	cutting = false
+	air_t = 0.0
+	hop_age = 0.0
+	slam_falling = true
 	return true
 
 func airborne() -> bool:
-	return air_t > 0.0
+	return air_t > 0.0 or air_h > 0.0
 
 # Hop arc, pure: 0 at takeoff and landing, HOP_PX at mid-air. Takes the
 # REMAINING air time so entity_visual can call it with air_t directly.
@@ -524,10 +613,10 @@ func entity_visual() -> Dictionary:
 	var roll := spin_phase * 0.35 + clampf(lat, -1.0, 1.0) * 0.4
 	var basis := aim * Basis(Vector3.UP, roll)
 	var v := {"basis": basis, "col": ship_color(), "scale": 1.0}
-	if air_t > 0.0:
-		# thruster hop: lift the 3-D proxy through the shared entity_visual
-		# contract (P3 "off", arena px). The 2-D sim position never moves.
-		v["off"] = Vector3(0.0, jump_height(air_t), 0.0)
+	if air_h > 0.0:
+		# thruster hop / hover / slam: lift the 3-D proxy through the shared
+		# entity_visual contract (P3 "off", arena px). The 2-D sim never moves.
+		v["off"] = Vector3(0.0, air_h, 0.0)
 	return v
 
 func _tri(a: Vector2, b: Vector2, c: Vector2, col: Color, w: float) -> void:

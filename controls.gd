@@ -44,7 +44,7 @@ const PAGE := [
 	["move_left",  "MOVE LEFT",      "strafe / menu left"],
 	["move_right", "MOVE RIGHT",     "strafe / menu right"],
 	["boost",      "BOOST",          "hold while moving (SHIFT)"],
-	["thruster",   "THRUSTER JUMP",  "tap: air-hop - enemy fire slips under you"],
+	["thruster",   "THRUSTER",      "tap: hop - 2nd tap: hover - quick 2x tap: SLAM"],
 	["fire",       "FIRE / CHARGE",  "hold to charge, release to fire"],
 	["secondary",  "SECONDARY FIRE", "tap: volley · hold: charge shot (boss weapon)"],
 	["chrono",     "CHRONO",         "toggle bullet-time"],

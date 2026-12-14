@@ -1,6 +1,27 @@
 # Wave Game — Session State
-Last updated: 2026-12-14 (POW! powerup + thruster jump shipped; full sweep green; session wrap).
+Last updated: 2026-12-14 (thruster hover + slam shipped; HOP_PX now 75; commit b150509 + thrust commit).
 Read this first after a context reset.
+
+## THRUSTER HOVER + SLAM, 2026-12-14 (part 2)
+- **One SPACE press routes by state** via `player.thrust_press()` (returns
+  TEV_HOP/THRUST/SLAM/NONE; main.gd picks FX). On deck: hop. Mid-hop
+  **quick double-tap (<=0.28s) = SLAM**; any later tap = **thruster hover**
+  (sustained flight, gauge-funded). Press **while hovering = slam** (cuts
+  thruster, dives). Covers both readings of the ask.
+- **Gauge**: THRUST_MAX 100, drain 55/s (~1.8s flight), regen 30/s grounded,
+  min 20 to ignite. Fuel-out = gentle CUT descent (220 px/s) + normal
+  landing; slam = 620 px/s dive.
+- **Slam impact** (`_slam_impact` in main.gd): SLAM_R 150px shockwave —
+  fodder dies (shard, no loot chain, WaveWall excluded), bosses clip;
+  rings + shake + boom. FX: "SLAM!" toast, hover exhaust sparks, HUD
+  THRUSTER bar above the deflector strip (hud.gd, cyan/white-pulse/red-flash).
+- **air_h is now the single source of visual height** (hop arc, hover, cut,
+  slam all feed it); entity_visual + _hop_off (shield/phantoms) ride air_h.
+  airborne() = air_t>0 or air_h>0, so all four hit gates stay covered.
+  HOP_PX is 75 (wall-clear fix, b150509) — the stale "34" below is history.
+- **Tests**: new tests/_test_thrust.gd — 34 checks, 0 fails (state routing,
+  gauge drain/regen/min gate, cut vs slam landings, wiring). _test_powjump
+  25 OK, _check_hop3d fails=0 (rig_gap 0.0), _test_controls 51 OK.
 
 ## POW! + THRUSTER JUMP, 2026-12-14
 - **POW! burst powerup** (`_pow_burst` in main.gd, "pow" type in powerup.gd):

@@ -2871,6 +2871,34 @@ func _pow_burst(pos: Vector2, m: int) -> void:
 	if hud:
 		hud.pow_burst()
 
+# THRUSTER SLAM impact (2026-12-14 part 2): the dive lands as a shockwave.
+# Fodder in SLAM_R dies (paying a shard, no loot chain - same contract as
+# POW), bosses within reach clip for half bite. Rings + shake + boom.
+func _slam_impact(pos: Vector2) -> void:
+	for e in enemies.duplicate():
+		if e is WaveWall or not e.has_method("check_hit"):
+			continue
+		if e.position.distance_to(pos) > player.SLAM_R:
+			continue
+		var was: bool = e.active
+		e.check_hit(e.position)
+		if was and not e.active:
+			register_kill(10, e.position, Color(1.0, 0.7, 0.3))
+			spawn_ring(e.position, Color(1.0, 0.7, 0.3), 8.0)
+			spawn_shards(e.position, 1, 1)
+	for bs in [boss, boss2]:
+		if bs == null or not is_instance_valid(bs) or not bs.has_method("check_hit"):
+			continue
+		if bs.position.distance_to(pos) > player.SLAM_R + 120.0:
+			continue
+		for _k in maxi(1, int(player.SLAM_R / 75.0)):
+			bs.check_hit(bs.position)
+	spawn_ring(pos, Color(1.0, 0.7, 0.3), 17.0)
+	spawn_ring(pos, Color(1.0, 0.9, 0.6), 10.0)
+	spawn_sparks(pos, Color(1.0, 0.7, 0.3), 12)
+	add_shake(0.9)
+	play_sound("boom", 0.8)
+
 func spawn_shard(pos: Vector2, base_value: int) -> void:
 	var s := EssenceShard.new()
 	s.position = pos
@@ -2979,14 +3007,27 @@ func _process(delta: float) -> void:
 			Rec.note_run("phases_run")
 			play_sound("powerup")
 			show_toast("PHASE SHIFT", Color(0.75, 0.5, 1.0), 1.2)
-		# THRUSTER JUMP (SPACE, 2026-12-14): short air-hop that slips enemy
-		# fire; cooldown-gated. Sparks kick out behind the hull, the dash sting
-		# sells the burst.
-		if Controls.just_pressed("thruster") and player.try_jump():
-			play_sound("dash")
-			var thrust_dir := Vector2.from_angle(player.facing)
-			spawn_sparks_dir(player.position - thrust_dir * 16.0, Color(0.5, 0.9, 1.0), 8, -thrust_dir)
-			spawn_ring(player.position, Color(0.55, 0.9, 1.0), 10.0)
+		# THRUSTER JUMP / HOVER / SLAM (SPACE, 2026-12-14): one press routes by
+		# state - deck: hop; mid-hop quick double-tap: SLAM; later tap: sustain
+		# the thruster on its gauge; press while hovering: cut + slam.
+		if Controls.just_pressed("thruster"):
+			var tev: int = player.thrust_press()
+			if tev == player.TEV_HOP:
+				play_sound("dash")
+				var thrust_dir := Vector2.from_angle(player.facing)
+				spawn_sparks_dir(player.position - thrust_dir * 16.0, Color(0.5, 0.9, 1.0), 8, -thrust_dir)
+				spawn_ring(player.position, Color(0.55, 0.9, 1.0), 10.0)
+			elif tev == player.TEV_THRUST:
+				play_sound("dash")
+				spawn_ring(player.position, Color(0.4, 0.85, 1.0), 13.0)
+				show_toast("THRUSTER", Color(0.4, 0.85, 1.0), 0.7)
+			elif tev == player.TEV_SLAM:
+				play_sound("dash", 1.5)
+				spawn_sparks(player.position, Color(1.0, 0.7, 0.3), 8)
+				show_toast("SLAM!", Color(1.0, 0.7, 0.3), 0.7)
+		# hover exhaust: orange sparks streaming off the belly while thrusting
+		if player.thrusting and randf() < 0.55:
+			spawn_sparks(player.position + Vector2(0.0, 7.0), Color(1.0, 0.62, 0.22), 2)
 		# landing: one-shot ring + sparks when the hop touches back down
 		if player.air_landed:
 			player.air_landed = false
@@ -2995,6 +3036,10 @@ func _process(delta: float) -> void:
 			play_sound("hit", 0.5)
 			spawn_ring(player.position, Color(0.75, 0.5, 1.0), 12.0)
 			add_flash(Color(0.7, 0.5, 1.0), 0.25)
+		# slam landing: heavier - shockwave rings, shake, boom, AoE damage
+		if player.slam_landed:
+			player.slam_landed = false
+			_slam_impact(player.position)
 		if chrono_on and player.chrono <= 0.5:
 			chrono_on = false   # meter empty: auto-OFF
 		if chrono_on:
