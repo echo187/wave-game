@@ -278,6 +278,7 @@ func _process(delta: float) -> void:
 	_sync_flash_lights(delta)
 	_sync_particles()
 	_sync_ceremonies(delta)   # S9: sigil-bloom wave-clear ceremonies
+	_sync_collapses(delta)    # N5: ship-collapse singularity death rig
 	# region crossfade: dip alpha out, swap the photo, dip back in
 	if pending >= 0:
 		xfade = maxf(xfade - delta / 0.7, 0.0)
@@ -1824,6 +1825,7 @@ func _sigil_mat() -> StandardMaterial3D:
 # basis = Basis(UP, -facing), local -X maps to the facing direction because
 # arena +x -> world -x and arena +y(down) -> world -z (see arena_to_world).
 const PROJ_ARC_3D := 1.309   # mirror of player.PROJ_ARC (const, not cross-script)
+const PARRY_WIN_3D := 12.0  # mirror of player.PARRY_WINDOW (const, not cross-script)
 
 func _build_shield_rig() -> Dictionary:
 	var rig := Node3D.new()
@@ -1868,8 +1870,26 @@ func _build_shield_rig() -> Dictionary:
 	orb.material_override = om
 	orb.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	rig.add_child(orb)
+	var out_rings: Array = []
+	# N10: rotating outline — the bubble goes near-transparent, so TWO thin
+	# edge-cage rings carry the shape: slow precession on tilted planes (same
+	# wire language as the bulwark rings), brightness tracks shield fill, and
+	# the hit pulse spikes scale + emission (see _update_shield_rig).
+	var rv: Array = []
+	var re: Array = []
+	for i in 48:
+		var ra := TAU * float(i) / 48.0
+		rv.append(Vector3(cos(ra), sin(ra), 0.0))
+		re.append([i, (i + 1) % 48])
+	var rcols := [Color(0.55, 0.82, 1.0), Color(0.72, 0.58, 1.0)]
+	for i in 2:
+		var r := MeshInstance3D.new()
+		r.mesh = _edge_cage(rv, re, rcols[i])
+		r.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		rig.add_child(r)
+		out_rings.append(r)
 	return {"root": rig, "bub": bub, "df": df, "orb": orb,
-			"bm": bm, "dm": dm, "om": om}
+			"bm": bm, "dm": dm, "om": om, "rings": out_rings}
 
 # R6: PHANTOM RIG - two translucent violet ship duplicates flanking the player
 # while phase shift burns down. Same story as the shield rig: floor mode samples
@@ -2005,6 +2025,13 @@ func _hop_off(n: Node2D) -> Vector3:
 		return v.get("off", Vector3.ZERO) * FLOOR_S
 	return Vector3.ZERO
 
+func pw_heat(n: Node2D) -> float:
+	# N10 x #8: 1 at the raise edge, cooling to 0 across the window (mirror of
+	# the 2-D white-hot ramp; parry_age is frame-counted on the fixed step)
+	if not n.has_method("parry_active"):
+		return 0.0
+	return clampf(1.0 - float(n.get("parry_age")) / PARRY_WIN_3D, 0.0, 1.0)
+
 func _update_shield_rig(n: Node2D, s: Dictionary) -> void:
 	var t := float(Time.get_ticks_msec()) * 0.001
 	var rig: Node3D = s["root"]
@@ -2015,11 +2042,14 @@ func _update_shield_rig(n: Node2D, s: Dictionary) -> void:
 	# hull height, with the alpha floor raised - the shell was too faint.
 	var bub: MeshInstance3D = s["bub"]
 	var shf := float(n.shield_hp) / float(maxi(1, n.shield_max))
+	# N10: the hit pulse — 1 -> 0 after any shield take; spikes bubble scale +
+	# alpha and flashes the outline rings (the "pulse ripple on hit")
+	var pulse := float(n.get("shield_pulse_t")) if n.get("shield_pulse_t") != null else 0.0
 	bub.visible = shf > 0.0
 	if bub.visible:
 		# F5: 0.38 on the now-normalised (diameter-2.0) ico = 0.76-wide bubble,
 		# a snug hull around the 0.6-wide ship proxy (F4's was ~3x the ship).
-		bub.scale = Vector3.ONE * (0.38 * (1.0 + 0.04 * sin(t * 2.2)))
+		bub.scale = Vector3.ONE * (0.38 * (1.0 + 0.04 * sin(t * 2.2)) * (1.0 + 0.10 * pulse))
 		bub.position = Vector3(0.0, 0.10, 0.0)
 		var bc: Color = n.ship_color() if n.has_method("ship_color") else Color(0.4, 0.85, 1.0)
 		bc = bc.lerp(Color.WHITE, 0.35)  # the floor is cyan too: a pure ship-hue
@@ -2029,7 +2059,8 @@ func _update_shield_rig(n: Node2D, s: Dictionary) -> void:
 		# effective), and bloom multiplies whatever emission adds - so per-wall
 		# alpha and emission both stay very low; the specular glint + rim
 		# contrast carry the sphere shape, not the opacity.
-		bm.albedo_color = Color(bc.r, bc.g, bc.b, clampf(0.06 + 0.07 * shf + 0.02 * sin(t * 3.0), 0.0, 0.15))
+		# N10: near-transparent shell — the rotating outline carries the shape now
+		bm.albedo_color = Color(bc.r, bc.g, bc.b, clampf(0.03 + 0.04 * shf + 0.015 * sin(t * 3.0) + 0.12 * pulse, 0.0, 0.25))
 		bm.emission = bc
 	# deflector: hold-RMB frontal wall; amber -> flashing red as it empties
 	var df: MeshInstance3D = s["df"]
@@ -2040,9 +2071,33 @@ func _update_shield_rig(n: Node2D, s: Dictionary) -> void:
 		var dc := Color(1.0, 0.78, 0.3)
 		if pf < 0.25:
 			dc = dc.lerp(Color(1.0, 0.25, 0.2), 0.5 + 0.5 * sin(t * 22.0))
+		# N10 x #8: floor mode samples bg3d_vp only — the 2-D white-hot arc and halo
+		# never render, so the parry-window tell rides the wall itself: white-hot
+		# while the raise-flash window is open, amber once it shuts.
+		var pw := n.has_method("parry_active") and bool(n.parry_active())
+		if pw:
+			dc = dc.lerp(Color(1.0, 1.0, 1.0), 0.55 + 0.4 * pw_heat(n))
 		var dm: StandardMaterial3D = s["dm"]
-		dm.albedo_color = Color(dc.r, dc.g, dc.b, 0.26 + 0.32 * pf)
+		dm.albedo_color = Color(dc.r, dc.g, dc.b, clampf(0.26 + 0.32 * pf + 0.20 * pulse, 0.0, 0.9))
 		dm.emission = dm.albedo_color
+		dm.emission_energy_multiplier = 1.7 if pw else (1.0 + 1.5 * pulse)
+	# N10: the rotating outline — two precessing edge-cage rings at hull height;
+	# they brighten with shield fill and spike on the hit pulse. Visible while
+	# the aegis holds (the pulse keeps them lit ~1 s through the last pip).
+	var rings: Array = s.get("rings", [])
+	for i in rings.size():
+		var r: MeshInstance3D = rings[i]
+		r.visible = shf > 0.0 or pulse > 0.0
+		if not r.visible:
+			continue
+		var tilt := (1.15 + 0.22 * sin(t * 0.40)) if i == 0 else (-0.75 + 0.20 * cos(t * 0.31))
+		var spin := t * 0.55 if i == 0 else -t * 0.38
+		r.basis = Basis(Vector3.RIGHT, tilt) * Basis(Vector3.UP, spin)
+		r.position = Vector3(0.0, 0.10, 0.0)
+		r.scale = Vector3.ONE * ((0.36 + 0.08 * float(i)) * (1.0 + 0.10 * pulse))
+		var rm := r.mesh.surface_get_material(0) as StandardMaterial3D
+		if rm != null:
+			rm.emission_energy_multiplier = (0.6 + 0.7 * shf) * (1.0 + 3.0 * pulse)
 	# charge orb: grows at the nose while the secondary charge builds
 	var orb: MeshInstance3D = s["orb"]
 	var ch: bool = bool(n.get("charging")) and float(n.get("charge")) > 0.02
@@ -2318,7 +2373,7 @@ const CER_MAX := 3           # concurrent cap: duo bosses + a fast re-kill
 var _ceremonies: Array = []  # {"rig", "mats", "tilt", "ang", "t"}
 
 func sigil_bloom(pos: Vector2, col: Color, wid: String = "",
-		 scl := 1.0, dur := CER_DUR) -> void:
+		 scl := 1.0, dur := CER_DUR, fast := false) -> void:
 	if _ceremonies.size() >= CER_MAX:
 		return
 	var rig := Node3D.new()
@@ -2351,12 +2406,14 @@ func sigil_bloom(pos: Vector2, col: Color, wid: String = "",
 		(m as StandardMaterial3D).albedo_color = Color(col.r, col.g, col.b, 0.0)
 		(m as StandardMaterial3D).emission = col
 	_ceremonies.append({"rig": rig, "mats": mats, "tilt": tilt, "ang": 0.0,
-			"t": 0.0, "scl": scl, "dur": dur})
+			"t": 0.0, "scl": scl, "dur": dur, "fast": fast})
 
 # S10: the level-UP moment gets the same dissolve-to-sigil language at pickup
 # scale - a small, short bloom at the ship instead of the boss-kill giant.
 func levelup_bloom(pos: Vector2, col: Color) -> void:
-	sigil_bloom(pos, col, "", 0.45, 1.15)
+	# N8a: shrunk 0.45/1.15 -> 0.28/0.8 + flagged fast-fade — the level-up pop
+	# was competing with the wave-clear ceremony; it should snap, not bloom.
+	sigil_bloom(pos, col, "", 0.28, 0.8, true)
 
 func _sync_ceremonies(delta: float) -> void:
 	var i := _ceremonies.size() - 1
@@ -2376,8 +2433,10 @@ func _sync_ceremonies(delta: float) -> void:
 		rig.scale = Vector3.ONE * lerpf(0.15, 2.4, ease) * scl
 		c["ang"] = float(c["ang"]) + delta * (2.6 - 1.8 * k)
 		rig.basis = Basis(Vector3.UP, float(c["ang"])) * (c["tilt"] as Basis)
-		# alpha in fast (first 15%), out over the back half
-		var a := minf(k / 0.15, 1.0) * clampf(1.0 - (k - 0.5) / 0.5, 0.0, 1.0)
+		# alpha in fast (first 15%), out over the back half — N8a: a flagged
+		# small bloom (level-up) starts fading at 30% so it snaps away quicker
+		var fs := 0.3 if bool(c.get("fast", false)) else 0.5
+		var a := minf(k / 0.15, 1.0) * clampf(1.0 - (k - fs) / (1.0 - fs), 0.0, 1.0)
 		for m in c["mats"]:
 			var sm: StandardMaterial3D = m
 			sm.albedo_color.a = 0.85 * a
@@ -2385,6 +2444,92 @@ func _sync_ceremonies(delta: float) -> void:
 		if k >= 1.0:
 			rig.queue_free()
 			_ceremonies.remove_at(i)
+		i -= 1
+
+# ============================================================
+# N5: SHIP-COLLAPSE singularity death rig — the odd-region death variant.
+# The ship crumples into a collapsing black hole, riding the #36 black-hole
+# visual language: a pure-dark event-horizon core with two bright violet
+# accretion rims that wind up as the hole closes. Real-time driven from
+# _process like the ceremonies; when the rig retires it fires `done`
+# (main's implosion burst + sound). Standalone root (freed by us).
+# ============================================================
+const COLLAPSE_DUR := 0.6
+var _collapses: Array = []  # {"rig", "core", "rims", "cm", "rmats", "t", "dur", "ang", "done"}
+
+func ship_collapse(pos: Vector2, done: Callable = Callable()) -> void:
+	var rig := Node3D.new()
+	add_child(rig)
+	# event-horizon core: unshaded near-black sphere, fades in fast
+	var core := MeshInstance3D.new()
+	var sm := SphereMesh.new()
+	sm.radius = 0.5
+	sm.height = 1.0
+	sm.radial_segments = 24
+	sm.rings = 16
+	core.mesh = sm
+	core.scale = Vector3.ONE * 0.55
+	var cm := StandardMaterial3D.new()
+	cm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	cm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	cm.albedo_color = Color(0.01, 0.0, 0.02, 0.0)
+	core.material_override = cm
+	core.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	rig.add_child(core)
+	# accretion rims: two violet edge-cage rings (same wire language as the
+	# bulwark shield rings), spun fast as the hole closes
+	var rv: Array = []
+	var re: Array = []
+	for i in 48:
+		var ra := TAU * float(i) / 48.0
+		rv.append(Vector3(cos(ra), sin(ra), 0.0))
+		re.append([i, (i + 1) % 48])
+	var rims: Array = []
+	var rmats: Array = []
+	var rcols := [Color(0.75, 0.5, 1.0), Color(0.55, 0.35, 1.0)]
+	for i in 2:
+		var r := MeshInstance3D.new()
+		r.mesh = _edge_cage(rv, re, rcols[i])
+		r.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		rig.add_child(r)
+		rims.append(r)
+		rmats.append(r.mesh.surface_get_material(0))
+	rig.global_position = arena_to_world(pos) + Vector3.UP * (FLOOR_LIFT + 0.10)
+	_collapses.append({"rig": rig, "core": core, "rims": rims, "cm": cm,
+				"rmats": rmats, "t": 0.0, "dur": COLLAPSE_DUR, "ang": 0.0,
+				"done": done})
+
+func _sync_collapses(delta: float) -> void:
+	var i := _collapses.size() - 1
+	while i >= 0:
+		var c: Dictionary = _collapses[i]
+		var rig: Node3D = c["rig"]
+		if not is_instance_valid(rig):
+			_collapses.remove_at(i)   # world torn down: no implosion, just clean
+			i -= 1
+			continue
+		c["t"] = float(c["t"]) + delta
+		var k := clampf(float(c["t"]) / float(c["dur"]), 0.0, 1.0)
+		# crumple: the scale falls fast (ease-in) while the rims wind up
+		rig.scale = Vector3.ONE * lerpf(0.55, 0.03, pow(k, 1.7))
+		c["ang"] = float(c["ang"]) + delta * (5.0 + 40.0 * k)
+		var rims: Array = c["rims"]
+		(rims[0] as MeshInstance3D).basis = Basis(Vector3.RIGHT, 1.2) * Basis(Vector3.UP, float(c["ang"]))
+		(rims[1] as MeshInstance3D).basis = Basis(Vector3.RIGHT, -0.8) * Basis(Vector3.UP, -float(c["ang"]) * 0.7)
+		# core fades in over the first ~18%; rims hold bright until the last 30%
+		var cm: StandardMaterial3D = c["cm"]
+		cm.albedo_color.a = minf(k / 0.18, 1.0) * 0.97
+		var ra := 0.9 * clampf(1.0 - maxf(k - 0.7, 0.0) / 0.3, 0.0, 1.0)
+		for m in c["rmats"]:
+			var rm: StandardMaterial3D = m
+			if rm != null:
+				rm.emission_energy_multiplier = 1.2 + 1.6 * (0.4 + 0.6 * ra)
+		if k >= 1.0:
+			var done: Callable = c.get("done", Callable())
+			if done.is_valid():
+				done.call()
+			rig.queue_free()
+			_collapses.remove_at(i)
 		i -= 1
 
 # P3: bulwark shield-ring rig — two tilted wire rings orbiting the tank. The

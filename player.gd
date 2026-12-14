@@ -24,9 +24,11 @@ func shield_absorb() -> bool:
 	if overshield > 0:
 		overshield -= 1
 		overshield_decay = 0
+		shield_pulse_t = 1.0   # N10: the rig pulse-ripples on any take
 		return true
 	if shield_hp > 0:
 		shield_hp -= 1
+		shield_pulse_t = 1.0   # N10: ditto
 		return true
 	return false
 
@@ -64,6 +66,12 @@ const PARRY_WINDOW := 12
 var parry_age := 100000.0   # frames since the arc went up (huge = window shut)
 var shield_was_up := false  # rising-edge detector feeding parry_age
 var parry_flash := 0.0      # 1 -> 0 visual burst after a perfect parry (main sets)
+# N10: shield hit pulse — set to 1.0 by ANY shield take (overshield, pip, or a
+# deflector catch) and faded on the fixed step. The world3d rig spikes bubble
+# scale + alpha and flashes the outline rings with it (the "pulse ripple on
+# hit"); the 2-D shield ring brightens and snaps an expanding ripple arc.
+var shield_pulse_t := 0.0
+const SHIELD_PULSE_DECAY := 0.08   # ~12 fixed steps to fully fade
 var weapon_level := 1
 var invuln := 0
 var invincible := 0
@@ -232,6 +240,7 @@ func try_deflect(from_pos: Vector2, perfect: bool = false) -> bool:
 	if not perfect:
 		proj_hp -= 1
 		proj_recharge = 0
+	shield_pulse_t = 1.0   # N10: a deflector catch pulse-ripples the rig too
 	return true
 
 # --- T1: loadout-driven stat multipliers (single source of truth for mods) ---
@@ -382,6 +391,7 @@ func update() -> void:
 		parry_age = 100000.0
 	shield_was_up = up_now
 	parry_flash = maxf(parry_flash - 0.1, 0.0)
+	shield_pulse_t = maxf(shield_pulse_t - SHIELD_PULSE_DECAY, 0.0)   # N10
 	# --- stamina regen (B5: gated on a 0.5 s breather — see stamina_idle) ---
 	if stamina < stamina_max and stamina_idle >= STAMINA_REGEN_DELAY:
 		stamina = minf(stamina_max, stamina + 0.6)
@@ -534,11 +544,14 @@ func _draw() -> void:
 	engw.a = 0.2
 	draw_circle(tail_c, eng_r * 1.8, engw)
 	draw_circle(tail_c, eng_r, eng)
-	# shield ring
+	# shield ring (N10: the absorb pulse brightens it + snaps an outward ripple)
 	if shield_hp > 0:
 		var scol := Color(0.0, (100.0 + shield_hp * 40.0) / 255.0, 1.0)
-		scol.a = 0.5 + 0.2 * sin(t * 3.0)
-		draw_arc(off, 40.0, 0.0, TAU, 48, scol, 2.0)
+		scol.a = clampf(0.5 + 0.2 * sin(t * 3.0) + 0.3 * shield_pulse_t, 0.0, 1.0)
+		draw_arc(off, 40.0, 0.0, TAU, 48, scol, 2.0 + 2.0 * shield_pulse_t)
+	if shield_pulse_t > 0.0:
+		var rip := Color(0.6, 0.9, 1.0, 0.55 * shield_pulse_t)
+		draw_arc(off, 40.0 + 14.0 * (1.0 - shield_pulse_t), 0.0, TAU, 48, rip, 2.5)
 	# R1: deflector — bright amber frontal arc while projected (hold RMB)
 	if Controls.pressed("shield") and proj_hp > 0.04:
 		var dcol := Color(1.0, 0.78, 0.3)

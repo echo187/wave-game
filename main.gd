@@ -340,6 +340,7 @@ func _ready() -> void:
 		"parry": Sfx.parry(),              # #8: perfect-parry chime
 		"hole": Sfx.hole(),                # #36: singularity unfold groan
 		"hole_collapse": Sfx.hole_collapse(),  # #36: collapse gulp + thump
+		"ship_death": Sfx.ship_death(),        # N5: deep hull-collapse death boom
 	}
 	for k in defs:
 		var sp := AudioStreamPlayer.new()
@@ -730,6 +731,7 @@ func play_sound(n: String, pitch: float = 0.0) -> void:
 		# big moments dip the Music bus so the hit reads through (item 6)
 		match n:
 			"crash": duck_music(-6.0, 1.2)
+			"ship_death": duck_music(-6.0, 1.4)  # N5: death boom ducks deeper+longer
 			"level_up": duck_music(-4.0, 0.9)
 			"charge_shot": duck_music(-4.0, 0.7)
 
@@ -838,15 +840,82 @@ func _lose_life() -> void:
 	spawn_ring(player.position, Color(0.4, 1.0, 1.0), 16.0)
 	spawn_ring(player.position, Color(1.0, 1.0, 1.0), 8.0)
 
+# --- N5: DEATH FX (2026-12-14) — dying must read instantly, and it now has two
+# regional identities (the pure roll below is testable without spawning). Odd
+# regions crumple the ship into a collapsing singularity — riding the #36
+# black-hole visual language (unfold groan -> collapse rig -> implosion burst);
+# even regions blow up in the classic hull-burst ceremony. Both fire from the
+# crash paths (_game_over / _enter_continue with play_crash).
+func death_is_singular(region: int) -> bool:
+	return region % 2 == 1
+
+func _death_explosion() -> void:
+	if player == null:
+		return
+	var region: int = bg.region_for_wave(level) if bg != null else 0
+	var pos: Vector2 = player.position
+	if death_is_singular(region):
+		_death_collapse(pos)
+	else:
+		_death_blast(pos)
+
+func _death_blast(pos: Vector2) -> void:
+	play_sound("ship_death")
+	add_flash(Color(1.0, 0.45, 0.25), 0.55)
+	add_shake(18.0)
+	add_hit_stop(8)
+	add_bloom_pulse(1.6)
+	var hull: Color = player.ship_color() if player.has_method("ship_color") else Color(0.4, 0.85, 1.0)
+	hull.a = 1.0
+	spawn_ring(pos, Color(1.0, 1.0, 1.0), 12.0)
+	spawn_ring(pos, Color(1.0, 0.55, 0.25), 26.0)
+	spawn_ring(pos, hull, 40.0)
+	spawn_sparks(pos, Color(1.0, 0.8, 0.5), 16)
+	spawn_sparks(pos, hull, 10)
+	for _k in 26:
+		spawn_particle(pos, Color(1.0, 0.62, 0.3))
+	for _k in 14:
+		spawn_particle(pos, Color(1.0, 1.0, 1.0))
+	if world3d != null:
+		world3d.flash_light(pos, Color(1.0, 0.55, 0.3), 0.55, 0.7, 2.2)
+
+func _death_collapse(pos: Vector2) -> void:
+	# unfold groan + violet dimming + inward motes (the wind-up tell), then the
+	# rig crumples over ~0.6 s; the implosion (deeper sound + burst) lands when
+	# world3d retires it. Without a world3d the implosion fires immediately.
+	play_sound("hole")
+	add_flash(Color(0.22, 0.10, 0.45), 0.40)
+	add_shake(8.0)
+	add_hit_stop(4)
+	spawn_sparks(pos, Color(0.62, 0.38, 1.0), 10)
+	spawn_converge(pos, Color(0.62, 0.38, 1.0), 8, 42.0)
+	if world3d != null:
+		world3d.flash_light(pos, Color(0.55, 0.35, 1.0), 0.5, 0.5, 1.4)
+		world3d.ship_collapse(pos, _death_implosion.bind(pos))
+	else:
+		_death_implosion(pos)
+
+func _death_implosion(pos: Vector2) -> void:
+	play_sound("hole_collapse")
+	add_flash(Color(0.75, 0.55, 1.0), 0.5)
+	add_shake(16.0)
+	add_hit_stop(8)
+	add_bloom_pulse(1.5)
+	spawn_ring(pos, Color(0.75, 0.5, 1.0), 30.0)
+	spawn_ring(pos, Color(1.0, 1.0, 1.0), 12.0)
+	spawn_sparks(pos, Color(0.7, 0.45, 1.0), 16)
+	for _k in 20:
+		spawn_particle(pos, Color(0.62, 0.38, 1.0))
+	if world3d != null:
+		world3d.flash_light(pos, Color(0.75, 0.55, 1.0), 0.5, 0.6, 2.0)
+
 func _enter_continue(play_crash: bool) -> void:
 	state = "continue"
 	if player:
 		player.visible = false
 	if play_crash:
-		play_sound("crash")
-		add_flash(Color(1.0, 0.3, 0.3), 0.55)
-		add_shake(16.0)
-		add_hit_stop(6)
+		# N5: same death ceremony as game-over — the ship really died
+		_death_explosion()
 	Meta.save_autosave(self)
 
 func _do_continue() -> void:
@@ -898,13 +967,9 @@ func _game_over(play_crash: bool) -> void:
 	if player:
 		player.visible = false
 	if play_crash:
-		play_sound("crash")
-		add_flash(Color(1.0, 0.3, 0.3), 0.55)
-		add_shake(16.0)
-		add_hit_stop(6)
-		# G3.4: the crash itself gets a 3-D light burst where the ship died
-		if world3d != null and player:
-			world3d.flash_light(player.position, Color(1.0, 0.42, 0.3), 0.4, 0.7, 1.6)
+		# N5: the full death ceremony (blast or singularity collapse, rolled by
+		# region) subsumes the old G3.4 light-only crash burst
+		_death_explosion()
 	last_essence_earned = run_essence
 	Rec.run_end()   # B8: run tally + persistence (give-up counts as a finished run)
 	Meta.save_autosave(self)  # safety net: keep the last state recoverable

@@ -1,9 +1,38 @@
 # Wave Game — Session State
-Last updated: 2026-12-14 (late session: #8 perfect-deflect parry done; #36 + #15 before).
+Last updated: 2026-12-14 (Phase A complete: N5 death FX + N10 shield polish + N8a bloom shrink).
 Read this first after a context reset. Everything older lives in `docs/HISTORY.md` + git log.
 
 ## RESUME HERE
-- **#8 PERFECT-DEFLECT PARRY done (this commit).** Holding RMB projects the deflector
+- **PHASE A QUICK-WINS DONE (this commit): N5 + N10 + N8a.**
+  - **N5 death FX** — dying now reads instantly and rolls by region: `death_is_singular(region)`
+    (odd = singularity) in main.gd dispatches `_death_blast` (classic hull burst: triple shockwave
+    rings, sparks, 40 particles, flash/shake/hit-stop/bloom) or `_death_collapse` (unfold groan,
+    violet dim, `spawn_converge` wind-up → `world3d.ship_collapse(pos, done)`). The collapse rig
+    (world3d.gd) is a crumpling singularity riding the #36 black-hole language: unshaded near-black
+    event-horizon core + two violet edge-cage accretion rims spinning up, 0.6 s ease-in crumple,
+    fires `done` on retire → `_death_implosion` (deeper boom + burst). Both crash paths
+    (`_game_over`/`_enter_continue`) call `_death_explosion()`. New `Sfx.ship_death()`
+    (sub-sine 95→22 Hz hull-collapse sweep, dict 19→20) + duck entry (-6 dB, 1.4 s).
+  - **N10 shield polish** — player.gd `shield_pulse_t` set to 1.0 by ANY shield take
+    (`shield_absorb` both branches + `try_deflect` catch), decayed 0.08/step in `update()`;
+    2-D ring brightens/thickens + snaps an expanding ripple arc. world3d: bubble went
+    near-transparent (alpha 0.03 base, pulse +0.12, cap 0.25) and TWO precessing edge-cage
+    outline rings now carry the shape (builder `"rings"` key, drive in `_update_shield_rig`:
+    brightness tracks fill, pulse spikes scale + emission). Deflector wall rides the #8 tell:
+    white-hot while the parry window is open (`pw_heat`, `PARRY_WIN_3D := 12.0` mirror),
+    amber once shut, emission 1.7 in-window.
+  - **N8a sigil bloom shrink** — `levelup_bloom` 0.45/1.15 → 0.28/0.8 + `fast` flag through
+    `sigil_bloom`/ceremony dict; fast ceremonies start fading at 30% (was 50%) so the level-up
+    pop snaps instead of competing with the wave-clear ceremony. Boss-kill ceremony untouched.
+  - **Tests:** new `tests/_test_n5_n10.gd` — 21 checks (region roll, ship_death stream+dict,
+    PARRY_WIN_3D, pw_heat 1/0.5/0, two rig rings, collapse queue→retire→done, pulse spike/decay)
+    — green; `_test_s10` +3 N8a pins; `_test_audio`/`_test_sfxvar` dict pins 19→20.
+    Full 47-suite sweep green.
+  - **Test-side lessons:** headless frame delta is tiny (~0.007 s) — a 0.6 s rig lives ~90+
+    frames, so POLL for retirement instead of fixed `wait_frames`; world3d.gd continuation lines
+    mix tabs + alignment spaces — `repr()` the anchor bytes before writing any batch replace;
+    files are CRLF (write with `newline=""`).
+- **#8 PERFECT-DEFLECT PARRY done (committed).** Holding RMB projects the deflector
   (R1 unchanged); the first `PARRY_WINDOW := 12` steps after the arc goes UP are the
   white-hot "parry now" window (`parry_age` on the raise edge, player.gd). A catch inside
   the window = PERFECT: free (no charge), bullet shots are reflected by `_parry_reflect`
@@ -41,9 +70,11 @@ Read this first after a context reset. Everything older lives in `docs/HISTORY.m
   content: N1 full musical score (MIDI/Musopen spike via tools/gen_music.py pipeline),
   N2 boss↔enemy promotion cycle, N3 living skies, N4 arena motion+themes, N8b per-boss
   sigils, N9 ship choice · Phase C after content: N6 weapon balance, N7 enemy AI).
-- **Next:** Phase A quick-wins — N5 death FX, N10 shield polish (the #8 window halo already
-  covers part of it), N8a sigil bloom shrink. Then the usual in-game eyeball: parry
-  white-hot window + reflected bolt + B15 kinds side-by-side (needs windowed Godot).
+- **Next:** Phase A is DONE → Phase B order per ROADMAP §3b: **N1-spike** (music MIDI→event-grid
+  renderer, S spike that de-risks the full score), then N3 living skies, N4 arena motion, N2,
+  N9, N8b. Still owed from last session: the in-game eyeball of parry white-hot window +
+  reflected bolt + B15 kinds side-by-side (needs windowed Godot) — fold the new N10 ring outline
+  and N5 death variants into that same visual pass.
 - The roadmap is now a **per-system evaluation matrix** (ROADMAP §2) covering systems 1–37
   with complexity ratings and effort/impact-tagged enhancements, plus a **quick-win
   shortlist** (§3). User's plan: walk 1–37 slowly, polish + enhance each system one at

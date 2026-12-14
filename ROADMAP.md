@@ -163,8 +163,8 @@ Enhancements are tagged **[E = effort S/M/L · I = impact H/M/L]**; ★ = quick 
 8. **#3+#6 gamepad** — one pass through Controls unlocks pad play [M·H]
 9. **#16 boss affixes (NG+)** — replayability, rides B6 [M·H]
 10. **#2 backup save slot** — cheap insurance for the save system [S·M]
-11. **N10 shield polish** — translucent bubble + rotating outline + hit pulse [S·M]★ (v18)
-12. **N5 death FX** — explosive death + sound (singularity variant optional) [S·H]★ (v18)
+11. ~~**N10 shield polish**~~ — **DONE** (translucent bubble + 2 rotating outline rings + hit pulse, `shield_pulse_t`)
+12. ~~**N5 death FX**~~ — **DONE** (region-rolled: hull burst / singularity collapse rig + `Sfx.ship_death()`)
 
 ### Still-open roadmap items (pre-v17)
 - **G4** full 3-D conversion of everything · C L · W HIGH · open
@@ -180,9 +180,9 @@ answer them at implementation time, not now.
 ### Phase A — quick wins (slot in around the §3 walk)
 | ID | Idea | Systems / files | C·I | Notes |
 |---|---|---|---|---|
-| **N5** | **Death FX** — dying must read instantly: explosion burst + sound | #26/#27/#31 | **S·H**★ | Option: singularity variant — ship crumples into a collapsing black hole (rides #36 visual language); pick one or roll by region |
-| **N10** | **Shield polish** — near-full-transparency shield, rotating outline only, pulse ripple on hit | #8, `player.gd`, world3d proxy | **S·M**★ | Pair with #8 parry flash so the window is legible; pulse = scale+alpha spike on absorb |
-| **N8a** | **Sigil bloom scale-down** — player-facing sigil explosion is too big | `world3d.sigil_bloom()`, main.gd pickup/kill ceremonies | **S·M** | Shrink + fade faster; keep boss-kill ceremony large (it's the payoff) |
+| ~~**N5**~~ **DONE** | **Death FX** — dying must read instantly: explosion burst + sound | #26/#27/#31 | **S·H**★ | Shipped: region roll (`death_is_singular`) — even = hull burst (`_death_blast`), odd = singularity collapse rig in world3d (`ship_collapse`, #36 visual language) → implosion burst. `Sfx.ship_death()` + duck. `_test_n5_n10.gd` |
+| ~~**N10**~~ **DONE** | **Shield polish** — near-full-transparency shield, rotating outline only, pulse ripple on hit | #8, `player.gd`, world3d proxy | **S·M**★ | Shipped: `shield_pulse_t` on any take → 2-D ripple + rig scale/alpha/emission spike; bubble near-transparent, two precessing edge-cage rings carry the shape; deflector wall white-hot in the #8 parry window (`pw_heat`) |
+| ~~**N8a**~~ **DONE** | **Sigil bloom scale-down** — player-facing sigil explosion is too big | `world3d.sigil_bloom()`, main.gd pickup/kill ceremonies | **S·M** | Shipped: levelup bloom 0.45/1.15 → 0.28/0.8 + `fast` flag (fades from 30%); wave-clear/boss ceremonies unchanged |
 
 ### Phase B — content expansion
 | ID | Idea | Systems / files | C·I | Notes |
@@ -201,7 +201,7 @@ answer them at implementation time, not now.
 | **N7** | **Enemy AI enhancement** — per-archetype tactics: flanking, focus-fire, retreat-when-hurt, formation sense | #15/#17/#19 | M·H | Builds on the B3/B15 archetype scripts; elite AI tiers ride N2 promotion |
 
 **Suggested order once we exit planning:** finish §3 walk items 3–10 (#8 parry first) and
-Phase A interleaved → Phase B in the order N5-done, N10, N8a, N1-spike, N3, N4, N2, N9,
+Phase A DONE (N5, N10, N8a — 2026-12-14) → Phase B next: N1-spike, N3, N4, N2, N9,
 N8b → Phase C last.
 
 ## 4. Verify — how testing is done (read before writing any test)

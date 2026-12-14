@@ -138,6 +138,11 @@ func _phase4_bloom() -> void:
 	check("bloom: dur stored", last.get("dur", -1.0), 0.2)
 	w.levelup_bloom(Vector2(480, 270), Color(0.3, 0.9, 1.0))
 	check("levelup_bloom adds one", (w._ceremonies as Array).size(), cer_before + 2)
+	# N8a: the level-up bloom shrank to 0.28/0.8 and rides the fast-fade flag
+	var lu: Dictionary = (w._ceremonies as Array)[-1]
+	check("N8a: levelup scl 0.28", lu.get("scl", -1.0), 0.28)
+	check("N8a: levelup dur 0.8", lu.get("dur", -1.0), 0.8)
+	check("N8a: levelup fast flag", lu.get("fast", false), true)
 	wait_frames = 60   # ~1s: the 0.2s bloom MUST retire; CER_MAX cap must not stick
 
 func _phase5_wiring() -> void:

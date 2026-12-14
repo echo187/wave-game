@@ -273,6 +273,32 @@ static func crash(p: float = 1.0) -> AudioStreamWAV:
 		out[i] = (lp * 0.9 + saw * 0.35) * pow(1.0 - t, 1.4)
 	return _stream(out)
 
+# N5: ship death — the deepest boom in the kit, distinct from crash(): a sub
+# sine hull-collapse sweep (95->22 Hz) under a low noise blast, with a brief
+# detuned groan transient (hull tearing) in the first tenth. Long 1.3 s tail.
+static func ship_death(p: float = 1.0) -> AudioStreamWAV:
+	var n := int(RATE * 1.3)
+	var out := PackedFloat32Array()
+	out.resize(n)
+	var lp := 0.0
+	var phase := 0.0
+	var gphase := 0.0
+	for i in n:
+		var t := float(i) / float(n)
+		var x := randf_range(-1.0, 1.0)
+		var fc := lerpf(600.0 * p, 30.0 * p, t)
+		var a := 1.0 - exp(-TAU * fc / float(RATE))
+		lp += a * (x - lp)
+		var fsub := lerpf(95.0 * p, 22.0 * p, minf(t / 0.7, 1.0))
+		phase += TAU * fsub / float(RATE)
+		var sub := sin(phase) * pow(1.0 - t, 1.1)
+		var groan := 0.0
+		if t < 0.10:
+			gphase += TAU * lerpf(240.0 * p, 90.0 * p, t / 0.10) / float(RATE)
+			groan = sin(gphase) * (1.0 - t / 0.10) * 0.3
+		out[i] = (sub * 0.85 + lp * 0.8 + groan) * pow(1.0 - t, 0.9)
+	return _stream(out)
+
 # Dash: quick whoosh (bandpassed noise sweep up)
 static func dash(p: float = 1.0) -> AudioStreamWAV:
 	var n := int(RATE * 0.18)
