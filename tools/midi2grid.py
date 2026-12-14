@@ -13,8 +13,9 @@ Pipeline:
      set_tempo events correctly).
   3. Pedal-aware sustain merging (CC64 holds notes open; --no-pedal to skip).
   4. Emit a JSON event grid: {tempo[], timesig[], notes:[{t,d,p,v,c,pdg}]}.
-  5. Optional additive-synth WAV preview (self-contained; does NOT import
-     gen_music.py because that module renders assets at import time).
+  5. Optional additive-synth WAV preview (self-contained; gen_music.py is
+     importable — it has an `if __name__ == "__main__":` guard — but this
+     tool keeps its own minimal synth so it runs with zero project coupling).
 """
 import argparse
 import json

@@ -1,11 +1,26 @@
 # Wave Game — Session State
-Last updated: 2026-12-14 (Phase A committed ff03c84; N1-spike (a) done: tools/midi2grid.py).
+Last updated: 2026-12-14 (N1(b): region-0 score v1 rendered + installed as res://music.wav).
 Read this first after a context reset. Everything older lives in `docs/HISTORY.md` + git log.
 
 ## RESUME HERE
+- **N1(b) score v1 RENDERED + INSTALLED (pending user A/B listen).** `tools/compose_region0.py`
+  imports the synth primitives from gen_music.py (safe — `__main__` guard at L445) and arranges
+  the original 19.2 s mono signature tune (8 bars @ 100 BPM |Am F C G| x2, chroma-verified)
+  into a 16-bar 38.4 s STEREO four-act score: A statement (sparse bells) / A' answer (pluck
+  arps + light kit) / B lift (fuller pads, octave-up bells, bass 5ths, snare) / A'' reprise
+  (motif quote → bar-15 strip to ringing E5 bell pulling into the loop-point Am). Loop-clean
+  via gen_music.render micro-fades (seam jump measured 0.0). RMS 0.133 matches the movement
+  family (0.124-0.125); the old track was a +4 dB loud outlier. Installed over
+  res://music.wav (6.8 MB, runtime-decoded so importer truncation is moot); ORIGINAL archived
+  at archive/music_v0_handmade_19s.wav (local only — archive/ is gitignored); the original is
+  also in git history: `git show HEAD^:music.wav > music.wav` restores it. Tests: _test_music_heat ALL PASS,
+  driver scene ALL DONE exit 0. **Owed: user listen in windowed Godot** (fold into the pending
+  visual pass). Re-render: `python tools/compose_region0.py [out.wav]`; edit the event tables
+  (MOTIF_*/pads/drums) and re-render, never hand-edit the WAV.
 - **N1-spike (a) DONE — MIDI→event-grid pipeline de-risked (committed).** `tools/midi2grid.py`
-  (self-contained; does NOT import gen_music.py — that module renders all assets at import
-  time, no `__main__` guard). Run: `python tools/midi2grid.py in.mid --json grid.json --out p.wav`.
+  (standalone by design; NOTE: gen_music.py DOES have an `if __name__ == "__main__":` guard at
+  L445, so importing its synth primitives is safe — correction to the first spike note).
+  Run: `python tools/midi2grid.py in.mid --json grid.json --out p.wav`.
   Validated on `corpus/moonlight_m1.mid` (BitMidi 28049, piano-midi.de/Krüger 1998 Moonlight m1):
   1144 notes / 362 s / 720 rubato tempo events (26–58 BPM) / peak polyphony 6 → grid JSON
   `{t,d,p,v,c}` per note + tempo/time-sig/key/program maps; additive-synth WAV preview renders
