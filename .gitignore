@@ -16,6 +16,7 @@ diag_view.png
 diag_view.png.import
 
 # --- Test/log output ---
+sweeplogs/
 _err.txt
 _run.log
 _shotlog.txt
