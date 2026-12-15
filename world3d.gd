@@ -1838,21 +1838,22 @@ func _star_data() -> Dictionary:
 			edges.append([base_i + i, base_i + (i + 1) % 4])
 	return {"verts": verts, "faces": faces, "edges": edges}
 
-# G3.3b: essence shard = elongated diamond (bipyramid). F5: long axis lies
-# along local X (FLAT on the floor plane) instead of standing on its tip along
-# Y - a vertical bipyramid at floor lift had its bottom tip 0.14 world units
-# under the plane ("shards clipped into the floor"). Laid flat, the gem reads
-# as a crystal resting/floating on the floor and the yaw spin keeps it level.
-# Ring in the YZ plane; fans wound so every face normal points outward.
+# G3.3b: essence shard = elongated diamond (bipyramid). 2026-12-14 (user
+# playtest: "rotating on its side"): the long axis stands along local Y again,
+# so the yaw spin (Basis(Vector3.UP, ...)) twirls an upright crystal like a
+# top instead of a lying propeller. The old F5 floor-clip worry is handled by
+# the measured seating pass (lift = -aabb.min.y), which raises the proxy by
+# the mesh's own lowest point whatever the orientation - tips at +/-1.6, ring
+# in the XZ plane; fans wound so every face normal points outward.
 func _shard_mesh() -> ArrayMesh:
 	var verts: Array = [
-		Vector3(1.5, 0, 0), Vector3(-1.5, 0, 0),
-		Vector3(0, 0.75, 0), Vector3(0, 0, 0.75), Vector3(0, -0.75, 0), Vector3(0, 0, -0.75)]
+		Vector3(0, 1.6, 0), Vector3(0, -1.6, 0),
+		Vector3(0.75, 0, 0), Vector3(0, 0, 0.75), Vector3(-0.75, 0, 0), Vector3(0, 0, -0.75)]
 	var faces: Array = []
 	for i in range(2, 6):
 		var j := 2 + (i + 1) % 4
-		faces.append({"idx": [0, i, j]})  # +X fan
-		faces.append({"idx": [1, j, i]})  # -X fan
+		faces.append({"idx": [0, j, i]})  # top-tip fan (outward)
+		faces.append({"idx": [1, i, j]})  # bottom-tip fan (outward)
 	return _faceted_mesh(verts, faces, [])
 
 # G3.3b: powerup drops become real solids, matching their old 2-D glyph family

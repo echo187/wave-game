@@ -159,6 +159,21 @@ static func powerup(p: float = 1.0) -> AudioStreamWAV:
 		out[i] = tri * env * 0.45
 	return _stream(out)
 
+# Shooting a powerup drop (2026-12-14): bright glass "tink" - an inharmonic
+# high ping (G6 + its 1.5x partial) over a fast-decaying noise tick, so it
+# reads as metal-on-crystal and never confuses with the soft pickup whoosh.
+static func powshot(p: float = 1.0) -> AudioStreamWAV:
+	var n := int(RATE * 0.16)
+	var out := PackedFloat32Array()
+	out.resize(n)
+	for i in n:
+		var t := float(i) / float(RATE)
+		var tone := sin(TAU * 1567.98 * p * t) * 0.55 + sin(TAU * 2352.0 * p * t) * 0.3 \
+				+ sin(TAU * 3135.96 * p * t) * 0.15
+		var tick := randf_range(-1.0, 1.0) * exp(-t * 140.0) * 0.5
+		out[i] = (tone * exp(-t * 26.0) + tick) * 0.55
+	return _stream(out)
+
 # Essence pickup: bright rising two-note ding (A5 -> E6, bell-like)
 static func essence(p: float = 1.0) -> AudioStreamWAV:
 	var n := int(RATE * 0.24)
