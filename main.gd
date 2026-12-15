@@ -814,11 +814,9 @@ func _update_music_heat(delta: float) -> void:
 # Wave-clear ceremony: fires ONLY when the last boss of a wave falls (duo-aware).
 # Nukes the remaining field with a detonation, re-centers the player for the
 # blackout, then runs the wormhole transition + wave banner + boss payout.
-func _wave_ceremony(boss_weapon: String, boss_pos: Vector2) -> void:
-	play_sound("boom")
-	play_sound("break")
-	# Nuke the field: leftover ships and enemy fire burst into sparks — nothing
-	# can touch the player while the screen fades to the wormhole blackout
+# Field sweep (2026-12-14): every enemy ship and enemy bullet bursts into
+# sparks. Shared by the wave ceremony and the warp-end safety pass.
+func _clear_field() -> void:
 	for e in enemies.duplicate():
 		if is_instance_valid(e):
 			spawn_sparks(e.position, Color(1.0, 0.85, 0.45), 5)
@@ -829,6 +827,22 @@ func _wave_ceremony(boss_weapon: String, boss_pos: Vector2) -> void:
 			spawn_sparks(eb.position, Color(1.0, 0.4, 0.5), 3)
 			eb.queue_free()
 		enemy_bullets.erase(eb)
+
+func _wave_ceremony(boss_weapon: String, boss_pos: Vector2) -> void:
+	play_sound("boom")
+	play_sound("break")
+	# Nuke the field: leftover ships and enemy fire burst into sparks — nothing
+	# can touch the player while the screen fades to the wormhole blackout
+	_clear_field()
+	# 2026-12-14 (user playtest: "enemies persist into the new level"): the
+	# spawners are gated on boss==null alone, and BOTH bosses are null the
+	# instant the ceremony fires — so the ambient drip and the director kept
+	# streaming ships in DURING the blackout and they walked into the new
+	# level alive. Freeze spawning for the whole warp and hand the new level
+	# a fresh director breather.
+	setpiece = ""
+	director_cd = 600
+	spawn_timer = 0
 	# Player returns to the RUN-START position for the blackout (2026-12-14 user
 	# playtest: centering didn't read as "reset" - and step_game now pins the
 	# ship here for the whole warp so it can't drift off during the fade).
@@ -3645,6 +3659,11 @@ func step_game() -> void:
 	# Wormhole clock runs on; a tutorial card freezes the world until dismissed
 	if warp_t > 0.0:
 		warp_t = maxf(0.0, warp_t - STEP)
+		if warp_t <= 0.0:
+			# boundary insurance (2026-12-14): whatever the arena is holding
+			# the moment the blackout lifts gets swept, so the new level always
+			# opens clean no matter what slipped in on the last warp step.
+			_clear_field()
 		# 2026-12-14 (user playtest): the ship is PINNED to its spawn point for
 		# the whole blackout - the transition always ends with the player back
 		# at the starting position, wherever they were when the boss fell.
@@ -3743,7 +3762,9 @@ func step_game() -> void:
 
 	# Spawning
 	spawn_timer += 1
-	if boss == null and boss2 == null:
+	# warp_t gate: no drip, no director, no set-piece tail while the wormhole
+	# transition runs (2026-12-14 — see _wave_ceremony).
+	if boss == null and boss2 == null and warp_t <= 0.0:
 		_step_director()
 		var spawn_interval := int(float(maxi(80, 140 - level * 6)) * Game.total_mult("spawn_rate"))
 		if setpiece == "" and spawn_timer > spawn_interval:

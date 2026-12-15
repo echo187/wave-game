@@ -1,7 +1,10 @@
-extends Node
-# Scenario driver (NOT a -s test; run via the scene runner):
-#   Godot --headless --path . res://tests/_driver_run.tscn
-# Prints T1-T6 diagnostics and exits. Repaired 2026-12-10:
+extends SceneTree
+# Scenario driver - CONVERTED 2026-12-14 to a proper -s harness (extends
+# SceneTree) after the "Can't load the script ... doesn't inherit from
+# SceneTree or MainLoop" alert: the old form was a Node run through
+# tests/_driver_run.tscn (now retired), and any `run_test.bat _test_driver`
+# or sweep that fed it to `-s` tripped the modal. Prints T1-T6 diagnostics.
+# tests/_test_lint.gd enforces "every tests/*.gd extends SceneTree" forever. Repaired 2026-12-10:
 #  - removed the stray indented `func bullet` (parse error, was line 27)
 #  - enemies are placed via main.place_at() (base_y must follow, or each
 #    enemy's _ready edge-spawn + sine weave overwrites the test position)
@@ -29,7 +32,7 @@ func spawn_enemy_at(kind: String, at: Vector2) -> Node2D:
 func _step(n: int = 1) -> void:
 	for _i in n:
 		main.step_game()
-		await get_tree().process_frame
+		await process_frame
 
 func nearest_shard_value(center: Vector2) -> int:
 	# value of the shard closest to `center` within 80px. Shards spawn at the
@@ -58,16 +61,17 @@ func alive_in(enemies: Array, e) -> bool:
 	# true while e is still tracked AND its node is valid
 	return is_instance_valid(e) and enemies.has(e)
 
-func _ready() -> void:
-	main = get_tree().root.get_node("Main")
-	await get_tree().process_frame
+func _initialize() -> void:
+	main = load("res://main.tscn").instantiate()
+	root.add_child(main)
+	await process_frame
 	main.start_game()
 	main.set_process(false)  # we drive the steps; no double-stepping
 	for e in main.enemies.duplicate(): e.queue_free()
 	main.enemies.clear()
 	for b in main.bullets.duplicate(): b.queue_free()
 	main.bullets.clear()
-	await get_tree().process_frame
+	await process_frame
 
 	# T1: dart dies in 1 hit, drops 2 shards (base 2)
 	clear_shards()
@@ -155,7 +159,7 @@ func _ready() -> void:
 		for e2 in main.enemies.duplicate():
 			e2.queue_free()
 		main.enemies.clear()
-		await get_tree().process_frame
+		await process_frame
 	print("T6 spawn table (lvl 1): ", seen.keys())
 	print("ALL DONE")
 	# Clean shutdown. start_game() spins up the music players + Sfx voices,
@@ -173,5 +177,5 @@ func _ready() -> void:
 			ap.stop()
 			ap.free()   # instant: drops the player's strong stream ref too
 	for _i in 10:
-		await get_tree().process_frame
-	get_tree().quit()
+		await process_frame
+	quit(0)

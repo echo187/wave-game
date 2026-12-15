@@ -1,5 +1,11 @@
 # Wave Game — Session State
-Last updated: 2026-12-14 (NUKE-KEY rework SHIPPED — nuke is now a key press,
+Last updated: 2026-12-14 (WARP-LEAK fix + harness hardening SHIPPED — spawning
+frozen for the whole wormhole blackout + director disarmed + `_clear_field()`
+sweeps at warp lift, so nothing walks into the new level; `_test_driver.gd`
+converted to a SceneTree `-s` harness (scene-runner tscn retired, scratch
+Node scripts moved to `tools/scratch/`), `tests/_test_lint.gd` now guards
+"every tests/*.gd is -s runnable"; `_test_warpclear` 6/6. Previous close:
+NUKE-KEY rework SHIPPED — nuke is now a key press,
 default **N**, rebindable on the CONTROLS page; screen wipe = every enemy
 explodes + full enemy-fire vaporise + white flash; pow drops RELOAD stock
 instead of exploding on grab; stock HUD pips + live key label; tutorial card
@@ -18,7 +24,31 @@ N1a spike + N1b score v1, N3 skies v1, N4 arena v1, N2 cycle v1).
 Read this first after a context reset. Everything older lives in `docs/HISTORY.md` + git log.
 
 ## SESSION LOG — 2026-12-14 (newest first; commits in parentheses)
-0. **Nuke-key rework** (user playtest: "no nuke… is there a button? nothing is
+0. **Warp-transition enemy leak + test-harness hardening**:
+   - **Enemies persisted into the new level** (user playtest, twice). Root cause:
+     the spawn block was gated on `boss == null and boss2 == null` ONLY — and
+     both bosses are null the instant `_wave_ceremony` fires, so the ambient
+     drip AND the director streamed ships in during the entire 3.4 s blackout
+     and they walked into the new level alive. Fix: (a) spawn block now also
+     requires `warp_t <= 0.0`; (b) ceremony disarms the director (`setpiece=""`,
+     `director_cd=600`, `spawn_timer=0`) so the new level opens on a fresh
+     breather; (c) the field sweep moved into `_clear_field()` and runs a
+     SECOND time the moment the blackout lifts (boundary insurance).
+     `tests/_test_warpclear.gd` 6/6 (primed aggressive spawning through the
+     whole warp: zero leaks, spawning resumes after).
+   - **"Can't load the script … doesn't inherit from SceneTree or MainLoop"
+     alert (user hit it via the driver)** — KNOWN PITFALL, now permanently
+     fenced. Any script under `tests/` that does NOT extend SceneTree/MainLoop
+     pops a modal alert when launched with `-s` (run_test.bat or a sweep).
+     `tests/_test_driver.gd` was converted from the Node + `_driver_run.tscn`
+     scene-runner pattern to a plain `extends SceneTree` harness (`root.add_child`,
+     `await process_frame`, `quit(0)`); the tscn is retired/deleted and the six
+     Node scratch scripts (_dbg/_panel/_ship/_shot2/_t3/_test2) plus
+     chk_phase_scene moved to `tools/scratch/`. **RULE: every file under
+     `tests/` must be a SceneTree harness; scratch tools live in
+     `tools/scratch/`.** New `tests/_test_lint.gd` (1/1) enforces it headless —
+     include it in any sweep.
+1. **Nuke-key rework** (user playtest: "no nuke… is there a button? nothing is
    happening") — the nuke stopped being a pickup and became a KEY:
    - `controls.gd`: new `"nuke"` action, default **N**, row on the remap PAGE
      (DEFAULTS-merged, no VER bump — existing keybinds.json picks it up).
