@@ -59,6 +59,8 @@ func _on_frame() -> void:
 	# --- boot ritual, copied from _test_archetypes.gd ---
 	main.start_game()
 	main.state = "game"
+	main.tut_show = ""          # 2026-12-14: start_game opens with the TUT_ASK
+	main.tut_queue.clear()      # card and step_game() freezes while it shows
 	main.level = 1
 	main.director_cd = 1000000        # no ambient spawns during behavior checks
 	main.next_boss_score = 100000000

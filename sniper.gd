@@ -86,6 +86,8 @@ func _fire() -> void:
 	shots -= 1
 	shots_fired += 1
 	spawn_sparks_local(position, Color(1.0, 0.4, 0.3), 3)
+	if game.tactics != null:
+		game.tactics.on_shot(self)   # N7: volley sync - squad-mate charges snap to this beat
 	if shots > 0:
 		state = "hold"
 		hold = 60

@@ -59,6 +59,8 @@ func update(target: Vector2) -> void:
 			g.spawn_enemy_bullet(position, dir * 5.2 * Game.total_mult("bullet_speed"))
 			g.play_sound("enemy_shot")
 		fire_timer = 80.0 + randf() * 40.0
+		if g != null and g.tactics != null:
+			g.tactics.on_shot(self)   # N7: volley sync - squad-mate timers snap to this beat
 
 func _draw() -> void:
 	# G3.3: the 3-D proxy owns the visual now; 2-D star chroma only as fallback

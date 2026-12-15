@@ -8,8 +8,8 @@ var boss
 var boss2  # second boss of a duo fight (level >= BOSS_DUO_LEVEL); null otherwise
 var boss_count := 0
 var fallen_bosses: Array = []  # N2: roster indices (0..7) of bosses killed THIS
-                               # run - they may return as elite "fallen champions"
-                               # (persisted in the autosave; cleared on start_game)
+							   # run - they may return as elite "fallen champions"
+							   # (persisted in the autosave; cleared on start_game)
 var duo_count := 0  # duos fought so far - the FIRST duo is escort-free
 var next_boss_score := 1400  # synced with Game.BOSS_FIRST
 var next_boss_from := 0      # B13: score the current boss window STARTED at
@@ -71,6 +71,7 @@ const SpawnDirector := preload("res://spawn_director.gd")
 const MusicDirector := preload("res://music_director.gd")
 var spawn_dir: SpawnDirector
 var music_dir: MusicDirector
+var tactics: EnemyTactics # N7: the enemy tactics brain (squads, flanks, volleys, retreat)
 var sfx: Dictionary = {}
 var sfx_pool: Dictionary = {}   # B10: name -> Array[AudioStreamPlayer] timbre variants
 var acc := 0.0
@@ -2552,6 +2553,7 @@ func start_game() -> void:
 	warp_banner_done = true
 	warp_pos_done = true
 	tut_queue.clear()
+	_tac().reset()   # N7: squadrons/states never leak between runs
 	# 2026-12-14: every new game opens with the tutorial question card (the
 	# world stays frozen until it is answered - it IS the first card).
 	tut_show = TUT_ASK
@@ -2970,6 +2972,12 @@ func _dir() -> SpawnDirector:
 		spawn_dir.game = self
 	return spawn_dir
 
+func _tac() -> EnemyTactics:
+	if tactics == null:
+		tactics = EnemyTactics.new()
+		tactics.game = self
+	return tactics
+
 func _music_dir() -> MusicDirector:
 	if music_dir == null:
 		music_dir = MusicDirector.new()
@@ -3078,7 +3086,9 @@ func place_at(e: Node2D, at: Vector2) -> void:
 	if e is WaveWall:
 		e.x = at.x
 
-func _spawn_of(kind: String, at := Vector2(-1.0, -1.0), fallen_idx := -1) -> void:
+# Returns the spawned enemy (N7 test harnesses hold on to it); existing callers
+# ignore the return, so this is purely additive.
+func _spawn_of(kind: String, at := Vector2(-1.0, -1.0), fallen_idx := -1):
 	var e
 	match kind:
 		"wall":
@@ -3194,6 +3204,12 @@ func _spawn_of(kind: String, at := Vector2(-1.0, -1.0), fallen_idx := -1) -> voi
 		_apply_elite(e, ek)
 	if kind == "fallen":
 		_crowned_fallen(e)
+	# N7: hand the enemy to the tactics brain (retreat denominator, elite tier).
+	# Ambient EDGE spawns (at.x < 0: the drip and escorts) group into squadrons;
+	# explicitly placed set-piece spawns fly solo - their formation is the
+	# set-piece script's job.
+	_tac().assign(e, at.x < 0.0)
+	return e
 
 # B6: apply an elite variant's stats. Armored soaks (2x hp, ember tint);
 # champion presses (1.3x hp, 25% speed via the archetype's elite_speed).
@@ -3236,9 +3252,15 @@ func _crowned_fallen(e) -> void:
 # (the "promoted" node meta is the latch).
 func _promote_elite(e) -> void:
 	e.set_meta("promoted", true)
-	var mh := int(ceil(float(e.max_hp) * SpawnDirector.PROMOTE_HP_MULT))
-	e.max_hp = mh
+	# N7: junk-proof the base - ambient enemies don't declare max_hp (only the
+	# boss scripts do), so fall back to current hp and only write max_hp back
+	# where the field exists. Previously this read e.max_hp unguarded, which
+	# would hard-error promoting a regular (non-boss) elite.
+	var base: float = float(e.get("max_hp")) if e.get("max_hp") != null else float(e.hp)
+	var mh := int(ceil(base * SpawnDirector.PROMOTE_HP_MULT))
 	e.hp = mh
+	if "max_hp" in e:
+		e.max_hp = mh
 	if e.get("shard_base") != null:
 		e.shard_base = int(e.shard_base) * 2
 	spawn_ring(e.position, Color(1.0, 0.8, 0.2), 14.0)
@@ -3246,6 +3268,7 @@ func _promote_elite(e) -> void:
 	spawn_sparks(e.position, Color(1.0, 0.85, 0.3), 12)
 	show_toast("ELITE PROMOTED - MINI-BOSS", Color(1.0, 0.8, 0.2), 2.0)
 	play_sound("powerup")
+	_tac().promoted(e)   # N7: tier-2 tactics (wider lanes, longer lead, harder push)
 
 func _collect_shard(s) -> void:
 	var val := int(float(s.value) * Game.total_mult("essence") * (player.essence_mult() if player else 1.0))
@@ -4123,6 +4146,7 @@ func step_game() -> void:
 				# the top-left corner (same trap the deflect path documents).
 				var fx_at: Vector2 = Vector2(e.x, hp_at.y) if e is WaveWall else e.position
 				register_kill(10, fx_at, Color(1.0, 0.6, 0.3))
+				_tac().on_hurt(e)   # N7: a survivable hit may trigger the disengage
 				if e is WaveWall:
 					# cell shattered — burst at the seam
 					spawn_sparks(fx_at, Color(1.0, 0.45, 0.45), 5)
@@ -4208,6 +4232,10 @@ func step_game() -> void:
 			bullets.erase(b)
 
 	# Enemies
+	# N7: the tactics brain advances squadrons + the volley beat once per step,
+	# then each target-tracking enemy's aim point may be tactic-shaped, and
+	# every enemy gets the post-update nudge pass (retreat thrust, denominator).
+	_tac().step()
 	for e in enemies.duplicate():
 		if e is TriangleChaser or e is MerkabaMine or e is StarNova \
 				or e is PrismStriker or e is TetraBulwark or e is HexSkitter \
@@ -4215,9 +4243,10 @@ func step_game() -> void:
 				or e is HaloWarden or e is StellaWarden \
 				or e is MineMiner or e is ShieldBearer \
 				or e is BossBase:
-			e.update(player.position)
+			e.update(_tac().aim(e, player.position))
 		else:
 			e.update()
+		_tac().post_step(e)
 		# N2: a long-surviving elite is promoted to mini-boss. The life timer rides
 		# node meta (enemy scripts share no base class) and integrates in FIXED step
 		# time - bullet-time delays promotion along with everything else.
