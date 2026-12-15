@@ -7,6 +7,9 @@ var game  # back-ref to main: world entities live in the bullet-time
 var facing := 0.0
 var vel := Vector2.ZERO
 var spin_phase := 0.0
+# N9: hull frame id (Game.SHIP_HULLS). Set from Meta BEFORE add_world - the
+# 3-D proxy mesh bakes at registration (world3d._ship_mesh reads this).
+var hull := "sierpinski"
 # --- AEGIS: the small always-on shield (pips, slow trickle recharge) ---
 var shield_hp := 3
 var shield_max := 3
@@ -525,7 +528,16 @@ func _draw() -> void:
 	# --- Sierpinski pyramid ship (apex points along facing, slow spin) ---
 	var ship_size := 30.0
 	if not has3d:
-		Fx3d.sierp(self, off, ship_size, spin, facing, hue, sat, val, 1.2, 0.06, 1.0, 0.25, 2)
+		# N9: hull-aware silhouette (the 3-D proxy variants live in world3d._ship_mesh)
+		var hcol := Color.from_hsv(hue, sat, val)
+		match hull:
+			"merkaba":
+				Fx3d.merkaba(self, off, ship_size, spin, facing, spin * 0.5, hcol,
+						hcol.lerp(Color.WHITE, 0.35), 1.2, 0.06, 2.6, 0.24, 1.0)
+			"stellated":
+				Fx3d.stellated(self, off, ship_size, spin, facing, spin * 0.5, hcol, 1.2, 0.06, 3.2, 0.30, 1.0)
+			_:
+				Fx3d.sierp(self, off, ship_size, spin, facing, hue, sat, val, 1.2, 0.06, 1.0, 0.25, 2)
 	# nose = the apex (points along facing); cockpit dot at the tip
 	var ndir := Vector2.from_angle(facing)
 	var nose := off + ndir * (ship_size * 0.92)

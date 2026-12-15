@@ -187,6 +187,7 @@ var menu_mode := "main"  # "main" | "shop" | "load" | "save"
 var menu_index := 0
 var confirm_opt := ""  # option awaiting a second press (destructive actions)
 var weapon_menu_index := 0
+var hull_menu_index := 0  # N9: hull-frame picker cursor (title hangar)
 var last_essence_earned := 0
 var banner_text := ""
 var banner_sub := ""
@@ -1566,6 +1567,7 @@ func hangar_options() -> Array:
 	var opts := []
 	if hangar_from_title:
 		opts.append("back")
+		opts.append("hull")  # N9: pick the ship's fractal frame before a run
 	else:
 		opts.append("resume")
 		opts.append("save")
@@ -1599,6 +1601,9 @@ func _handle_hangar_acts(acts: Array) -> void:
 		return
 	if menu_mode == "loadout":
 		_handle_loadout_acts(acts)
+		return
+	if menu_mode == "hull":
+		_handle_hull_acts(acts)
 		return
 	# menu_mode == "main"
 	var opts: Array = title_options() if state == "menu" else hangar_options()
@@ -1646,6 +1651,15 @@ func _select_option(opt: String) -> void:
 		"loadout":
 			confirm_opt = ""
 			menu_mode = "loadout"
+			play_sound("pickup")
+		"hull":
+			# N9: hull-frame picker (title hangar only - applies to the NEXT run)
+			confirm_opt = ""
+			menu_mode = "hull"
+			hull_menu_index = 0
+			for i in Game.SHIP_HULLS.size():
+				if str(Game.SHIP_HULLS[i]["id"]) == Meta.ship_hull:
+					hull_menu_index = i
 			play_sound("pickup")
 		"new_game":
 			if confirm_opt == "new_game":
@@ -1713,6 +1727,29 @@ func _select_option(opt: String) -> void:
 
 # Equipment-slot screen (moved here from the pause menu). A/D picks a slot,
 # W/S cycles the mod in it. Only reachable while a run is live.
+# N9: hull-frame picker (title hangar). Confirm writes Meta.ship_hull; the
+# frame is read at the NEXT start_game (player.hull before add_world), so
+# mid-run visits are intentionally not offered. Persistence rides the normal
+# save triggers, same discipline as weapon equips.
+func _handle_hull_acts(acts: Array) -> void:
+	var n := Game.SHIP_HULLS.size()
+	if acts.has("move_up"):
+		hull_menu_index = (hull_menu_index + n - 1) % n
+		play_sound("pickup")
+	elif acts.has("move_down"):
+		hull_menu_index = (hull_menu_index + 1) % n
+		play_sound("pickup")
+	elif acts.has("confirm") or acts.has("move_right"):
+		var id: String = str(Game.SHIP_HULLS[hull_menu_index]["id"])
+		if id == Meta.ship_hull:
+			play_sound("pickup")
+		elif Game.hull_valid(id):
+			Meta.ship_hull = id
+			play_sound("level_up")
+	elif acts.has("back"):
+		menu_mode = "main"
+		play_sound("pickup")
+
 func _handle_loadout_input(kc: int) -> void:
 	_handle_loadout_acts(Controls.actions_for_key(kc))
 
@@ -2242,6 +2279,7 @@ func start_game() -> void:
 	player = Player.new()
 	player.game = self
 	player.position = Vector2(220.0, Game.HEIGHT * 0.5)
+	player.hull = Meta.ship_hull  # N9: must precede add_world - the proxy mesh bakes at registration
 	add_world(player)
 	Meta.apply_to_player(player)
 	Game.ng_plus = Meta.ng_plus  # B6 part 2: the fresh run sits on the ascended baseline

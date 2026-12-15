@@ -43,6 +43,7 @@ var fuel_ranks := {}  # R5b: wid -> packs bought; scales pack size + price
 # rides the save and is spent at every fresh run start: each unit materialises
 # as a grabbable "pow" drop just ahead of the spawn point. Deliberately pricey.
 var nuke_stock := 0
+var ship_hull := "sierpinski"  # N9: chosen fractal frame (an id from Game.SHIP_HULLS)
 const NUKE_MAX := 3
 # One-shot tutorial cards already shown this profile (ids from main.TUT_CARDS).
 # Deliberately per-save: a fresh NEW GAME gets its hints back.
@@ -162,6 +163,7 @@ func new_game() -> void:
 	fuel = {}
 	fuel_ranks = {}
 	nuke_stock = 0
+	ship_hull = "sierpinski"  # N9: a brand-new profile flies the default frame
 	tut_seen = {}
 	weapon_up = {}
 	continues_bought = 0
@@ -361,6 +363,7 @@ func _capture(game) -> Dictionary:
 		"fuel": fuel,
 		"fuel_ranks": fuel_ranks,
 		"nuke_stock": nuke_stock,
+		"ship_hull": ship_hull,  # N9
 		"tut_seen": tut_seen,
 		"weapon_up": weapon_up,
 		"continues_bought": continues_bought,
@@ -544,6 +547,10 @@ func _apply(parsed: Dictionary, game) -> void:
 			if not cd.is_empty():
 				clean_wu[str(k)] = cd
 	weapon_up = clean_wu
+	# N9: the hull frame rides the save with the same junk discipline — known
+	# ids only (strings), missing key (pre-N9 save) or junk reads as default.
+	var sh = parsed.get("ship_hull", "")
+	ship_hull = str(sh) if typeof(sh) == TYPE_STRING and Game.hull_valid(str(sh)) else "sierpinski"
 	# restore run progress into a fresh player (full shield/stamina/revives)
 	game.start_game()
 	if game.player:
@@ -682,3 +689,4 @@ func apply_to_player(p) -> void:
 	p.stamina = p.stamina_max
 	p.chrono = p.chrono_max  # start the run with a full chrono meter
 	p.equipped_weapon = equipped_weapon
+	p.hull = ship_hull  # N9: main also sets this BEFORE add_world (mesh bakes at registration)

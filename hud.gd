@@ -446,6 +446,8 @@ func _draw_hangar() -> void:
 			_draw_menu_loadout()
 		"weapons":
 			_draw_menu_weapons()
+		"hull":
+			_draw_menu_hull()
 		_:
 			_draw_menu_main()
 
@@ -643,6 +645,7 @@ func _draw_menu_main() -> void:
 		"save": ["SAVE GAME", "store this run in a slot"],
 		"back": ["BACK", "return to the title screen"],
 		"loadout": ["EQUIPMENT", "3 slots  -  cycle the mods on your ship"],
+		"hull": ["HULLS", "choose your ship's fractal frame"],
 		"refund": ["REFUND ALL", "return spent essence to reallocate"],
 		"weapons": ["WEAPONS", "select your blaster"],
 		"upgrades": ["UPGRADES", "buy permanent upgrades"],
@@ -704,6 +707,46 @@ func _draw_menu_loadout() -> void:
 		_center(f, cx, y, "Unlocked:  " + ", ".join(names.slice(0, half)), 15, Color(0.6, 0.8, 1.0))
 		if names.size() > half:
 			_center(f, cx, y + 22.0, ", ".join(names.slice(half)), 15, Color(0.6, 0.8, 1.0))
+
+# --- N9 hull picker (title hangar): the three fractal frames, keyboard nav ----
+func _draw_menu_hull() -> void:
+	var f := ThemeDB.fallback_font
+	var cx := float(Game.WIDTH) / 2.0
+	var pulse := 0.6 + 0.4 * sin(Time.get_ticks_msec() * 0.003)
+	_draw_title(f, cx)
+	_center(f, cx, 132.0, "HULLS  -  pick the fractal frame for your next run", 16, Color(0.7, 0.75, 1.0))
+	var y0 := 200.0
+	var row_h := 96.0
+	var spin_v := float(Time.get_ticks_msec()) * 0.001
+	var col := Color(0.2, 1.0, 0.9)
+	for i in Game.SHIP_HULLS.size():
+		var h: Dictionary = Game.SHIP_HULLS[i]
+		var sel: bool = str(h["id"]) == Meta.ship_hull
+		var ry := y0 + float(i) * row_h
+		var border := Color(0.3, 1.0, 1.0) if sel else Color(0.3, 0.4, 0.6)
+		draw_rect(Rect2(cx - 260.0, ry, 520.0, 84.0), border)
+		draw_rect(Rect2(cx - 257.0, ry + 3.0, 514.0, 78.0), Color(0.04, 0.07, 0.13, 0.96))
+		# live 2-D silhouette preview (same primitives the fallback draw uses)
+		var pv := Vector2(cx - 196.0, ry + 42.0)
+		match str(h["id"]):
+			"merkaba":
+				Fx3d.merkaba(self, pv, 26.0, spin_v, 0.0, spin_v * 0.5, col,
+					col.lerp(Color.WHITE, 0.35), 1.2, 0.5)
+			"stellated":
+				Fx3d.stellated(self, pv, 26.0, spin_v, 0.0, spin_v * 0.5, col, 1.2, 0.5)
+			_:
+				Fx3d.sierp(self, pv, 26.0, spin_v, 0.0, 0.47, 0.85, 0.82, 1.2, 0.5, 0.6, 0.11, 2)
+		_center(f, cx + 46.0, ry + 32.0, str(h["name"]), 18, Color(1, 1, 1) if sel else Color(0.7, 0.8, 0.9))
+		_center(f, cx + 46.0, ry + 58.0, str(h["desc"]), 12, Color(0.6, 0.7, 0.85))
+		if sel:
+			_center(f, cx + 208.0, ry + 32.0, "ACTIVE", 12, Color(0.3, 1.0, 0.6))
+	var yb := y0 + float(Game.SHIP_HULLS.size()) * row_h + 6.0
+	var c := Color(1.0, 1.0, 1.0)
+	c.a = pulse
+	_center(f, cx, yb, "%s / %s  select      %s  equip      %s / ESC  back" % [
+			Controls.key_label("move_up"), Controls.key_label("move_down"),
+			Controls.key_label("confirm"), Controls.key_label("hangar")], 16, c)
+	_center(f, cx, yb + 28.0, "The frame applies when your next run starts.", 13, Color(0.6, 0.7, 0.85))
 
 func _draw_menu_shop() -> void:
 	var f := ThemeDB.fallback_font

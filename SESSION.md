@@ -1,11 +1,17 @@
 # Wave Game — Session State
-Last updated: 2026-12-14 (SESSION CLOSED — 12 commits: ROADMAP v18 planning, #8 parry,
-#15 miner/bearer/zigzagger, #36 hardening, Phase A N5+N10+N8a, N1a spike + N1b score v1,
-N3 skies v1, N4 arena v1, N2 cycle v1).
+Last updated: 2026-12-14 (N9 ship choice v1 SHIPPED — 3 fractal hulls, title-hangar
+picker, Meta-persisted; sweep 50/50 green. Previous close: 12 commits — ROADMAP v18
+planning, #8 parry, #15 miner/bearer/zigzagger, #36 hardening, Phase A N5+N10+N8a,
+N1a spike + N1b score v1, N3 skies v1, N4 arena v1, N2 cycle v1).
 Read this first after a context reset. Everything older lives in `docs/HISTORY.md` + git log.
 
 ## SESSION LOG — 2026-12-14 (newest first; commits in parentheses)
-1. **N2 boss↔enemy cycle v1** — survivor promotion (18 s → +60% HP elite, doubled shards,
+1. **N9 ship choice v1** — 3 fractal hulls (LATTICE=sierpinski / MERKABA / THORN=stellated)
+   picked in the title hangar; `Game.SHIP_HULLS` table + `Meta.ship_hull` (rides saves,
+   junk→default); `_ship_mesh(hull)` with hull-keyed mesh cache; phantom rig inherits the
+   hull; 2-D fallback draws branch per hull. `tests/_test_n9.gd` 33 checks 0 FAILs;
+   sweep 50/50 green. Cosmetic-only v1 (no per-hull stats yet).
+2. **N2 boss↔enemy cycle v1** — survivor promotion (18 s → +60% HP elite, doubled shards,
    gold rings) + fallen-boss registry (Meta-persisted; level ≥6, 14% ambient revisit as a
    crowned champion). `_test_n2.gd` 29/0; regressions green (ab28b60)
 2. **N4 arena motion + themes v1** — fixed-step wall-slaved deck slide (chrono-coherent,
@@ -36,9 +42,37 @@ Read this first after a context reset. Everything older lives in `docs/HISTORY.m
 
 **Carried into next session:** owed user A/B listen of N1(b) score + the one-pass windowed
 visual check (parry window, B15 kinds, N10 rings, N5 deaths, N4 deck slide direction +
-skins, N2 crowns) — see OWED below. Next build work: **N9 ship choice**, then **N8b**.
+skins, N2 crowns, **N9 hull picker + merkaba/thorn ships in flight**) — see OWED below.
+Next build work: **N8b per-boss sigils**, then Phase C (N6, N7).
 
 ## RESUME HERE
+- **N9 ship choice v1 SHIPPED (tests/_test_n9.gd, 33 checks 0 FAILs; full sweep 50/50).**
+  - **Data** — `Game.SHIP_HULLS` (game_constants.gd): 3 entries `{id, name, desc}` —
+    sierpinski/LATTICE (default), merkaba/MERKABA, stellated/THORN. `hull_valid()` +
+    `hull_name()` helpers; ROADMAP's "junk-tolerant restore" rule = validate against ids.
+  - **Meta** — `ship_hull` var; rides `_capture` ("ship_hull") + `_apply` (string +
+    known-id only, else default; missing key = pre-N9 save reads default); `new_game()`
+    resets it; `apply_to_player()` pushes it (belt-and-braces — the authoritative set is
+    in `start_game` BEFORE `add_world`, because the proxy mesh + material bake at
+    registration). Restored in `_apply` before `game.start_game()` so loads wear it too.
+  - **3-D** — `world3d._ship_mesh(hull)`:merkaba→`_merkaba_mesh()`, stellated→
+    `_stellated_mesh()`, anything else→the original sierpinski lattice (safe fallback).
+    `_solid_mesh` cache key includes the hull ("ship:merkaba") — WITHOUT this a second run
+    with a different hull would silently reuse the first run's cached mesh. Phantom rig
+    (R6 phase-shift duplicates) takes the hull so they match the ship.
+  - **2-D** — `player.hull` var; `_draw` body draw branches sierp/merkaba/stellated via the
+    existing `Fx3d` primitives. Ghost afterimages stay sierpinski (faint, deliberate v1 cut).
+  - **UI** — title hangar only (`hangar_options()` appends "hull" when `hangar_from_title`):
+    `menu_mode "hull"` picker screen (`hud._draw_menu_hull`, 2-D previews of each frame),
+    `_handle_hull_acts` (up/down + confirm writes `Meta.ship_hull`). Selection applies to
+    the NEXT run; persistence rides existing save triggers (same discipline as weapon
+    equips — choosing a hull then quitting without a checkpoint does NOT stick).
+  - **Gotchas found this session** — bare `Node2D.set("hull", …)` silently does nothing
+    (no declared prop): test cache nodes must be `load("res://player.gd").new()` instances.
+    Proxy meshes are unindexed trisoups (tet = 12 verts, not 4): sierpinski = 192, merkaba
+    = 24. `_mesh_cache` keys are a silent trap for any new per-entity visual variant.
+  - **Deferred to v2:** per-hull stats/traits, mid-run hull swap, hull-specific 2-D ghost
+    trails, mouse/hover support on the picker rows (keyboard-only v1).
 - **N2 boss<->enemy cycle v1 SHIPPED (tests/_test_n2.gd, 29 checks 0 FAILs; regressions
   _test_b12 / _test_save_ver / _test_n3 / _test_n5_n10 / _driver_run all green).**
   - **Promotion (survivors)** — any enemy alive 18 s (`PROMOTE_AFTER`) of FIXED-step life

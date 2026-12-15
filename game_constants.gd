@@ -95,6 +95,28 @@ const MOD_UNLOCK := {
 	"laststand": 14,
 }
 
+# N9: ship hull table — the fractal frames selectable in the title hangar.
+# ids map onto world3d._ship_mesh(hull) (3-D proxy) and the player's 2-D draw
+# dispatch; save restore validates against these (junk -> default).
+const SHIP_HULLS := [
+	{"id": "sierpinski", "name": "LATTICE", "desc": "Sierpinski frame - the original, balanced"},
+	{"id": "merkaba", "name": "MERKABA", "desc": "Twin tetrahedra - the light sigil hull"},
+	{"id": "stellated", "name": "THORN", "desc": "Stellated dodeca - spiked attack frame"},
+]
+const SHIP_HULL_DEFAULT := "sierpinski"
+
+func hull_valid(id: String) -> bool:
+	for h in SHIP_HULLS:
+		if str(h["id"]) == id:
+			return true
+	return false
+
+func hull_name(id: String) -> String:
+	for h in SHIP_HULLS:
+		if str(h["id"]) == id:
+			return str(h["name"])
+	return SHIP_HULL_DEFAULT.to_upper()
+
 func unlocked_mods(level: int) -> Array:
 	# Data-driven off MOD_UNLOCK (single source of truth) instead of a
 	# hardcoded id list - new mods are dict entries only.

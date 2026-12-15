@@ -656,6 +656,10 @@ func _solid_mesh(kind: String, n: Node2D = null) -> ArrayMesh:
 		# keys by weapon id (same trick as the drop-type key above).
 		var wid = n.get("wid") if n != null else null
 		key = "fuel:" + str(wid) if wid != null else "fuel:x"
+	if kind == "ship":
+		# N9: the hull frame is part of the cache key (mesh bakes at registration)
+		var hull = n.get("hull") if n != null else null
+		key = "ship:" + str(hull) if hull != null else "ship"
 	if _mesh_cache.has(key):
 		return _mesh_cache[key]
 	var m := _solid_mesh_build(kind, n)
@@ -665,7 +669,7 @@ func _solid_mesh(kind: String, n: Node2D = null) -> ArrayMesh:
 func _solid_mesh_build(kind: String, n: Node2D = null) -> ArrayMesh:
 	match kind:
 		"ship":
-			return _ship_mesh()
+			return _ship_mesh(str(n.get("hull")) if n != null else "sierpinski")
 		"merkaba", "mine":
 			return _merkaba_mesh()
 		"dodeca":
@@ -1577,7 +1581,7 @@ func register_entity(n: Node2D) -> void:
 		_shields[n] = _build_shield_rig()
 		# R6: the phase-shift duplicates are 3-D rig children too - the 2-D
 		# sierp draw is orphaned in floor mode exactly like the bubble was.
-		_phantoms[n] = _build_phantom_rig()
+		_phantoms[n] = _build_phantom_rig(str(n.get("hull")))
 	_ents[n] = mi
 	# _octa_span: meshes are now normalized to max-dim 2.0 at build time, so the
 	# scale denominator is constant - set once, no per-kind measurement needed.
@@ -1911,7 +1915,16 @@ func _solid_mesh_of(solid: String) -> ArrayMesh:
 	return _faceted_mesh(d["verts"], d["faces"], d["edges"])
 
 # G3.2: ship = Sierpinski tetrahedron, apex along local +Y (player_visual orients it)
-func _ship_mesh() -> ArrayMesh:
+func _ship_mesh(hull := "sierpinski") -> ArrayMesh:
+	# N9: hull selects the fractal frame; unknown ids fall back to the original
+	# Sierpinski lattice so a junk save can never produce an empty hull.
+	match hull:
+		"merkaba":
+			return _merkaba_mesh()
+		"stellated":
+			return _stellated_mesh()
+		_:
+			pass
 	# Sierpinski stack of tetrahedra, apex along local +Y (player aims via
 	# entity_visual). Built faceted like the other solids: each small tet's
 	# faces get their own normals so the structure reads as solid, not a blob.
@@ -2114,13 +2127,13 @@ func _build_shield_rig() -> Dictionary:
 # bg3d_vp, so the player's 2-D sierp phantom draw never renders; these meshes
 # are the visible duplicates. Free-standing root (not a proxy child) because the
 # flank offsets are absolute arena positions, not ship-local ones.
-func _build_phantom_rig() -> Dictionary:
+func _build_phantom_rig(hull := "sierpinski") -> Dictionary:
 	var rig := Node3D.new()
 	add_child(rig)
 	var out := {"root": rig}
 	for sfx in ["a", "b"]:
 		var mi := MeshInstance3D.new()
-		mi.mesh = _ship_mesh()
+		mi.mesh = _ship_mesh(hull)
 		var m := _sigil_mat()
 		m.albedo_color = Color(0.72, 0.45, 1.0, 0.0)
 		m.emission = Color(0.72, 0.45, 1.0)
