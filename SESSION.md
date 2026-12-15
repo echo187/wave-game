@@ -1,5 +1,5 @@
 # Wave Game — Session State
-Last updated: 2026-12-15 — full test-suite green sweep (see SESSION LOG 2026-12-15, entry 0). Prior: 2026-12-14 SESSION CLOSE / INVENTORY. ~49 commits shipped today:
+Last updated: 2026-12-15 — visual pass signed off, `_test_controls` isolation fix, root cleanup (SESSION LOG 2026-12-15, entry 0); full test-suite green sweep earlier same day (entry 1). Prior: 2026-12-14 SESSION CLOSE / INVENTORY. ~49 commits shipped today:
 ROADMAP v18 planning -> Phase A (N5/N10/N8a) -> section-3 walk (#8 parry, #15 archetypes,
 #36 hardening) -> Phase B all done (N1a/N1b, N2, N3, N4, N8b, N9) -> N6 weapon
 balance v1 -> M1b ceremony+lobby music -> user playtest-fix wave (nuke-key,
@@ -13,7 +13,27 @@ scratch Node tools live in `tools/scratch/`; `diff_name()` returns UPPERCASE.
 
 
 ## SESSION LOG — 2026-12-15 (newest first)
-0. **Test-suite green sweep — the whole pre-existing-failure set fixed** (uncommitted):
+0. **Visual pass signed off + `_test_controls` isolation fix + root cleanup** (uncommitted):
+   - User signed off the owed windowed visual pass — **marked COMPLETED** (parry window,
+     B15 kinds, N10 rings, N5 deaths, N4 deck slide + skins, N2 crowns, N9 hulls in
+     flight, N8b sigil cores, nuke white-flash feel, tutorial question-card sizing).
+     Still owed: N1(b) region-0 score A/B listen.
+   - `tests/_test_controls.gd` read the live `user://keybinds.json`, so the defaults
+     checks failed on any machine with remapped keys (e.g. chrono bound to F + CTRL).
+     The suite now hides that file before instantiating main and restores it on exit —
+     defaults are tested from a clean state; ALL PASS on a remapped machine.
+   - Root cleanup: deleted stray ignored captures/logs (`_*.png` + `.import`, `_*.jpg`,
+     `_o.txt`, `_r7_audit.txt`, `.tmp_seg.txt`), retired tests/*.tscn leftovers (paired
+     with the scratch scripts in `tools/scratch/`), `tests/_cap27_wind.png`, `tools/__pycache__`.
+     `.gitignore` now covers `_*.jpg` / `_*.jpg.import` captures.
+   - `tests/_test_pacing.gd` was flaky (~4/6 fail standalone): its `set_tutorial = false`
+     in `_initialize()` was overwritten by `_ready()` -> `_load_settings()` (settings.json has
+     tutorial ON), so a picked-up fuel cell queued the FUEL card and froze `step_game` ->
+     "boss2 never spawned". Flag now set in phase 0 right after `start_game()` — 6/6 pass.
+   - Docs: stale claims fixed (ROADMAP §4 `grep` note; `_test_driver` scene-runner notes;
+     suite count corrected to 60 suites + `_test_driver` probe = 61 files; N7 marked shipped
+     in ROADMAP/RESUME; visual pass marked done).
+1. **Test-suite green sweep — the whole pre-existing-failure set fixed** (uncommitted):
    triaged every `tests/_test_*.gd` with strict criteria (exit code + `**FAIL**` +
    trailing ` FAIL` + `FAILURES: [1-9]` + `SCRIPT ERROR` — earlier loose greps had
    masked or mislabeled several suites; `_test_archetypes`/`_test_b1b3`/`_test_boss_tune`
@@ -45,10 +65,10 @@ scratch Node tools live in `tools/scratch/`; `diff_name()` returns UPPERCASE.
      "Parameter t is null" + save_png-on-null spam (3 errors). `_snap()` now
      guards on `DisplayServer.get_name() == "headless"` (+ null-texture check);
      snapshots stay windowed-run artifacts, logic checks run either way.
-   Final sweep: **61/61 fully clean**. `_test_shield`
+   Final sweep: **all runnable suites clean** (60 suites + the `_test_driver` probe = 61 files). `_test_shield`
    showed one unseeded "chaser destroyed by deflect" flake mid-sweep; 3/3 clean
    after — treat as rare flake, not a regression. Suite logs kept in `sweeplogs/`.
-1. **N7 tactics fix wave + harness catch-up** (uncommitted): user playtest spammed
+2. **N7 tactics fix wave + harness catch-up** (uncommitted): user playtest spammed
    `SCRIPT ERROR: Trying to assign value of type 'Nil' to a variable of type
    'Dictionary'` at `enemy_tactics.gd:243` (on_hurt). Root cause: `tac.get(id)`
    returns Nil for unregistered enemies and the result was assigned to a TYPED
@@ -63,7 +83,7 @@ scratch Node tools live in `tools/scratch/`; `diff_name()` returns UPPERCASE.
    **PRE-EXISTING at HEAD (stash-verified, NOT N7's fault):** p2_combat (2),
    p5_drops_sim (3), powjump (1), sfxvar (stale count: sfx dict is 21, test wants
    20), slam (1), shield (known flake), nebulae (headless save_png, known),
-   fuel/n8b (autoload identifiers under `-s`, known) — all since fixed, see entry 0.
+   fuel/n8b (autoload identifiers under `-s`, known) — all since fixed, see entry 1.
    Sweep caveat: loose
    `grep FAIL` counts the "FAILS: n" summary line — triage with `**FAIL**`.
 
@@ -275,17 +295,18 @@ skins, N2 crowns, N9 hull picker + merkaba/thorn ships in flight, **N8b boss sig
 Next build work: **N7 enemy AI (Phase C last item)** — N6 v1 shipped same day.
 
 ## RESUME HERE
-- **State: all systems solid, all test suites green** (sweep 51/51 headless at last run,
-  plus _test_splinter 7/7, _test_lint, _test_warpclear, _test_nukekey, _test_ceremony).
-  Working tree clean at b0acbe3.
-- **Next build item: Phase C N7 — enemy AI enhancement** (per-archetype tactics:
-  flanking, focus-fire, retreat-when-hurt, formation sense; rides the B3/B15 archetype
-  scripts + N2 elite promotion). Everything in Phase A/B/C except N7 is done.
+- **State: all systems solid, all test suites green** (full sweep 60/60 headless,
+  2026-12-15; 60 suites + `_test_driver` probe; includes `_test_controls` on a remapped
+  machine after the isolation fix, and `_test_pacing` after its flake fix).
+  Last commit 34e98f5; docs + test isolation + cleanup are uncommitted.
+- **Next build item (user's pick): §3 walk — #12 level-up choice card or #24 overclock sink.**
+  Phase A/B/C all done (N7 enemy tactics shipped: `EnemyTactics` brain, 2c143de,
+  `_test_n7.gd` 32/32).
 - **Owed to the user (needs eyes/ears, not code):**
   1. N1(b) region-0 score A/B listen (installed; old handmade track archived).
-  2. One windowed visual pass: parry window, B15 kinds, N10 rings, N5 deaths,
-     N4 deck slide + skins, N2 crowns, N9 hulls in flight, N8b sigil cores,
-     nuke white-flash feel, tutorial question-card sizing.
+  2. ~~One windowed visual pass~~ **DONE 2026-12-15 — user signed off** (parry window,
+     B15 kinds, N10 rings, N5 deaths, N4 deck slide + skins, N2 crowns, N9 hulls in
+     flight, N8b sigil cores, nuke white-flash feel, tutorial question-card sizing).
 - **Backlog after that (user's pick):** §3 walk #12 level-up choice card, #24 overclock
   sink, #18 set pieces, gamepad, #16 NG+ affixes, #2 backup save slot; tutorial polish
   remainder; deferred v2s (per-hull stats, N2 feeding trigger, N3 crystal/ion skies,
@@ -310,8 +331,8 @@ Next build work: **N7 enemy AI (Phase C last item)** — N6 v1 shipped same day.
 - ROADMAP v17: evaluation matrix + census 1–37 + quick-win shortlist (d38b991)
 
 ## GOTCHAS (still live)
-- `tests/_test_driver.gd` is NOT a SceneTree/MainLoop script — running it with `-s` pops the
-  Godot "Can't load the script" alert. Use the real `tests/_test_*.gd` suites (or run_test.bat sweep).
+- `tests/_test_driver.gd` is a SceneTree `-s` probe (no pass/fail checks) — skip it in
+  sweeps; use the real `tests/_test_*.gd` suites.
 - Capture harnesses `tests/_cap_*.gd` write to `tests/out/` (regenerable, gitignored);
   env var `CAP_SHOT=<name>` picks the shot (e.g. `warp1|warp2|warp3`, `top|bot`).
 - Shop draws UNDER the hangar overlay if drawn in the wrong pass; autoload access differs
@@ -321,22 +342,21 @@ Next build work: **N7 enemy AI (Phase C last item)** — N6 v1 shipped same day.
 
 ## HYGIENE (queued small chores)
 - ~~`_test_nebulae.gd` `save_png` SCRIPT ERRORs under `--headless`~~ DONE 2026-12-15:
-  `_snap()` guards on headless + null texture; sweep is marker-clean (see log entry 0).
-- Sweep runner: `tests/_test_driver.gd` must run via scene runner
-  (`res://tests/_driver_run.tscn`), NOT `-s` (see GOTCHAS). Sweep judge = pass-markers
-  OR (exit 0 ∧ no `**FAIL`/SCRIPT ERROR/Parse Error). Warm sweep ≈ 2 min.
+  `_snap()` guards on headless + null texture; sweep is marker-clean (see log entry 1).
+- Sweep judge = pass-markers OR (exit 0 ∧ no `**FAIL`/SCRIPT ERROR/Parse Error); skip
+  `_test_driver.gd` (probe). Warm sweep ≈ 2 min for 60 suites.
 - `.uid` discipline: every new `.gd` ships with its `.gd.uid` — include both in the same
   commit (this commit closes the `_cap_fx`/`_test_blackhole` uid gap).
-- Visual capture of miner/bearer/zigzagger never done (headless can't capture) — do it
-  windowed next session if eyeballing desired.
+- ~~Visual capture of miner/bearer/zigzagger never done~~ covered by the visual pass
+  signed off 2026-12-15 (entry 0).
 
 ## HOW TO RUN
-- Full sweep: `run_test.bat` (or `Godot_v4.7.2-stable_win64_console.exe --headless --path . -s tests/_test_X.gd`)
-- 43 suites, <1 min total; verify docs: ROADMAP §4.
+- One suite: `Godot_v4.7.2-stable_win64_console.exe --headless --path . -s tests/_test_X.gd`
+  (`run_test.bat <name>` also runs a suite but windowed, and defaults to a capture script).
+- Full sweep: run every `tests/_test_*.gd` headless, skip `_test_driver.gd` (probe) —
+  60 suites + `_test_driver` probe (61 files), ~2 min total; verify docs: ROADMAP §4.
 - **Sweep script rules (learned the hard way, 2026-12-14):** always pass `--headless` AND
-  skip `tests/_test_driver.gd` — it matches a `_test_*.gd` glob but is `extends Node`
-  (scene-runner only, run via `_driver_run.tscn`); passed to `-s` it pops a MODAL "doesn't
-  inherit SceneTree" alert that blocks the loop until clicked. And non-headless runs open
+  skip `tests/_test_driver.gd` (a probe with no pass/fail checks). Non-headless runs open
   windowed Vulkan games whose real frame pacing breaks timing-sensitive checks (e.g.
   `_test_shield`'s recharge/wall race failed ~1/3 windowed, 0/10 headless).
 

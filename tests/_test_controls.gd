@@ -3,8 +3,9 @@ extends SceneTree
 #   autoload presence, defaults, action resolution, rebind conflict-swap,
 #   unbind/restore, keybinds.json persistence round-trip, capture-mode
 #   routing through the real main.gd handlers, and menu input behaving
-#   identically under remapped keys. Any pre-existing user://keybinds.json
-#   is backed up and restored on exit.
+#   identically under remapped keys. Runs from clean defaults: any pre-existing
+#   user://keybinds.json is backed up, hidden for the run, and restored on exit
+#   (so remapped keys on the user's machine cannot fail the defaults checks).
 
 var fails := 0
 var f := 0
@@ -27,6 +28,9 @@ func _initialize() -> void:
 		if fr:
 			backup = fr.get_as_text()
 			fr.close()
+		var d := DirAccess.open("user://")
+		if d:
+			d.remove("keybinds.json")   # run against clean DEFAULTS
 	var scene = load("res://main.tscn")
 	if scene == null:
 		print("could not load main.tscn"); quit(1); return
@@ -65,6 +69,7 @@ func run_tests() -> void:
 	# 1. autoload present, every PAGE action has a table entry
 	check("Controls autoload exists", root.has_node("Controls"), true)
 	var C = root.get_node("Controls")
+	C._load()   # defaults: the live keybinds.json was hidden at boot
 	var all_in_table := true
 	for row in C.PAGE:
 		if not C.binds.has(row[0]):

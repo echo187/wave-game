@@ -6,6 +6,8 @@
 # Underscore-prefixed PNG captures + their import stubs
 _*.png
 _*.png.import
+_*.jpg
+_*.jpg.import
 # Baseline comparison shots
 /shots/
 # Loose capture artifacts at repo root + regenerable capture output (2026-12-14)

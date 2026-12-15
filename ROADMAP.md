@@ -19,7 +19,7 @@ handoffs and earlier roadmap versions live in `docs/HISTORY.md` (history digs on
 | 2 | Save/load/autosave (3 slots + autosave) | `meta.gd` | 🟢 | **B7**: `SAVE_VER` stamping, `_migrate()` chain, too-new refusal (no half-loads), corruption messaging |
 | 3 | Key/mouse remapping | `controls.gd`, `keybinds.json` | 🟢 | R7: 17-action table, capture mode, conflict auto-swap, slot-based secondary binds (TAB/wheel/ADD NEW/RMB-clear) |
 | 4 | Settings (graphics + audio) | `main.gd`, settings.json | 🟢 | bloom/shake/particles/nebula/FPS-limit/fullscreen + **B2 volume sliders** (master/music/sfx, quadratic taper `_vol_db()`, wraps to mute, persisted) |
-| 5 | Headless test harnesses | `tests/` | 🟢 | ~20 `-s` suites + windowed capture scripts; full sweep <1 min; known pre-existing flake: `_test_shield` deflect |
+| 5 | Headless test harnesses | `tests/` | 🟢 | 60 `-s` suites + `_test_driver.gd` probe (61 files) + windowed capture scripts; full sweep ~2 min; known rare flake: `_test_shield` deflect |
 
 ### Tier 1 — Player & core combat (9)
 | # | System | Files | State | Notes |
@@ -93,7 +93,7 @@ Enhancements are tagged **[E = effort S/M/L · I = impact H/M/L]**; ★ = quick 
 | 2 | Save/load + migration | M | rotating backup slot (last-good copy) [S·M]★ · corruption diff report on load [M·L] |
 | 3 | Remapping / controls | M | gamepad bind pass [M·H]★ · input-profile presets (kbd / mouse+kb / pad) [M·M] |
 | 4 | Settings (graphics+audio) | M (UI lives in main.gd) | extract settings UI into its own script (debt that unblocks #30) [M·M] · remember per-monitor fullscreen bounds [S·L] |
-| 5 | Test harnesses (43 suites) | S | single runner script w/ per-suite timeout + summary line [S·M] · capture-harness registry doc [S·S] |
+| 5 | Test harnesses (60 suites + probe) | S | single runner script w/ per-suite timeout + summary line [S·M] · capture-harness registry doc [S·S] |
 
 ### Tier 1 — Player & core combat
 | # | System | Cx | Enhancements [E·I] |
@@ -192,21 +192,23 @@ answer them at implementation time, not now.
 | **N2** | **Boss↔enemy cycle** — every enemy can become a boss; beaten bosses return as enemies once bosses start appearing | #16/#17, `boss_base.gd`, `spawn_director.gd`, Meta flag | **M·H** | **v1 DONE (2026-12-14):** survivors promote — any enemy alive 18 s of fixed step time becomes a promoted elite (+60% max HP full heal, doubled shard drop, gold-ring ceremony, once-only latch via node meta); dead bosses fall into a `fallen_bosses` registry (Meta-persisted, junk-tolerant restore) and from level 6 the ambient spawner rolls 14% to revisit one as a "fallen" champion — full boss archetype, elite, gold crown ceremony, deduped. Director stays pure (B12 pattern): `fallen_ok`/`pick_fallen` (returns roster INDEX)/`should_promote`; `_test_n2.gd` 29 checks 0 FAILs. Deferred to v2: essence-feeding trigger, demoted-boss signature "tell" phase, world3d crown rig, revisit-converts-slot question |
 | **N3** | **Living skies** — many new background types, and motion: nebulae drift/pulse instead of sitting static | #28, `world3d.gd` P1 sky | **M·H** | **v1 DONE (2026-12-14):** dome/star counter-rotation drift, dome breathing + pulse flare, 800-star twinkle window, SKY_FAMILY aurora curtains + pulsar beacon per region (`_test_n3.gd`). Remaining: crystal field / ion storm families |
 | **N4** | **Arena motion + themes** — floor flows forward at wave-wall/enemy scroll speed; different arena texturing per level | #25/#26/#28, `world3d.gd` floor | **M·H** | **v1 DONE (2026-12-14):** deck uv-slides at wall speed (fed per FIXED step from `step_game` → chrono-coherent), eased + 6 px/s ambient; `FLOOR_THEMES` table gives each region one of the 3 CC0 skins tinted 35% toward col_b, swapped live in `_apply()`; `FLOOR_SKIN` override still wins. Deferred: new texture families beyond the 3 CC0 sets |
-| **N8b** | **Per-boss sigil designs** — DONE v1: each boss gets its own `"core"` sacred-geometry centrepiece (golden spiral / Metatron's cube / hexagram / pentagram / nested cubes / triquetra / Big Dipper / void hex-frame) in the old flower slot; flower kept as fallback; rings + fuel glyph untouched | #16, `world3d.gd` (`_core_data` dispatcher + builders) | **M·M–H** | `tests/_test_n8b.gd` 22 checks; visual check owed (see SESSION OWED list) |
+| **N8b** | **Per-boss sigil designs** — DONE v1: each boss gets its own `"core"` sacred-geometry centrepiece (golden spiral / Metatron's cube / hexagram / pentagram / nested cubes / triquetra / Big Dipper / void hex-frame) in the old flower slot; flower kept as fallback; rings + fuel glyph untouched | #16, `world3d.gd` (`_core_data` dispatcher + builders) | **M·M–H** | `tests/_test_n8b.gd` 22 checks; visual check signed off 2026-12-15 |
 | **N9** | **Ship choice** — multiple fractal hulls, pick at run start | new hangar flow (#30), `world3d.gd`/`fx3d.gd` meshes, Meta field | **M·H** | **v1 DONE (2026-12-14):** 3 frames (LATTICE/MERKABA/THORN) via `Game.SHIP_HULLS` table; title-hangar HULLS picker (`menu_mode "hull"`); `Meta.ship_hull` rides saves (junk→default); `_ship_mesh(hull)` + hull-keyed mesh cache; `player.hull` stamped before `add_world` (mesh bakes at registration); 2-D fallback draws branch too. Cosmetic-only v1 — deferred: per-hull stats/traits, mid-run hull swap |
 
 ### Phase C — systems pass (deliberately AFTER content grows — user's call: balance/AI now would just get rebalanced again)
 | ID | Idea | Systems / files | C·I | Notes |
 |---|---|---|---|---|
 | **N6** | **Weapon balance pass** — DONE v1: `tests/_test_n6.gd` fires the LIVE paths and renders the DPS/TTK table (docs/BALANCE.md); found 1 outlier (lattice_beam: 2nd-priciest cells, lowest dmg, no identity) → fixed via `BOSS_WPN_DMG` identity weights + piercing beam taps | #7, `game_constants.gd` | M·H | v1 pins in `_test_n6`; deeper pass = alt-fire variants per ROADMAP #7 future |
-| **N7** | **Enemy AI enhancement** — per-archetype tactics: flanking, focus-fire, retreat-when-hurt, formation sense | #15/#17/#19 | M·H | Builds on the B3/B15 archetype scripts; elite AI tiers ride N2 promotion |
+| **N7** | **Enemy AI enhancement** — DONE 2026-12-15: `EnemyTactics` brain (`enemy_tactics.gd`) — squadrons, flank lanes, focus-fire volleys, retreat-when-hurt; per-archetype hooks + N2 elite tier; `tests/_test_n7.gd` 32/32 | #15/#17/#19 | M·H | Builds on the B3/B15 archetype scripts; elite AI tiers ride N2 promotion |
 
 **Progress as of session close (2026-12-14, ~49 commits):**
 - **Phase A DONE** (N5, N10, N8a — ff03c84); §3 walk: #8 parry, #15 archetypes ×3, #36 hardening all DONE.
 - **Phase B COMPLETE**: N1(a) spike (afab86d), N1(b) score v1 installed pending listen (5c2ce50),
   N2 cycle v1 (ab28b60), N3 skies v1 (d54299b), N4 arena v1 (60d356c), N8b sigil cores (1be01a8),
   N9 ship choice (9a76b75), **N6 weapon balance v1 (2b30518 — the first Phase C item, DONE)**.
-- **Phase C: 1 of 2 done (N6) — N7 enemy AI is the only Phase C item left.**
+- **Phase C COMPLETE**: N6 weapon balance v1 (2b30518) + **N7 enemy AI — `EnemyTactics` brain**
+  (squadrons/flank lanes/focus-fire volleys/retreat, `_test_n7.gd` 32/32, 2c143de; fix wave +
+  test sweep 00c27b8, housekeeping 34e98f5).
 - **Playtest-fix wave (all user-reported, all shipped):** M1b wave ceremony + lobby music →
   nuke reworked into a KEY (N, rebindable; pow drops reload ARSENAL stock, abab917) → loot-sweep
   gap fixes (fuel cells + duo bounty ordering + warp-end insurance, b13c56e/12c6e71) → wormhole
@@ -220,10 +222,11 @@ answer them at implementation time, not now.
 - **Harness rules learned:** every `tests/*.gd` must be `extends SceneTree` (plain `-s`, no
   dialogs — `_test_lint` enforces); `diff_name()` is UPPERCASE (never loop-compare against a
   lowercase literal — infinite silent hang); untyped array elements break `var d :=`.
-- **Still owed to the user:** N1(b) A/B listen + one windowed visual pass (parry window, B15
-  kinds, N10 rings, N5 deaths, N4 deck slide + skins, N2 crowns, N9 hulls in flight, N8b sigil
-  cores, nuke white-flash feel, tutorial question card sizing).
-- **Open backlog after that:** Phase C N7; deferred N-item v2s (per-hull stats, N2 feeding
+- **Still owed to the user:** N1(b) region-0 score A/B listen.
+- **Windowed visual pass — DONE 2026-12-15 (user signed off):** parry window, B15 kinds, N10
+  rings, N5 deaths, N4 deck slide + skins, N2 crowns, N9 hulls in flight, N8b sigil cores,
+  nuke white-flash feel, tutorial question-card sizing.
+- **Open backlog after that:** deferred N-item v2s (per-hull stats, N2 feeding
   trigger/crown rig, N3 crystal+ion sky families, N4 new texture families); §3 walk items
   #12/#24/#18/#gamepad/#16-affixes/#2-backup-slot; tutorial polish remainder; D2 playtest
   sign-off; G4 full 3-D conversion (parked-long).
@@ -236,7 +239,7 @@ Headless capture per `SESSION.md` (`_cap.gd` + `--script`), PNG ≈190KB+ = real
 1. **Runner:** `"C:/tools/Godot_v4.7.2-stable_win64.exe" --headless --path . -s tests/_test_x.gd`
    (run from the project dir; exit code 0 = pass). Tests live in `tests/`, named `_test_*.gd`,
    `extends SceneTree`, driven by `process_frame` + a frame counter, `quit(1 if fails > 0 else 0)`.
-   `grep` does not exist on this Windows host — search with Python or Godot.
+   Search with `grep` (Git Bash) or Python.
 2. **Autoloads (`Game`/`Meta`/`Sfx`) do NOT resolve as identifiers in a `-s` entry script** —
    the script compiles before autoloads exist. Fetch at runtime: `g = root.get_node("Game")`.
    Referencing `Meta.foo` directly in a test = compile error. `--check-only` also reports
