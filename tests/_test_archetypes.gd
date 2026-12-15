@@ -25,6 +25,7 @@ func _initialize() -> void:
 		print("no main.tscn"); quit(1); return
 	main = scene.instantiate()
 	root.add_child(main)
+	main.set_tutorial = false  # TUT cards freeze step_game (main.gd:3897)
 	process_frame.connect(_on_frame)
 
 func _finish() -> void:
@@ -73,6 +74,8 @@ func _on_frame() -> void:
 		return
 	done = true
 	main.start_game()
+	main.tut_show = ""      # start_game() re-arms TUT_ASK unconditionally
+	main.tut_queue.clear()
 	main.state = "game"
 	main.level = 2
 	main.director_cd = 1000000

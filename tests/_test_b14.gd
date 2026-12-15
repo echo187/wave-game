@@ -145,7 +145,11 @@ func run() -> void:
 		worst = minf(worst, snorms[i].dot(sverts[i].normalized()))
 	check("stella mesh: winding outward", worst > 0.0, true)
 	# exact tri count: one thorn tri per dodeca face EDGE (pentagons: 5 x 12)
-	var sd: Dictionary = Fx3d._stellated_data()
+	# runtime load, NOT a static Fx3d. ref: a global-class ref makes the -s
+	# analyzer compile fx3d.gd -> background.gd -> player.gd before autoloads
+	# register, spamming "Identifier not found: Controls" at startup.
+	var Fx3dScr: GDScript = load("res://fx3d.gd")
+	var sd: Dictionary = Fx3dScr._stellated_data()
 	check("stella mesh: tri count = spike faces", sverts.size(), int(sd["spike_faces"].size()) * 3)
 
 	# --- spawn pool gating ---------------------------------------------------

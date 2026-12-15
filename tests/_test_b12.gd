@@ -117,3 +117,4 @@ func run_checks() -> void:
 	check("heat_target false outside game state", md.heat_target(), false)
 	main.state = "game"
 	check("heat_target returns bool in game state", md.heat_target() or not md.heat_target(), true)
+	main.state = "title"   # don't leave "game" armed: quit() defers to end of frame, and _process -> step_game would nil-deref the absent player (mouse_aim/Hud errors)

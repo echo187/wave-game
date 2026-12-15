@@ -20,6 +20,7 @@ func _initialize():
 	MT = root.get_node("Meta")
 	main = load("res://main.tscn").instantiate()
 	root.add_child(main)
+	main.set_tutorial = false  # sim suite: TUT cards freeze step_game (main.gd:3897)
 	process_frame.connect(_on_frame)
 
 func _on_frame():
@@ -37,6 +38,8 @@ func _on_frame():
 		# --- run setup ------------------------------------------------------
 		MT.nuke_stock = 2
 		main.start_game()
+		main.tut_show = ""      # start_game() re-arms TUT_ASK unconditionally
+		main.tut_queue.clear()
 		main.state = "game"
 		main.director_cd = 100000000
 		main.player.invuln = 100000

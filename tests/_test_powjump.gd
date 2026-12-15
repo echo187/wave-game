@@ -95,7 +95,7 @@ func run_checks() -> void:
 	check("airborne gates in main.gd", gates, 4)
 	check("thruster trigger wired", src.find('just_pressed("thruster")') >= 0, true)
 	check("landing FX wired", src.find("player.air_landed") >= 0, true)
-	check("pow collect case wired", src.find('				"pow":') >= 0, true)
+	check("pow collect case wired", src.find("\n\t\t\"pow\":") >= 0, true)  # match arm in the pickup-switch, 2-tab indent
 
 	# --- C. NUKE eruption (live, empty-stage fixtures) ------------------------
 	# one enemy near, one FAR corner; two bullets near, one far — the eruption

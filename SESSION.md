@@ -1,5 +1,5 @@
 # Wave Game — Session State
-Last updated: 2026-12-14 — SESSION CLOSE / INVENTORY. ~49 commits shipped today:
+Last updated: 2026-12-15 — full test-suite green sweep (see SESSION LOG 2026-12-15, entry 0). Prior: 2026-12-14 SESSION CLOSE / INVENTORY. ~49 commits shipped today:
 ROADMAP v18 planning -> Phase A (N5/N10/N8a) -> section-3 walk (#8 parry, #15 archetypes,
 #36 hardening) -> Phase B all done (N1a/N1b, N2, N3, N4, N8b, N9) -> N6 weapon
 balance v1 -> M1b ceremony+lobby music -> user playtest-fix wave (nuke-key,
@@ -11,6 +11,61 @@ Read this first after a context reset. Everything older lives in `docs/HISTORY.m
 Harness rules: every `tests/*.gd` is `extends SceneTree` + `-s` runnable (lint-enforced);
 scratch Node tools live in `tools/scratch/`; `diff_name()` returns UPPERCASE.
 
+
+## SESSION LOG — 2026-12-15 (newest first)
+0. **Test-suite green sweep — the whole pre-existing-failure set fixed** (uncommitted):
+   triaged every `tests/_test_*.gd` with strict criteria (exit code + `**FAIL**` +
+   trailing ` FAIL` + `FAILURES: [1-9]` + `SCRIPT ERROR` — earlier loose greps had
+   masked or mislabeled several suites; `_test_archetypes`/`_test_b1b3`/`_test_boss_tune`
+   only surfaced under the trailing-` FAIL` pattern). Root causes, by blast radius:
+   - **TUT_ASK freeze (15 suites)**: `start_game()` arms the tutorial question card
+     unconditionally and `step_game()` early-returns while any card shows
+     (main.gd:3897). Every long-sim suite written before 2026-12-14 froze at frame 0:
+     slam, shield, p2_combat, p5_drops_sim, fuel, b15, blackhole, ceremony, nukekey,
+     playtest3, warpclear, pacing, archetypes, b1b3, boss_tune (timed out at phase 4).
+     Ritual now standard in each: `set_tutorial = false` at boot (blocks later
+     `_tut()` cards for good) + `tut_show=""; tut_queue.clear()` after every
+     `start_game()` (which re-arms the ask card every run).
+   - **Stale sfx pins (3 suites)**: `_test_sfxvar`, `_test_audio`, `_test_n5_n10`
+     pinned the sfx map at 20; powshot (2026-12-14) makes it 21.
+   - **`-s` early-compile chains (3 suites)**: a direct `Fx3d.`/`Meta.` identifier
+     ref in a test makes the analyzer compile `fx3d.gd → background.gd → player.gd`
+     (or `meta.gd`) before autoloads register → "Identifier not found: Controls"
+     spam (n8b: 31 errors; also b14, fuel). Fixes: runtime `load("res://fx3d.gd")`
+     in n8b/b14, `mt.` node refs in fuel. NOTE: a passing suite can be *passing
+     because* its autoload node is broken (fuel's old ALL PASS ran against a
+     tut-frozen world) — fix the spam, then re-check the checks.
+   - **Misc**: powjump tab-count expectation (2 tabs, not 4); p5_drops_sim leak
+     guard rewritten to count the suite's own drops (whole-field counting was
+     nondeterministic vs the wave schedule); b12 left `state="game"` with a Nil
+     player after `quit()` (deferred) → 7 nil-deref errors from `_process` →
+     reset to `"title"`.
+   - **nebulae save_png (the last "documented skip")**: headless runs on the
+     dummy rendering driver, where the viewport texture is null →
+     "Parameter t is null" + save_png-on-null spam (3 errors). `_snap()` now
+     guards on `DisplayServer.get_name() == "headless"` (+ null-texture check);
+     snapshots stay windowed-run artifacts, logic checks run either way.
+   Final sweep: **61/61 fully clean**. `_test_shield`
+   showed one unseeded "chaser destroyed by deflect" flake mid-sweep; 3/3 clean
+   after — treat as rare flake, not a regression. Suite logs kept in `sweeplogs/`.
+1. **N7 tactics fix wave + harness catch-up** (uncommitted): user playtest spammed
+   `SCRIPT ERROR: Trying to assign value of type 'Nil' to a variable of type
+   'Dictionary'` at `enemy_tactics.gd:243` (on_hurt). Root cause: `tac.get(id)`
+   returns Nil for unregistered enemies and the result was assigned to a TYPED
+   `Dictionary` var — hard type error before the `st == null` guard could run.
+   Fixed both spots (on_hurt:243, _snap_volleys:196) to untyped `var st = ...`
+   (matches `_state()`). Also: `_spawn_of()` changed `-> void` to returning `e`
+   (the _test_n7 harness holds the spawned enemy; additive, callers ignore it),
+   and `_test_behaviors.gd` got the tut-clear ritual (`tut_show=""`,
+   `tut_queue.clear()`) — written pre-TUT_ASK, its world was frozen by the ask
+   card (step_game early-returns while a card shows) → 5 phantom FAILs. Status:
+   _test_n7 32/32, _test_behaviors ALL PASS, zero SCRIPT ERRORs in combat path.
+   **PRE-EXISTING at HEAD (stash-verified, NOT N7's fault):** p2_combat (2),
+   p5_drops_sim (3), powjump (1), sfxvar (stale count: sfx dict is 21, test wants
+   20), slam (1), shield (known flake), nebulae (headless save_png, known),
+   fuel/n8b (autoload identifiers under `-s`, known) — all since fixed, see entry 0.
+   Sweep caveat: loose
+   `grep FAIL` counts the "FAILS: n" summary line — triage with `**FAIL**`.
 
 ## SESSION LOG — 2026-12-14 (newest first; commits in parentheses)
 0. **Splinter NaN fix + test-hang lesson** (e5cd166): splinter update multiplied
@@ -265,9 +320,8 @@ Next build work: **N7 enemy AI (Phase C last item)** — N6 v1 shipped same day.
 - Save discipline: every new Meta field needs junk-tolerant restore (old saves must load).
 
 ## HYGIENE (queued small chores)
-- `_test_nebulae.gd:40` `save_png` SCRIPT ERRORs under `--headless` (viewport texture is
-  null headless) — benign, all 26 checks pass. Fix: skip the capture block when
-  `DisplayServer.get_name() == "headless"` so the sweep stays marker-clean.
+- ~~`_test_nebulae.gd` `save_png` SCRIPT ERRORs under `--headless`~~ DONE 2026-12-15:
+  `_snap()` guards on headless + null texture; sweep is marker-clean (see log entry 0).
 - Sweep runner: `tests/_test_driver.gd` must run via scene runner
   (`res://tests/_driver_run.tscn`), NOT `-s` (see GOTCHAS). Sweep judge = pass-markers
   OR (exit 0 ∧ no `**FAIL`/SCRIPT ERROR/Parse Error). Warm sweep ≈ 2 min.

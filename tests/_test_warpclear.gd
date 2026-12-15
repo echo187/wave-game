@@ -20,12 +20,15 @@ func _check(name: String, ok: bool) -> void:
 func _initialize():
 	main = load("res://main.tscn").instantiate()
 	root.add_child(main)
+	main.set_tutorial = false  # sim suite: TUT cards freeze step_game (main.gd:3897)
 	process_frame.connect(_on_frame)
 
 func _on_frame():
 	f += 1
 	if f == 8:
 		main.start_game()
+		main.tut_show = ""      # start_game() re-arms TUT_ASK unconditionally
+		main.tut_queue.clear()
 		main.state = "game"
 		main.level = 3
 		for i in range(3):

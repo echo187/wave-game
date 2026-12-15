@@ -29,12 +29,15 @@ func _initialize() -> void:
 		print("could not load main.tscn"); quit(1); return
 	main = scene.instantiate()
 	root.add_child(main)
+	main.set_tutorial = false  # TUT cards freeze step_game (main.gd:3897) - the reap check needs real stepping
 	process_frame.connect(_on_frame)
 
 func _on_frame():
 	f += 1
 	if f == 2:
 		main.start_game()
+		main.tut_show = ""      # start_game() re-arms TUT_ASK unconditionally
+		main.tut_queue.clear()
 		main.set_process(false)  # we drive the steps
 		await process_frame
 		run_checks()

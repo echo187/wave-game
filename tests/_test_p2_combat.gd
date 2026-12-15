@@ -29,6 +29,8 @@ func _on_frame():
 	await process_frame
 	await process_frame
 	main.start_game()
+	main.tut_show = ""        # TUT_ASK card freezes step_game - clear it
+	main.tut_queue.clear()
 	main.set_process(false)
 	for e in main.enemies.duplicate():
 		e.queue_free()

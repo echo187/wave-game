@@ -53,6 +53,9 @@ func _initialize() -> void:
 		return
 	main = scene.instantiate()
 	root.add_child(main)
+	# start_game() re-arms the TUT_ASK card every run (cleared per phase);
+	# set_tutorial=false permanently blocks later _tut() cards mid-phase.
+	main.set_tutorial = false
 	process_frame.connect(_on_frame)
 
 func restore_all() -> void:
@@ -116,6 +119,8 @@ func key_event(code: int, down: bool) -> InputEventKey:
 # R5c: cells trickle back during a run, up to REGEN_CAP
 func phase_regen() -> void:
 	main.start_game()
+	main.tut_show = ""      # TUT_ASK card freezes step_game - clear it
+	main.tut_queue.clear()
 	p = main.player
 	p.invincible = 999999
 	mt.fuel = {"twin_fang": 0, "nova_burst": 0}
@@ -134,6 +139,8 @@ func phase_regen() -> void:
 # wind spends CHARGE_COST cells on a heavy piercing volley
 func phase_charge() -> void:
 	main.start_game()
+	main.tut_show = ""      # TUT_ASK card freezes step_game - clear it
+	main.tut_queue.clear()
 	p = main.player
 	p.invincible = 999999
 	p.facing = 0.0
@@ -207,6 +214,8 @@ func phase_charge() -> void:
 # R5c: the FORGE — cells convert into per-weapon POWER / CHARGE ranks
 func phase_forge() -> void:
 	main.start_game()
+	main.tut_show = ""      # TUT_ASK card freezes step_game - clear it
+	main.tut_queue.clear()
 	p = main.player
 	mt.weapon_up = {}
 	mt.fuel = {"twin_fang": 200}  # 20+40+80 = 140 cells to max POWER
@@ -246,7 +255,7 @@ func phase_forge() -> void:
 	# the real shop path buys a forge row by index
 	mt.fuel = {"twin_fang": 100}
 	mt.weapon_up = {}
-	main.shop_index = Meta.UPGRADES.size() + Game.FUEL_ROWS.size()
+	main.shop_index = mt.UPGRADES.size() + Game.FUEL_ROWS.size()  # mt node ref: a direct Meta. pulls meta.gd into early -s compilation (autoload-identifier spam)
 	main.menu_mode = "shop"
 	main._handle_shop_acts(["confirm"])
 	check("shop forge row buys power", mt.weapon_power_rank("twin_fang"), 1)
@@ -317,6 +326,8 @@ func phase_table() -> void:
 # 2. drops: bursts spawn cells; collecting banks fuel, never essence
 func phase_drops() -> void:
 	main.start_game()
+	main.tut_show = ""      # TUT_ASK card freezes step_game - clear it
+	main.tut_queue.clear()
 	p = main.player
 	p.invincible = 999999
 	mt.fuel = {}
@@ -366,6 +377,8 @@ func phase_drops() -> void:
 # 3. firing: 1 cell per volley, fallback at 0, default never spends
 func phase_firing() -> void:
 	main.start_game()
+	main.tut_show = ""      # TUT_ASK card freezes step_game - clear it
+	main.tut_queue.clear()
 	p = main.player
 	p.invincible = 999999
 	p.facing = 0.0
@@ -417,13 +430,15 @@ func phase_firing() -> void:
 # 4. shop rows buy fuel packs with essence
 func phase_shop() -> void:
 	main.start_game()
+	main.tut_show = ""      # TUT_ASK card freezes step_game - clear it
+	main.tut_queue.clear()
 	mt.fuel = {}
 	mt.fuel_ranks = {}
 	mt.essence = 200
 	var row: Dictionary = Game.FUEL_ROWS[0]
 	var wid: String = str(row["id"])
 	# first fuel row sits right after the 12 upgrades
-	main.shop_index = Meta.UPGRADES.size()
+	main.shop_index = mt.UPGRADES.size()  # mt node ref, see above
 	main._handle_shop_acts(["confirm"])
 	check("pack bought (+base)", mt.fuel_count(wid), int(row["base"]))
 	check("essence spent", mt.essence, 200 - int(row["price"]))
@@ -449,6 +464,8 @@ func phase_shop() -> void:
 # 5. persistence: fuel rides the slot, load drops junk, new_game clears
 func phase_persist() -> void:
 	main.start_game()
+	main.tut_show = ""      # TUT_ASK card freezes step_game - clear it
+	main.tut_queue.clear()
 	mt.fuel = {"twin_fang": 7, "nova_burst": 2}
 	mt.fuel_ranks = {"twin_fang": 1}
 	mt.save_slot(1, main)
@@ -489,6 +506,8 @@ func phase_persist() -> void:
 # from _on_frame; the coroutine sets visual_done when it finishes.
 func phase_visual() -> void:
 	main.start_game()
+	main.tut_show = ""      # TUT_ASK card freezes step_game - clear it
+	main.tut_queue.clear()
 	p = main.player
 	p.invincible = 999999
 	p.facing = 0.0
@@ -517,6 +536,8 @@ func phase_visual() -> void:
 # 6. the weapons menu: equipping a dry weapon is allowed (fallback fires)
 func phase_menu() -> void:
 	main.start_game()
+	main.tut_show = ""      # TUT_ASK card freezes step_game - clear it
+	main.tut_queue.clear()
 	p = main.player
 	p.facing = 0.0
 	p.mouse_aim = false

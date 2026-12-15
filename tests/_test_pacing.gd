@@ -60,6 +60,7 @@ func _initialize() -> void:
 		print("no main.tscn"); quit(1); return
 	main = scene.instantiate()
 	root.add_child(main)
+	main.set_tutorial = false  # sim suite: TUT cards freeze step_game (main.gd:3897)
 	snapshot_saves()
 	wipe_saves()
 	process_frame.connect(_on_frame)
@@ -74,6 +75,8 @@ func _on_frame() -> void:
 	match phase:
 		0:
 			main.start_game()
+			main.tut_show = ""      # start_game() re-arms TUT_ASK unconditionally
+			main.tut_queue.clear()
 			main.state = "game"
 			main.score = 1400  # Game.BOSS_FIRST after the 2026-12-09 retune #2
 			phase = 1

@@ -88,7 +88,11 @@ func _phase1_table() -> void:
 		uniq[t] = true
 	check("distinct core types", uniq.size(), 8)
 	# reference solid counts for the builder pins
-	var octa: Dictionary = Fx3d.solid_data("octa")
+	# runtime load, NOT a static Fx3d. ref: a global-class ref makes the -s
+	# analyzer compile fx3d.gd -> background.gd -> player.gd before autoloads
+	# register, spamming "Identifier not found: Controls" at startup.
+	var Fx3dScr: GDScript = load("res://fx3d.gd")
+	var octa: Dictionary = Fx3dScr.solid_data("octa")
 	octa_v = (octa["verts"] as Array).size()
 	torus_v = (w._torus_data(0.27, 0.016, 24, 6)["verts"] as Array).size()
 	check("torus 24x6 verts", torus_v, 144)

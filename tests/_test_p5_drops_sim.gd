@@ -52,6 +52,8 @@ func _on_frame():
 	f += 1
 	if f == 2:
 		main.start_game()
+		main.tut_show = ""      # TUT_ASK card freezes step_game - clear it
+		main.tut_queue.clear()
 		main.set_process(false)  # we drive the steps
 		await process_frame
 		var drops: Array = _spawn_all()
@@ -76,10 +78,19 @@ func _on_frame():
 		# 5) no stray entities leaked into the world3d proxy table
 		for _i in 240:
 			main.step_game()
-		var live := 0
-		for k in main.world3d._ents.keys():
-			if is_instance_valid(k):
-				live += 1
-		print("live proxies after run: ", live, " (player + none expected)")
-		print(fails == 0 and live <= 1)
-		quit(0 if fails == 0 else 1)
+		# manual stepping never idles a frame, so pending queue_free()s still sit
+		# in world3d._ents - let the tree flush them before counting.
+		for _i in 3:
+			await process_frame
+		# 5) the suite's OWN drops must not linger in the world3d proxy table.
+		# (Counting the whole field is non-deterministic: director_cd only
+		# silences the ambient drip - the level's wave schedule legitimately
+		# spawns entities mid-run.)
+		var leaked: Array = []
+		for d in drops:
+			if is_instance_valid(d) and main.world3d._ents.has(d):
+				leaked.append(str(d.name))
+		print("dropped proxies still registered: ", leaked)
+		var ok := fails == 0 and leaked.is_empty()
+		print(ok)
+		quit(0 if ok else 1)

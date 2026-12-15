@@ -62,6 +62,8 @@ func _on_frame() -> void:
 	match f:
 		1:
 			main.start_game()
+			main.tut_show = ""        # TUT_ASK card freezes step_game - clear it
+			main.tut_queue.clear()
 			p = main.player
 		2:
 			# F1: pools are capped — level no longer grows them

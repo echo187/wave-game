@@ -37,7 +37,16 @@ func _initialize() -> void:
 	process_frame.connect(_on_frame)
 
 func _snap(name: String) -> void:
-	root.get_viewport().get_texture().get_image().save_png("res://" + name)
+	# Headless runs on the dummy rendering driver: the viewport texture is
+	# null there ("Parameter t is null" + save_png-on-null spam). Snapshots
+	# are human-facing artifacts for windowed runs; the logic checks in this
+	# suite run either way.
+	if DisplayServer.get_name() == "headless":
+		return
+	var tex: Texture2D = root.get_viewport().get_texture()
+	if tex == null:
+		return
+	tex.get_image().save_png("res://" + name)
 
 func _on_frame() -> void:
 	f += 1
