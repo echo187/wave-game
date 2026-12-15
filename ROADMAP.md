@@ -74,8 +74,8 @@ handoffs and earlier roadmap versions live in `docs/HISTORY.md` (history digs on
 | # | System | Files | State | Notes |
 |---|---|---|---|---|
 | 35 | Thruster chain (hover / boost / SPACE jump) | `player.gd`, `main.gd` | 🟢 | keybind scheme v4; hover fuel drain; jump = burst impulse |
-| 36 | Singularity black hole powerup | `blackhole.gd` (84 L, self-driven) | 🟢 | "hole" drop, pull r=300, collapses ~2.2 s, consumes ships+bullets |
-| 37 | Tutorial hint system | `main.gd` TUT_CARDS, `hud.gd`, `meta.tut_seen` | 🟢 | one-time cards (thruster/weapon/energy/fuel/pow/hole), world freezes while up, key-only dismiss + 0.8 s grace, toggle row + NEW GAME hidden key |
+| 36 | Singularity black hole powerup | `blackhole.gd` (84 L, self-driven) | 🟢 | "hole" drop, pull r=300, collapses ~2.2 s, consumes ships+bullets; **unfolds AT THE SHIP** on grab (was at the drop point — died unused); flee-AI + hole/hole_collapse sfx |
+| 37 | Tutorial hint system | `main.gd` TUT_CARDS, `hud.gd`, `meta.tut_seen` | 🟢 | one-time cards (thruster/weapon/energy/fuel/nuke/hole), world freezes while up, key-only dismiss + 0.8 s grace; **on/off is a first-card question at game start** (first new game) + title-menu row; compact cards below the banner zone |
 
 Superseded: the pre-2026-12-13 29-row census (kept in git history); ghost replay parked (needs deterministic sim, B9); parked ideas: level-completion transition, boss-weapon sigil drops; D2 live playtest sign-off open.
 
@@ -153,18 +153,19 @@ Enhancements are tagged **[E = effort S/M/L · I = impact H/M/L]**; ★ = quick 
 
 ## 3. Quick-win shortlist (cheap × high impact) — suggested walk order
 
-1. **#36 black hole**: flee-AI + infall audio — brand-new system, S effort, huge feel [S·H]
-2. **#15 archetypes**: miner / shield-bearer / zigzagger — proven pattern, S each [S·H]
-3. **#8 parry**: perfect-deflect window reflects bullets — pairs with #19 [M·H]
+1. ~~**#36 black hole**~~ — **DONE** (flee-struggle AI w/ wobble gating, hole/hole_collapse sfx, `_test_blackhole.gd` 14 checks, 023bb9b; later anchored at the ship, 38059a6)
+2. ~~**#15 archetypes**~~ — **DONE** (MineMiner e610881, ShieldBearer + Zigzagger 8d43508)
+3. ~~**#8 parry**~~ — **DONE** (RMB raise-flash 12-step window catches free + reflects, 6683064)
 4. **#12 level-up choice card** — the strongest new-player hook [M·H]
 5. **#24 overclock sink** — closes the open-economy loop [M·H]
-6. **#37 tutorial polish batch** — 7 small cards-of-work, big onboarding payoff [M·H]
+6. **#37 tutorial polish batch** — toggle row **DONE** (first-card question + title row, deb8eb9/6d8fbb4); remaining: slide/fade anims, hint counter, re-read screen, re-trigger, pacing, keycap glyphs [S·M each]
 7. **#18 set pieces ×3** — table-driven, S each [S·M–H]
 8. **#3+#6 gamepad** — one pass through Controls unlocks pad play [M·H]
 9. **#16 boss affixes (NG+)** — replayability, rides B6 [M·H]
 10. **#2 backup save slot** — cheap insurance for the save system [S·M]
 11. ~~**N10 shield polish**~~ — **DONE** (translucent bubble + 2 rotating outline rings + hit pulse, `shield_pulse_t`)
 12. ~~**N5 death FX**~~ — **DONE** (region-rolled: hull burst / singularity collapse rig + `Sfx.ship_death()`)
+13. ~~**ALT+ENTER**~~ — **DONE** (fullscreen/windowed toggle before tutorial-card swallow, dd37c94)
 
 ### Still-open roadmap items (pre-v17)
 - **G4** full 3-D conversion of everything · C L · W HIGH · open
@@ -200,16 +201,32 @@ answer them at implementation time, not now.
 | **N6** | **Weapon balance pass** — DONE v1: `tests/_test_n6.gd` fires the LIVE paths and renders the DPS/TTK table (docs/BALANCE.md); found 1 outlier (lattice_beam: 2nd-priciest cells, lowest dmg, no identity) → fixed via `BOSS_WPN_DMG` identity weights + piercing beam taps | #7, `game_constants.gd` | M·H | v1 pins in `_test_n6`; deeper pass = alt-fire variants per ROADMAP #7 future |
 | **N7** | **Enemy AI enhancement** — per-archetype tactics: flanking, focus-fire, retreat-when-hurt, formation sense | #15/#17/#19 | M·H | Builds on the B3/B15 archetype scripts; elite AI tiers ride N2 promotion |
 
-**Progress as of session close (2026-12-14):** §3 walk items #36, #15, #8 all DONE →
-Phase A DONE (N5, N10, N8a — ff03c84) → Phase B DONE except N8b/N9:
-N1(a) spike DONE (afab86d), N1(b) score v1 RENDERED+INSTALLED pending user listen (5c2ce50),
-N3 living skies v1 DONE (d54299b), N4 arena motion v1 DONE (60d356c), N2 boss↔enemy cycle v1
-DONE (ab28b60), N9 ship choice v1 DONE, N8b per-boss sigil cores v1 DONE,
-N6 weapon balance v1 DONE →
-**Phase B COMPLETE — next: Phase C (N6 weapon balance, N7 enemy AI).**
-Still owed to the user: N1(b) A/B listen + one windowed visual pass (parry window, B15 kinds,
-N10 rings, N5 deaths, N4 deck slide direction + skins, N2 crowns, N9 hulls in flight,
-N8b boss sigil cores).
+**Progress as of session close (2026-12-14, ~49 commits):**
+- **Phase A DONE** (N5, N10, N8a — ff03c84); §3 walk: #8 parry, #15 archetypes ×3, #36 hardening all DONE.
+- **Phase B COMPLETE**: N1(a) spike (afab86d), N1(b) score v1 installed pending listen (5c2ce50),
+  N2 cycle v1 (ab28b60), N3 skies v1 (d54299b), N4 arena v1 (60d356c), N8b sigil cores (1be01a8),
+  N9 ship choice (9a76b75), **N6 weapon balance v1 (2b30518 — the first Phase C item, DONE)**.
+- **Phase C: 1 of 2 done (N6) — N7 enemy AI is the only Phase C item left.**
+- **Playtest-fix wave (all user-reported, all shipped):** M1b wave ceremony + lobby music →
+  nuke reworked into a KEY (N, rebindable; pow drops reload ARSENAL stock, abab917) → loot-sweep
+  gap fixes (fuel cells + duo bounty ordering + warp-end insurance, b13c56e/12c6e71) → wormhole
+  vacuum: loot streams into the ship during the fade (a5f46cd) → warp-leak fix + harness
+  hardening (32116de: `_test_driver` now a SceneTree `-s` harness, scratch scripts →
+  `tools/scratch/`, `tests/_test_lint.gd` guard) → ALT+ENTER (dd37c94) → singularity anchored
+  at ship + shards ride floor scroll (38059a6) → ship reset gated to the blackout (88e6c96) →
+  tutorial on/off: title row (6d8fbb4) then first-card question + compact cards (deb8eb9) →
+  splinter NaN overflow fix (e5cd166 — multiplier compounded on persistent vel under
+  hyper/overclock; now scales desired vel; `_test_splinter.gd` 7/7).
+- **Harness rules learned:** every `tests/*.gd` must be `extends SceneTree` (plain `-s`, no
+  dialogs — `_test_lint` enforces); `diff_name()` is UPPERCASE (never loop-compare against a
+  lowercase literal — infinite silent hang); untyped array elements break `var d :=`.
+- **Still owed to the user:** N1(b) A/B listen + one windowed visual pass (parry window, B15
+  kinds, N10 rings, N5 deaths, N4 deck slide + skins, N2 crowns, N9 hulls in flight, N8b sigil
+  cores, nuke white-flash feel, tutorial question card sizing).
+- **Open backlog after that:** Phase C N7; deferred N-item v2s (per-hull stats, N2 feeding
+  trigger/crown rig, N3 crystal+ion sky families, N4 new texture families); §3 walk items
+  #12/#24/#18/#gamepad/#16-affixes/#2-backup-slot; tutorial polish remainder; D2 playtest
+  sign-off; G4 full 3-D conversion (parked-long).
 
 ## 4. Verify — how testing is done (read before writing any test)
 Headless capture per `SESSION.md` (`_cap.gd` + `--script`), PNG ≈190KB+ = real render. All scripts parse clean before a capture run.

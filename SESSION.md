@@ -1,60 +1,16 @@
 # Wave Game — Session State
-Last updated: 2026-12-14 (SPLINTER NaN FIX SHIPPED — speed multiplier moved from
-the persistent vel onto the desired vel; hyper/overclock no longer overflow to
-inf/NaN (renderer "cannot be normalized" errors gone); `_test_splinter.gd` 7/7,
-sweep+lint green. Previous: ALT+ENTER SHIPPED — fullscreen/windowed toggle wired
-in `_unhandled_input` BEFORE the tutorial-card swallow, reusing the existing
-`toggle_fullscreen()`/`set_fullscreen()` (persists to settings.json, windowed
-returns at 1280x720). `_test_controls.gd` covers both directions. Previous:
-WORMHOLE VACUUM SHIPPED — user: loot must be absorbed
-*DURING* the black-hole sequence, not banked silently at ceremony or swept at
-warp end. New `_absorb_pickups()` runs every warp step: all shards, powerups
-and fuel cells on the old field stream into the pinned ship at 12px/step and
-bank on arrival (~2s of the 3.4s fade, farthest corner included). The
-ceremony no longer sweeps instantly; the warp-end `_sweep_pickups()` stays
-as insurance for mid-blackout spawns. `_test_sweep.gd` phase 2 proves shards
-bank while `warp_t > 0` still. NOTE: `var d := ...` fails to parse when the
-source is an untyped array element — use `var d: Vector2 = ...`.
-Previous: LOOT-SWEEP GAP FIX SHIPPED — second playtest: drops
-STILL persisted. Root cause: the ceremony sweep ran BEFORE some loot existed —
-(1) fuel cells (12 per boss kill) were never in `_sweep_pickups` at all,
-(2) the duo boss's bounty (shards + fuel) spawned AFTER the ceremony fired,
-(3) black-hole shards can spawn mid-blackout. Fix: `_sweep_pickups` now banks
-fuel through `Meta.add_fuel`; the duo bounty spawns BEFORE the ceremony; and
-the warp-END insurance (`warp_t <= 0`) now runs `_clear_field()` AND
-`_sweep_pickups()` so anything physical spawned during the blackout is caught.
-`tests/_test_sweep.gd` extended to 9/9 (fuel drain + bank). LESSON: when a
-cleanup pass "doesn't work", check whether the cleanup runs BEFORE or AFTER
-the thing that creates the leftovers — bounty/payout spawns are the classic
-miss. Previous: LOOT-SWEEP SHIPPED — on level transition the ceremony
-now auto-collects leftover shards (essence banked via `_collect_shard`) and
-powerups (granted via `_grant_powerup`, extracted from the step loop so tiers/
-toasts/nuke-reload are identical); powerups are shoot-collectable with a
-unique `powshot` sfx; crystal essence stands upright and spins. New guard
-test `tests/_test_sweep.gd` 6/6 verifies the sweep grants + banks. Previous:
-WARP-LEAK fix + harness hardening SHIPPED — spawning
-frozen for the whole wormhole blackout + director disarmed + `_clear_field()`
-sweeps at warp lift, so nothing walks into the new level; `_test_driver.gd`
-converted to a SceneTree `-s` harness (scene-runner tscn retired, scratch
-Node scripts moved to `tools/scratch/`), `tests/_test_lint.gd` now guards
-"every tests/*.gd is -s runnable"; `_test_warpclear` 6/6. Previous close:
-NUKE-KEY rework SHIPPED — nuke is now a key press,
-default **N**, rebindable on the CONTROLS page; screen wipe = every enemy
-explodes + full enemy-fire vaporise + white flash; pow drops RELOAD stock
-instead of exploding on grab; stock HUD pips + live key label; tutorial card
-shows the live detonate key; `tests/_test_nukekey.gd` 9/9, `_test_playtest3`
-rewritten (nuke-drop checks retired) 2/2. Previous close: M1b wave-ceremony + lobby music SHIPPED — warp ceremony
-extracted to `_wave_ceremony()` in main.gd, duo-gated to the LAST boss kill, field
-nuked + player re-centered on fire; BH reap validity-guarded; `set_lobby()` hub track
-on menu/hangar/gameover/continue; `tests/_test_ceremony.gd` 10/10. Previous close:
-N6 weapon balance v1 SHIPPED — live-fire DPS/TTK harness,
-lattice_beam retuned; docs/BALANCE.md. Previous close: N8b per-boss sigil cores — 8 unique sacred-geometry
-centrepieces replacing the shared flower-of-life; sweep 51/51 headless.
-Previous close: N9 ship choice v1 — 3 fractal hulls, title-hangar picker, sweep 50/50.
-Before: 12 commits — ROADMAP v18
-planning, #8 parry, #15 miner/bearer/zigzagger, #36 hardening, Phase A N5+N10+N8a,
-N1a spike + N1b score v1, N3 skies v1, N4 arena v1, N2 cycle v1).
+Last updated: 2026-12-14 — SESSION CLOSE / INVENTORY. ~49 commits shipped today:
+ROADMAP v18 planning -> Phase A (N5/N10/N8a) -> section-3 walk (#8 parry, #15 archetypes,
+#36 hardening) -> Phase B all done (N1a/N1b, N2, N3, N4, N8b, N9) -> N6 weapon
+balance v1 -> M1b ceremony+lobby music -> user playtest-fix wave (nuke-key,
+loot sweeps x3, wormhole vacuum, warp-leak + harness hardening, ALT+ENTER,
+singularity-at-ship + shard scroll, blackout-gated ship reset, tutorial on/off
+question card) -> splinter NaN overflow fix. Full inventory with commit hashes:
+ROADMAP.md §3b progress footer.
 Read this first after a context reset. Everything older lives in `docs/HISTORY.md` + git log.
+Harness rules: every `tests/*.gd` is `extends SceneTree` + `-s` runnable (lint-enforced);
+scratch Node tools live in `tools/scratch/`; `diff_name()` returns UPPERCASE.
+
 
 ## SESSION LOG — 2026-12-14 (newest first; commits in parentheses)
 0. **Splinter NaN fix + test-hang lesson** (e5cd166): splinter update multiplied
@@ -264,217 +220,26 @@ skins, N2 crowns, N9 hull picker + merkaba/thorn ships in flight, **N8b boss sig
 Next build work: **N7 enemy AI (Phase C last item)** — N6 v1 shipped same day.
 
 ## RESUME HERE
-- **N8b per-boss sigil cores SHIPPED (tests/_test_n8b.gd, 22 checks 0 FAILs; sweep
-  51/51 headless, 3d59b1c).** Design: `SIGIL_MOTIFS[boss]["core"]` picks a per-boss centrepiece that takes
-  the old flower-of-life slot; `_build_sigils` uses core when present, flower otherwise
-  (fallback contract is test-pinned). Rings/tilt/hue/fuel-glyph regression-guarded in
-  `_test_n8b` too. Test gotchas: `_raw_faceted_mesh` is unindexed (len = faces×3); the
-  `Controls` compile noise at load is benign — all checks execute.
-  See SESSION LOG entry 0 for the motif table + builders.
-- **N9 ship choice v1 SHIPPED (tests/_test_n9.gd, 33 checks 0 FAILs; full sweep 50/50).**
-  - **Data** — `Game.SHIP_HULLS` (game_constants.gd): 3 entries `{id, name, desc}` —
-    sierpinski/LATTICE (default), merkaba/MERKABA, stellated/THORN. `hull_valid()` +
-    `hull_name()` helpers; ROADMAP's "junk-tolerant restore" rule = validate against ids.
-  - **Meta** — `ship_hull` var; rides `_capture` ("ship_hull") + `_apply` (string +
-    known-id only, else default; missing key = pre-N9 save reads default); `new_game()`
-    resets it; `apply_to_player()` pushes it (belt-and-braces — the authoritative set is
-    in `start_game` BEFORE `add_world`, because the proxy mesh + material bake at
-    registration). Restored in `_apply` before `game.start_game()` so loads wear it too.
-  - **3-D** — `world3d._ship_mesh(hull)`:merkaba→`_merkaba_mesh()`, stellated→
-    `_stellated_mesh()`, anything else→the original sierpinski lattice (safe fallback).
-    `_solid_mesh` cache key includes the hull ("ship:merkaba") — WITHOUT this a second run
-    with a different hull would silently reuse the first run's cached mesh. Phantom rig
-    (R6 phase-shift duplicates) takes the hull so they match the ship.
-  - **2-D** — `player.hull` var; `_draw` body draw branches sierp/merkaba/stellated via the
-    existing `Fx3d` primitives. Ghost afterimages stay sierpinski (faint, deliberate v1 cut).
-  - **UI** — title hangar only (`hangar_options()` appends "hull" when `hangar_from_title`):
-    `menu_mode "hull"` picker screen (`hud._draw_menu_hull`, 2-D previews of each frame),
-    `_handle_hull_acts` (up/down + confirm writes `Meta.ship_hull`). Selection applies to
-    the NEXT run; persistence rides existing save triggers (same discipline as weapon
-    equips — choosing a hull then quitting without a checkpoint does NOT stick).
-  - **Gotchas found this session** — bare `Node2D.set("hull", …)` silently does nothing
-    (no declared prop): test cache nodes must be `load("res://player.gd").new()` instances.
-    Proxy meshes are unindexed trisoups (tet = 12 verts, not 4): sierpinski = 192, merkaba
-    = 24. `_mesh_cache` keys are a silent trap for any new per-entity visual variant.
-  - **Deferred to v2:** per-hull stats/traits, mid-run hull swap, hull-specific 2-D ghost
-    trails, mouse/hover support on the picker rows (keyboard-only v1).
-- **N2 boss<->enemy cycle v1 SHIPPED (tests/_test_n2.gd, 29 checks 0 FAILs; regressions
-  _test_b12 / _test_save_ver / _test_n3 / _test_n5_n10 / _driver_run all green).**
-  - **Promotion (survivors)** — any enemy alive 18 s (`PROMOTE_AFTER`) of FIXED-step life
-    promotes via `_promote_elite()` (main.gd): +60% max HP & full heal (`PROMOTE_HP_MULT=1.6`),
-    doubled `shard_base`, gold-ring ceremony + toast, once-only latch via node meta
-    (`life_t`, `promoted`). Life integrates in STEP time so chrono/bullet-time delays
-    promotion (N4 coherence).
-  - **Fallen (dead bosses return)** — killing a boss files its roster slot in
-    `main.fallen_bosses` (`_mark_fallen`: deduped, 0..7 filtered); persisted through Meta
-    `"fallen_bosses"` with junk-tolerant `_apply` (ints/floats only, missing key = empty).
-    From level 6 (`FALLEN_MIN_LEVEL`) the ambient spawner rolls 14% (`FALLEN_CHANCE`) to
-    revisit one as a "fallen" champion: `_spawn_of("fallen", pos, idx)` builds the FULL boss
-    archetype via `_make_boss`, elite, HP `34+level*3`, radius 46, gold crown ceremony
-    (`_crowned_fallen`). Bosses stamp `cycle_idx` so their slot is remembered.
-  - **Director stays pure (B12 pattern)** — `fallen_ok(level, fallen)`, `pick_fallen(fallen, r)`
-    (returns roster INDEX, -1 when empty — _make_boss wants the index), `should_promote(t, done)`.
-  - **Deferred to v2:** essence-feeding promotion trigger, demoted-boss "tell" (one signature
-    phase pattern), world3d crown visual rig, whether the 8-cycle slot converts on revisit.
-  - **Gotchas:** script-constant-style calls (`SpawnDirector.FALLEN_MIN_LEVEL` as function)
-    don't compile from GDScript — route director calls through the `_dir()` indirection;
-    `start_game()` clears the registry (test must re-arm); line endings are per-file mixed —
-    `tests/_test_n2.gd` is CRLF, `meta.gd` is LF (re-check with a byte read before batch
-    replaces; the N4 note claiming main.gd is LF did not hold for this session's edits).
-- **N4 arena motion + themes v1 SHIPPED (tests/_test_n4.gd, 23 checks 0 FAILs; full sweep +
-  _driver_run ALL DONE).** Two halves:
-  - **Floor slide** — the deck's albedo `uv1_offset.x` integrates in FIXED step time: main's
-    `step_game` scans for an active `WaveWall`, feeds `world3d.set_floor_flow(wall_px*60)`
-    (px/s = `WaveWall.SPEED * Game.total_mult("enemy_speed") * 60`), then `step_floor_flow()`
-    eases `floor_flow` toward `target + FLOOR_AMBIENT_FLOW(6 px/s)` (`lerp` k=STEP*4 ≈ 0.25 s
-    τ) and moves `floor_uv_off = fposmod(off - flow*STEP/FLOOR_TILE_PX, 1)` written to
-    `_floor_mat.uv1_offset`. Because it steps with the sim accumulator, chrono/bullet-time
-    slows deck AND threat together (the ROADMAP coherence caveat). Direction: walls sweep
-    arena −x which the MIRRORED arena→world mapping renders as world +x, so the uv offset
-    must DECREASE — pinned by test; **flip the sign in `step_floor_flow` if playtest says the
-    deck slides against the wall** (purely cosmetic, zero sim impact).
-  - **Per-region deck themes** — `FLOOR_THEMES` (world3d.gd) maps the 10 regions onto the 3
-    CC0 skins (granite_tile / blue_metal_plate / metal_plate, never back-to-back); new
-    `_apply_floor_theme(idx)` swaps albedo/rough/normal + tints `FLOOR_TINT_BASE.lerp(col_b,
-    0.35)` on the EXISTING slab material (no rebuild), called from `_build_p1_floor` and from
-    `_apply()` (so region crossfade re-skins the deck live). `floor_skin` semantics CHANGED:
-    "" (default) = theme table; any non-empty value (env `FLOOR_SKIN` or direct assignment —
-    `_cap24_tex.gd` does this) still forces one skin for all regions, "none" strips to the
-    plain slab. `_floor_mat` is the saved slab material ref; `FLOOR_TILE_PX=256` must match
-    the build's `uv1_scale`.
-  - **Gotchas:** `var x := w3d.FLOOR_THEMES[i]` fails type inference on a dynamically-typed
-    owner (use explicit `: String` / `: float`); a `contains("metal_plate")` path check passes
-    by accident for blue_metal_plate — compare FULL resource paths; world3d.gd and main.gd are
-    LF now (the old CRLF warning is stale — re-check with a byte read before batch replaces).
-- **Owed from earlier (unchanged):** user A/B listen of the N1(b) score v1 + the windowed
-  visual pass (parry white-hot window, reflected bolt, B15 kinds, N10 ring outline, N5 death
-  variants, and now: N4 deck slide direction + per-region deck skins — one playtest covers all).
-- **N3 living skies v1 SHIPPED (tests/_test_n3.gd, 0 FAILs; _test_n5_n10 regression clean).**
-  In `world3d.gd`'s P1 sky: the nebula dome drifts (+y) while the star shell now lives under a
-  `P1StarRig` counter-rotating (-y) for parallax; dome brightness breathes on a slow sine and
-  flares on the region-change `pulse`; a sliding window (`TW_N`=48/frame, all 800 stars in ~0.3 s)
-  re-phases star scales for twinkle (per-star `{mmi,i,pos,b,s,ph,spd}` in `_tw_data` — NOT
-  `_star_data`, which is an existing enemy-rig FUNCTION at ~L1726). New `SKY_FAMILY` table
-  (aurora/pulsar alternating over the 10 regions) drives two new procedural families built once
-  in `_build_sky_extras()`: four additive gradient aurora curtains tinted from the region's
-  col_b, and a pulsar beacon (core + beam) tinted col_a with `pow(sin,24)` flashes; `_apply()`
-  shows/hides + retints per region, `_animate_sky(delta)` runs from the mode_3d _process branch.
-  Crystal field / ion storm families deferred. Gotchas learned: `Color.with_alpha()` does NOT
-  exist in 4.7 (build `Color(r,g,b,a)`); test scripts must NOT reference autoload-dependent
-  class_names (Background→player→Controls) at compile time — `load()` them at runtime instead;
-  main may build the P1 sky itself (attract mode), so tests must respect the `_p1_sky == null`
-  guard; MultiMesh reads use `get_instance_transform(i)`.
-- **N1(b) score v1 RENDERED + INSTALLED (pending user A/B listen).** `tools/compose_region0.py`
-  imports the synth primitives from gen_music.py (safe — `__main__` guard at L445) and arranges
-  the original 19.2 s mono signature tune (8 bars @ 100 BPM |Am F C G| x2, chroma-verified)
-  into a 16-bar 38.4 s STEREO four-act score: A statement (sparse bells) / A' answer (pluck
-  arps + light kit) / B lift (fuller pads, octave-up bells, bass 5ths, snare) / A'' reprise
-  (motif quote → bar-15 strip to ringing E5 bell pulling into the loop-point Am). Loop-clean
-  via gen_music.render micro-fades (seam jump measured 0.0). RMS 0.133 matches the movement
-  family (0.124-0.125); the old track was a +4 dB loud outlier. Installed over
-  res://music.wav (6.8 MB, runtime-decoded so importer truncation is moot); ORIGINAL archived
-  at archive/music_v0_handmade_19s.wav (local only — archive/ is gitignored); the original is
-  also in git history: `git show HEAD^:music.wav > music.wav` restores it. Tests: _test_music_heat ALL PASS,
-  driver scene ALL DONE exit 0. **Owed: user listen in windowed Godot** (fold into the pending
-  visual pass). Re-render: `python tools/compose_region0.py [out.wav]`; edit the event tables
-  (MOTIF_*/pads/drums) and re-render, never hand-edit the WAV.
-- **N1-spike (a) DONE — MIDI→event-grid pipeline de-risked (committed).** `tools/midi2grid.py`
-  (standalone by design; NOTE: gen_music.py DOES have an `if __name__ == "__main__":` guard at
-  L445, so importing its synth primitives is safe — correction to the first spike note).
-  Run: `python tools/midi2grid.py in.mid --json grid.json --out p.wav`.
-  Validated on `corpus/moonlight_m1.mid` (BitMidi 28049, piano-midi.de/Krüger 1998 Moonlight m1):
-  1144 notes / 362 s / 720 rubato tempo events (26–58 BPM) / peak polyphony 6 → grid JSON
-  `{t,d,p,v,c}` per note + tempo/time-sig/key/program maps; additive-synth WAV preview renders
-  continuous (RMS 0.03–0.05, tail decays), 3.8 s for a 6-min piece. **mido 1.3.3 API traps:**
-  no `MidiTrack.play()` (accumulate ticks yourself, convert via tempo map), key_signature
-  exposes `.key` not `.sharp/.mode`, no `mido.note_name` (local NOTE_NAMES table in the tool).
-  **Verdict for N1(b):** GO. Caveats: (1) licensing — composition PD but Krüger's transcription
-  is ©1998; fine as internal dev corpus (`corpus/.gitignore` commits .mid/.json, never 62 MB
-  .wav renders), source ship-bound material from Musopen or hand-arrange; (2) this MIDI's key
-  meta is garbage ('E' on a C♯m piece) — detect key from pitch histogram, not meta; (3) heavy
-  rubato + mean velocity 45/127 — quantize/normalize before feeding game loops; (4) grid
-  vocabulary maps 1:1 onto gen_music.py primitives (pad/pluck/bell/bass) for (b).
-- **Next:** N4 + N2 done (same day); next per ROADMAP §3b: N9 (ship choice), then N8b (per-boss sigils). Still owed from last
-  session: the in-game eyeball of parry white-hot window + reflected bolt + B15 kinds
-  side-by-side (needs windowed Godot) — fold the new N10 ring outline and N5 death variants
-  into that same visual pass.
-- **PHASE A QUICK-WINS DONE (committed ff03c84): N5 + N10 + N8a.**
-  - **N5 death FX** — dying now reads instantly and rolls by region: `death_is_singular(region)`
-    (odd = singularity) in main.gd dispatches `_death_blast` (classic hull burst: triple shockwave
-    rings, sparks, 40 particles, flash/shake/hit-stop/bloom) or `_death_collapse` (unfold groan,
-    violet dim, `spawn_converge` wind-up → `world3d.ship_collapse(pos, done)`). The collapse rig
-    (world3d.gd) is a crumpling singularity riding the #36 black-hole language: unshaded near-black
-    event-horizon core + two violet edge-cage accretion rims spinning up, 0.6 s ease-in crumple,
-    fires `done` on retire → `_death_implosion` (deeper boom + burst). Both crash paths
-    (`_game_over`/`_enter_continue`) call `_death_explosion()`. New `Sfx.ship_death()`
-    (sub-sine 95→22 Hz hull-collapse sweep, dict 19→20) + duck entry (-6 dB, 1.4 s).
-  - **N10 shield polish** — player.gd `shield_pulse_t` set to 1.0 by ANY shield take
-    (`shield_absorb` both branches + `try_deflect` catch), decayed 0.08/step in `update()`;
-    2-D ring brightens/thickens + snaps an expanding ripple arc. world3d: bubble went
-    near-transparent (alpha 0.03 base, pulse +0.12, cap 0.25) and TWO precessing edge-cage
-    outline rings now carry the shape (builder `"rings"` key, drive in `_update_shield_rig`:
-    brightness tracks fill, pulse spikes scale + emission). Deflector wall rides the #8 tell:
-    white-hot while the parry window is open (`pw_heat`, `PARRY_WIN_3D := 12.0` mirror),
-    amber once shut, emission 1.7 in-window.
-  - **N8a sigil bloom shrink** — `levelup_bloom` 0.45/1.15 → 0.28/0.8 + `fast` flag through
-    `sigil_bloom`/ceremony dict; fast ceremonies start fading at 30% (was 50%) so the level-up
-    pop snaps instead of competing with the wave-clear ceremony. Boss-kill ceremony untouched.
-  - **Tests:** new `tests/_test_n5_n10.gd` — 21 checks (region roll, ship_death stream+dict,
-    PARRY_WIN_3D, pw_heat 1/0.5/0, two rig rings, collapse queue→retire→done, pulse spike/decay)
-    — green; `_test_s10` +3 N8a pins; `_test_audio`/`_test_sfxvar` dict pins 19→20.
-    Sweep: 46/46 `-s` suites green (`_test_nebulae` save_png headless error = known benign).
-    **`_test_driver.gd` is NOT a `-s` test** — it hangs forever under `-s`; run it via the
-    scene runner `res://tests/_driver_run.tscn` instead (verified green: T1–T6 ALL DONE).
-    Any future sweep loop must exclude `_test_driver` or timeout each suite.
-  - **Test-side lessons:** headless frame delta is tiny (~0.007 s) — a 0.6 s rig lives ~90+
-    frames, so POLL for retirement instead of fixed `wait_frames`; world3d.gd continuation lines
-    mix tabs + alignment spaces — `repr()` the anchor bytes before writing any batch replace;
-    files are CRLF (write with `newline=""`).
-- **#8 PERFECT-DEFLECT PARRY done (committed).** Holding RMB projects the deflector
-  (R1 unchanged); the first `PARRY_WINDOW := 12` steps after the arc goes UP are the
-  white-hot "parry now" window (`parry_age` on the raise edge, player.gd). A catch inside
-  the window = PERFECT: free (no charge), bullet shots are reflected by `_parry_reflect`
-  (main.gd) as a white-gold `"parry"` bolt at the nearest threat (boss2/boss/enemies, walls
-  skipped), dmg 4+level; contact catches kill for free. Outside = ordinary absorb. FX: arc
-  goes white-hot + halo in-window, burst ring on `parry_flash`, hit-stop 3, gold screen
-  flash, new `Sfx.parry()` chime (sfx.gd, dict 18→19). `tests/_test_parry.gd` 25 checks,
-  deterministic (step_game-driven like _test_blackhole) — 3× green. Regressions green:
-  shield/b15/blackhole/audio/sfxvar/bulletvis + full sweep (driver via _driver_run.tscn).
-  - **Bonus fix (real bug):** `_nearest_target` had `best = e.position` OUTSIDE its `if`
-    → always returned the LAST enemy's position (phantom volleys + parry aim both used it).
-  - **Design call:** walls never parry (`not (e is WaveWall)` at the contact call site) —
-    terrain keeps the R1 contract "wall block costs ONE pip" (_test_shield pinned it).
-  - Test-side lessons: `OctaDart._ready` randomizes `base_y`/`phase` AFTER any position you
-    set — a straight-line projectile test threat must be TriangleChaser (pure homing, 30px
-    hit_radius), not a dart, or the check is RNG luck; parry_age is 0 on the raise step
-    (+1/held step) so window math is `age < PW`; parry bolt is straight-line (no homing).
-  - `_test_bulletvis` counts `b.lift_px = player.air_h` occurrences in main.gd — every new
-    bolt-spawn site bumps it (now 4: 3 weapons + parry reflect). `_test_audio`/`_test_sfxvar`
-    pin the sfx dict size (now 19).
-- **#15 archetypes: miner + bearer + zigzagger DONE (committed).**
-  - Miner `e610881`: hold-station rust hex, seeds 3 Merkaba mines (cap 3, 420f window),
-    L5 pool row w2.0. Bonus fix: blackhole wobble retuned 11→26 rad/s so the ≤5px
-    tangential check is phase-independent (was instance-id luck).
-  - Bearer + zigzagger (this commit): `shield_bearer.gd` (frontal ±70° arc → 3-hit
-    shield, flank or break first), `zigzagger.gd` (wall-bouncing V trajectory, distinct
-    from dart sine + skitter dodge). Wiring: main.gd spawn branches + `update(target)`
-    dispatch, world3d meshes/palette/cages, spawn_director pool rows. `tests/_test_b15.gd`
-    extended to 47 checks — ALL PASS. Full sweep effectively 45/45 green.
-  - Test-side lessons: GDScript `yes()` → `check()`; parse-time `Game.` refs poison -s
-    compile (get node at runtime); GDScript has no `%g`; bare Node2D in `enemies` breaks
-    `step_game`; `cos(260.0)` is radians; const can't call `cos()` (use literal).
-- **PLANNING DONE (v18): user brainstorm captured as ROADMAP §3b backlog N1–N10**
-  (Phase A quick: N5 death FX, N10 shield polish, N8a sigil bloom shrink · Phase B
-  content: N1 full musical score (MIDI/Musopen spike via tools/gen_music.py pipeline),
-  N2 boss↔enemy promotion cycle, N3 living skies, N4 arena motion+themes, N8b per-boss
-  sigils, N9 ship choice · Phase C after content: N6 weapon balance, N7 enemy AI).
-- The roadmap is now a **per-system evaluation matrix** (ROADMAP §2) covering systems 1–37
-  with complexity ratings and effort/impact-tagged enhancements, plus a **quick-win
-  shortlist** (§3). User's plan: walk 1–37 slowly, polish + enhance each system one at
-  a time. Suggested first stops: **#36 black hole** (flee-AI + infall audio, S·H),
-  **#15 new archetypes**, **#8 perfect-deflect parry**.
-- All v16 R/B/M/L backlog items shipped. ROADMAP v17 committed (d38b991); docs-consolidation
-  commit follows.
+- **State: all systems solid, all test suites green** (sweep 51/51 headless at last run,
+  plus _test_splinter 7/7, _test_lint, _test_warpclear, _test_nukekey, _test_ceremony).
+  Working tree clean at b0acbe3.
+- **Next build item: Phase C N7 — enemy AI enhancement** (per-archetype tactics:
+  flanking, focus-fire, retreat-when-hurt, formation sense; rides the B3/B15 archetype
+  scripts + N2 elite promotion). Everything in Phase A/B/C except N7 is done.
+- **Owed to the user (needs eyes/ears, not code):**
+  1. N1(b) region-0 score A/B listen (installed; old handmade track archived).
+  2. One windowed visual pass: parry window, B15 kinds, N10 rings, N5 deaths,
+     N4 deck slide + skins, N2 crowns, N9 hulls in flight, N8b sigil cores,
+     nuke white-flash feel, tutorial question-card sizing.
+- **Backlog after that (user's pick):** §3 walk #12 level-up choice card, #24 overclock
+  sink, #18 set pieces, gamepad, #16 NG+ affixes, #2 backup save slot; tutorial polish
+  remainder; deferred v2s (per-hull stats, N2 feeding trigger, N3 crystal/ion skies,
+  N4 texture families); D2 playtest sign-off. G4 full 3-D conversion parked.
+- **Hyper vs overclock (answer given 2026-12-14):** hyper = game mode with a permanent
+  speed/difficulty multiplier; overclock = stackable modifier multiplying on top. The
+  splinter bug (e5cd166) was exactly this: the multiplier compounded every frame on
+  persistent vel and overflowed to NaN when both were on.
+
 
 ## SHIPPED 2026-12-14 (condensed — full detail in docs/HISTORY.md Part 2)
 - Entity hull-detail textures: faceted-mesh box-projection UVs + baked detail map, ENT_SKIN toggle (f12d865)
