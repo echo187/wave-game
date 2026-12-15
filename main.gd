@@ -1303,6 +1303,26 @@ func _unhandled_input(event: InputEvent) -> void:
 	# from firing clicks or stray mouse motion). Only a real key press, and only
 	# after a 0.8 s grace so the press that opened the card can't insta-close it.
 	if tut_show != "":
+		if tut_show == TUT_ASK:
+			# the question card: LEFT/back answers NO, RIGHT/confirm answers YES.
+			# Mouse: click a screen half. Same 0.8 s grace as other cards.
+			if Time.get_ticks_msec() - tut_at <= 800:
+				get_viewport().set_input_as_handled()
+				return
+			if event is InputEventKey:
+				var ka := event as InputEventKey
+				if ka.pressed and not ka.echo:
+					var acts := Controls.actions_for_key(ka.keycode)
+					if acts.has("move_left") or acts.has("back"):
+						_tut_ask(false)
+					elif acts.has("move_right") or acts.has("confirm"):
+						_tut_ask(true)
+			elif event is InputEventMouseButton:
+				var mb := event as InputEventMouseButton
+				if mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT:
+					_tut_ask(mb.position.x < float(Game.WIDTH) / 2.0)
+			get_viewport().set_input_as_handled()
+			return
 		if event is InputEventKey:
 			var k := event as InputEventKey
 			if k.pressed and not k.echo and Time.get_ticks_msec() - tut_at > 800:
@@ -1797,10 +1817,7 @@ func _apply_loadout_stats() -> void:
 # Title-screen options: entering a run + global settings. The hangar (ship
 # systems) is reached via the HANGAR entry, not mixed in here.
 func title_options() -> Array:
-	# "tutorial" (2026-12-14 user ask: "tutorial on or off at the start of each
-	# new game") - a first-class title row right under NEW GAME, replacing the
-	# old hidden move_left-on-new_game toggle.
-	return ["new_game", "tutorial", "load", "hangar", "record", "difficulty", "mode", "overclock", "settings"]
+	return ["new_game", "load", "hangar", "record", "difficulty", "mode", "overclock", "settings"]
 
 # Hangar options: ship-side management only. Mid-run (state "hangar") you can
 # also resume + save the live run; EQUIPMENT only exists while a run is live
@@ -1920,15 +1937,6 @@ func _select_option(opt: String) -> void:
 			else:
 				confirm_opt = "refund"
 				play_sound("pickup")
-		"tutorial":
-			# flip the one-time hint cards; saved to settings.json immediately.
-			# No seen-list reset needed: _tut() only marks a card seen AFTER it
-			# actually displayed, so cards skipped while OFF still show on a
-			# later ON (and ON->OFF->ON doesn't replay already-read cards).
-			confirm_opt = ""
-			set_tutorial = not set_tutorial
-			_save_settings()
-			play_sound("pickup" if set_tutorial else "denied")
 		"difficulty":
 			confirm_opt = ""
 			Game.cycle_difficulty()
@@ -2543,8 +2551,11 @@ func start_game() -> void:
 	warp_banner = []
 	warp_banner_done = true
 	warp_pos_done = true
-	tut_show = ""
 	tut_queue.clear()
+	# 2026-12-14: every new game opens with the tutorial question card (the
+	# world stays frozen until it is answered - it IS the first card).
+	tut_show = TUT_ASK
+	tut_at = Time.get_ticks_msec()
 	mouse_aim = false
 	mouse_idle = MOUSE_AIM_IDLE
 	lmb_held = false
@@ -3417,7 +3428,11 @@ const TUT_CARDS := {
 	"fuel": {"title": "FUEL CELLS", "body": "Coloured cells bank into your hangar\nforever and feed your boss weapons."},
 	"pu_pow": {"title": "NUKE", "body": "A stocked NUKE wipes the screen:\nevery enemy ship and bullet detonates.\nDetonate with your NUKE key\n(rebind under CONTROLS)."},
 	"pu_hole": {"title": "SINGULARITY", "body": "A pocket black hole unfolds at your ship -\nit drags nearby ships and their fire\ninto the dark. Enjoy the view."},
+	# 2026-12-14: the question every new game opens with - LEFT = skip hints,
+	# RIGHT = show them. Answer persists to settings.json via _tut_ask().
+	"ask": {"title": "TUTORIAL HINTS", "body": "Show one-time hint cards while\nyou play? They appear once each,\nthe first time you meet a mechanic."},
 }
+const TUT_ASK := "ask"
 
 # Queue a one-time hint: only when hints are on, only once per profile
 # (Meta.tut_seen), only for ids that actually have a card.
@@ -3427,6 +3442,16 @@ func _tut(id: String) -> void:
 	if tut_show != id and not tut_queue.has(id):
 		Meta.tut_seen[id] = true
 		tut_queue.append(id)
+
+# Answer to the start-of-game tutorial question card (2026-12-14 user ask:
+# "the first card should ask if you want tutorials on or off"). Persists the
+# choice to settings.json; cards stay one-time-per-profile either way.
+func _tut_ask(yes: bool) -> void:
+	set_tutorial = yes
+	_save_settings()
+	tut_show = ""
+	tut_queue.clear()
+	play_sound("pickup" if yes else "denied")
 
 # Singularity: unfold a self-driven black hole at pos (blackhole.gd).
 func spawn_blackhole(pos: Vector2) -> void:

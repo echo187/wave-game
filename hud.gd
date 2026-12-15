@@ -294,32 +294,41 @@ func _draw_warp(f: Font) -> void:
 					Color(0.7, 0.9, 1.0, 0.45 * (1.0 - ph) * (1.0 - q)), 2.0)
 
 func _draw_tut_card(f: Font) -> void:
-	# One-time tutorial card: dims the world (step_game is frozen while it's up),
-	# shows the hint, any key dismisses. 9 s auto-dismiss is the safety net for
-	# input paths that never reach here.
-	if Time.get_ticks_msec() - game.tut_at > 9000:
+	# One-time tutorial card: dims the world lightly (step_game is frozen while
+	# it's up), shows the hint, any key dismisses. 2026-12-14 user ask: "cards
+	# a little smaller and not block level names" - so the card sits BELOW the
+	# wave-banner zone (banner text is at 0.40h) and the dim is lighter. The
+	# "ask" card is the start-of-game question (answer LEFT/RIGHT or click a
+	# half); its auto-dismiss timeout is longer and counts as a silent skip.
+	var is_ask: bool = String(game.tut_show) == String(game.TUT_ASK)
+	if Time.get_ticks_msec() - game.tut_at > (20000 if is_ask else 9000):
 		game.tut_show = ""
 		return
 	var w := float(Game.WIDTH)
 	var h := float(Game.HEIGHT)
-	draw_rect(Rect2(0.0, 0.0, w, h), Color(0.0, 0.0, 0.05, 0.6))
-	var card := Rect2(w / 2.0 - 330.0, h / 2.0 - 105.0, 660.0, 210.0)
+	draw_rect(Rect2(0.0, 0.0, w, h), Color(0.0, 0.0, 0.05, 0.30))
+	var card := Rect2(w / 2.0 - 270.0, h * 0.40 + 95.0, 540.0, 158.0)
 	draw_rect(card, Color(0.02, 0.04, 0.11, 0.96))
 	draw_rect(card, Color(0.0, 1.0, 1.0, 0.8), false, 2.0)
 	var data: Dictionary = game.TUT_CARDS[game.tut_show]
-	_center(f, w / 2.0, h / 2.0 - 58.0, "//  " + String(data["title"]) + "  //", 24, Color(0.0, 1.0, 1.0))
+	_center(f, w / 2.0, card.position.y + 28.0, "//  " + String(data["title"]) + "  //", 20, Color(0.0, 1.0, 1.0))
 	# 2026-12-14: the nuke card names the LIVE binding (rebindable in CONTROLS)
 	# as its last line - user ask: "show what button activates the nuke".
 	var tut_body := String(data["body"])
 	if game.tut_show == "pu_pow":
 		tut_body += "\nDETONATE KEY:  [%s]" % Controls.key_label("nuke")
-	var y := h / 2.0 - 8.0
+	var y := card.position.y + 52.0
 	for ln in tut_body.split("\n"):
-		_center(f, w / 2.0, y, ln, 15, Color(0.85, 0.9, 1.0))
-		y += 21.0
+		_center(f, w / 2.0, y, ln, 13, Color(0.85, 0.9, 1.0))
+		y += 18.0
+	var py := card.position.y + 142.0
+	if is_ask:
+		_center(f, w / 2.0 - 140.0, py, "\u2190  NO - SKIP", 14, Color(0.55, 0.6, 0.7))
+		_center(f, w / 2.0 + 140.0, py, "YES - SHOW  \u2192", 14, Color(0.35, 1.0, 0.55))
+		return
 	var pc := Color(1.0, 1.0, 1.0)
 	pc.a = 0.45 + 0.3 * sin(Time.get_ticks_msec() / 300.0)
-	_center(f, w / 2.0, h / 2.0 + 80.0, "PRESS ANY KEY", 13, pc)
+	_center(f, w / 2.0, py, "PRESS ANY KEY", 11, pc)
 
 # --- mouse crosshair ----------------------------------------------------------------
 # Reticle at the cursor: bright while the ship tracks it, dim once keyboard
@@ -503,7 +512,6 @@ func _draw_title_screen() -> void:
 	var opts: Array = game.title_options()
 	var labels := {
 		"new_game": ["NEW GAME", "start fresh  -  0 essence, 0 upgrades"],
-		"tutorial": ["TUTORIAL", "one-time hint cards"],
 		"load": ["LOAD GAME", "restore a saved run"],
 		"hangar": ["HANGAR", "ship bay: equipment / weapons / upgrades"],
 		"record": ["RECORD", "achievements + lifetime service record"],
@@ -547,8 +555,6 @@ func _draw_option_rows(opts: Array, labels: Dictionary, y0: float, row_h: float,
 			desc = "current: %s" % Game.mode_name()
 		elif opt == "overclock":
 			desc = ("ON" if Game.overclock else "OFF") + ("  \u00b7  hyper" if Game.mode == "hyper" else "  \u00b7  standard")
-		elif opt == "tutorial":
-			desc = "TUTORIAL CARDS: " + ("ON" if game.set_tutorial else "OFF") + "  \u00b7  confirm to flip"
 		elif opt == "settings":
 			desc = "bloom %s  \u00b7  nebulae %s  \u00b7  shake %s  \u00b7  particles %s  \u00b7  %s  \u00b7  fullscreen %s" % [
 				("on" if game.set_bloom else "off"),

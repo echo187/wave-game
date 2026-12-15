@@ -207,13 +207,17 @@ func run_tests() -> void:
 	check("alt+enter toggles fullscreen", main.fullscreen_on, not fs0)
 	main._unhandled_input(alt_ev)
 	check("alt+enter toggles back", main.fullscreen_on, fs0)
-	# Tutorial on/off title row (2026-12-14 user ask): first-class option under
-	# NEW GAME; flipping it gates _tut() both ways and rides settings.json.
-	var tidx: int = main.title_options().find("tutorial")
-	check("tutorial row under NEW GAME", tidx, main.title_options().find("new_game") + 1)
+	# Tutorial question card (2026-12-14 user ask: "the first card should ask
+	# if you want tutorials on or off"): no title row any more, an "ask" card
+	# exists, and _tut_ask() persists the answer both ways.
+	check("no tutorial title row", main.title_options().has("tutorial"), false)
+	check("ask card defined", main.TUT_CARDS.has(main.TUT_ASK), true)
 	var tut0: bool = main.set_tutorial
-	main._select_option("tutorial")
-	check("tutorial row flips state", main.set_tutorial, not tut0)
+	main._tut_ask(not tut0)
+	check("ask YES/NO flips state", main.set_tutorial, not tut0)
+	check("ask clears the card", main.tut_show, "")
+	main._tut_ask(tut0)
+	check("state restored", main.set_tutorial, tut0)
 	# gating: with hints OFF no card queues; with hints ON it does
 	main.tut_queue.clear()
 	var saved_tut: bool = main.set_tutorial

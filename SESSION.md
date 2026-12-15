@@ -54,6 +54,21 @@ N1a spike + N1b score v1, N3 skies v1, N4 arena v1, N2 cycle v1).
 Read this first after a context reset. Everything older lives in `docs/HISTORY.md` + git log.
 
 ## SESSION LOG — 2026-12-14 (newest first; commits in parentheses)
+0. **Tutorial question card replaces the title row** (user ask: "the first card
+   should ask if you want tutorials on or off ... cards a little smaller and not
+   block level names"):
+   - Title-menu TUTORIAL row REVERTED (gone from `title_options`, `_select_option`,
+     hud label/desc). The settings-page toggle remains and stays in sync.
+   - `start_game()` now opens with a special **"ask" card** (`TUT_CARDS.ask`,
+     `const TUT_ASK`): world frozen until answered. LEFT/back = NO (skip hints),
+     RIGHT/confirm = YES; mouse = click a screen half. Answer -> `_tut_ask(yes)`
+     persists `set_tutorial` to settings.json. Ask timeout 20 s (silent skip,
+     setting unchanged); regular cards keep 9 s.
+   - Card restyle: 660x210 centered -> **540x158 at y=0.40h+95** — below the
+     wave-banner zone (banner text is at 0.40h), so level names no longer blocked;
+     full-screen dim 0.6 -> 0.30 so HUD stays readable behind the card.
+   - `_test_controls`: title-row checks replaced with ask-card checks (no row,
+     card defined, `_tut_ask` flips + clears, gating checks kept) — ALL PASS.
 1. **Tutorial on/off as a title-menu row** (user ask: "tutorial on or off at the
    start of each new game"):
    - The gate existed (`set_tutorial`, settings.json, `_tut()` check) but was
