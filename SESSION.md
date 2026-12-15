@@ -1,5 +1,14 @@
 # Wave Game — Session State
-Last updated: 2026-12-14 (N6 weapon balance v1 SHIPPED — live-fire DPS/TTK harness,
+Last updated: 2026-12-14 (NUKE-KEY rework SHIPPED — nuke is now a key press,
+default **N**, rebindable on the CONTROLS page; screen wipe = every enemy
+explodes + full enemy-fire vaporise + white flash; pow drops RELOAD stock
+instead of exploding on grab; stock HUD pips + live key label; tutorial card
+shows the live detonate key; `tests/_test_nukekey.gd` 9/9, `_test_playtest3`
+rewritten (nuke-drop checks retired) 2/2. Previous close: M1b wave-ceremony + lobby music SHIPPED — warp ceremony
+extracted to `_wave_ceremony()` in main.gd, duo-gated to the LAST boss kill, field
+nuked + player re-centered on fire; BH reap validity-guarded; `set_lobby()` hub track
+on menu/hangar/gameover/continue; `tests/_test_ceremony.gd` 10/10. Previous close:
+N6 weapon balance v1 SHIPPED — live-fire DPS/TTK harness,
 lattice_beam retuned; docs/BALANCE.md. Previous close: N8b per-boss sigil cores — 8 unique sacred-geometry
 centrepieces replacing the shared flower-of-life; sweep 51/51 headless.
 Previous close: N9 ship choice v1 — 3 fractal hulls, title-hangar picker, sweep 50/50.
@@ -9,7 +18,58 @@ N1a spike + N1b score v1, N3 skies v1, N4 arena v1, N2 cycle v1).
 Read this first after a context reset. Everything older lives in `docs/HISTORY.md` + git log.
 
 ## SESSION LOG — 2026-12-14 (newest first; commits in parentheses)
-0. **N6 weapon balance v1** — `tests/_test_n6.gd` fires the LIVE fire paths
+0. **Nuke-key rework** (user playtest: "no nuke… is there a button? nothing is
+   happening") — the nuke stopped being a pickup and became a KEY:
+   - `controls.gd`: new `"nuke"` action, default **N**, row on the remap PAGE
+     (DEFAULTS-merged, no VER bump — existing keybinds.json picks it up).
+   - `main.gd`: `_nuke_activate()` (guarded: state/player; empty hold →
+     denied sfx + "buy in ARSENAL" toast) spends ONE stock: `add_flash`
+     full-screen wipe + `_pow_burst(player.position, 1)` — every enemy ship
+     explodes, all enemy fire vaporises, bosses take the heavy multi-bite.
+     Polled next to the phase block in step input. Run-start drop-spawn
+     deleted (that mechanism was the unreadable one); a stocked run now
+     opens with a "NUKE ×N LOADED — PRESS [N]" toast. Shop toast + pow
+     pickup both name the LIVE key via `Controls.key_label("nuke")`.
+   - **Pow drops reload**: grabbing one adds +1 stock (hold full → score);
+     first buy AND first grab both fire the `pu_pow` tutorial card, which
+     now ends with a dynamic "DETONATE KEY: [N]" line (hud.gd appends the
+     live binding at draw time).
+   - `powerup.gd`: the `keep`/`label_text` stop-gap deleted.
+   - `hud.gd`: NUKE stock readout right of PHASE — gold pips (dim when 0)
+     + `[key]` label.
+   - Tests: `tests/_test_nukekey.gd` NEW (autoloads via `root.get_node`,
+     `-s` scripts see no autoload identifiers): wiring 3 + spend/flash/wipe
+     3 + empty guard 1 + pow reload 2 = 9/9. `_test_playtest3.gd` rewritten:
+     nuke-drop checks retired; floor checks made robust — the old "cruise
+     132" check failed because the director legitimately spawns a WaveWall
+     by f700 (deck rides wall speed 192, still moving = the fix); now
+     asserts flow>0 w/o boss, ==0 during boss, and `_make_boss` takes 1 arg.
+     Regressions: `_test_controls` ALL PASS, `_test_economy` 0 FAIL,
+     `_test_ceremony` 0 FAIL. (`_cap25_nodrop` is a windowed screenshot
+     tool — hangs headless by design, not a regression.)
+1. **M1b wave ceremony + lobby music** — user playtest fixes, all in `main.gd`:
+   - **Duo warp bug:** the wormhole ceremony fired on the FIRST boss of a duo kill.
+     The whole ceremony (warp_t/banner/rings/shards/rare drop/sigil/region sync)
+     moved into `_wave_ceremony(boss_weapon, boss_pos)`; primary boss block calls it
+     only `if boss2 == null`, secondary block only `if boss == null` (region sync
+     stays on the non-ceremony duo path).
+   - **Blackout hazard:** ceremony now nukes leftover enemies + enemy bullets into
+     sparks (boom+break sfx), re-centers the player at `Game.CENTER` with velocity
+     zeroed and i-frames spanning the fade, and clears any held secondary charge.
+   - **BH reap crash:** black holes self-free between reaps (hit-stop/pause skips
+     the tick) → "previously freed" `.active` spam in step_game. Reap loop now
+     `is_instance_valid`-gated.
+   - **Lobby music:** `assets/music/lobby.wav` (generated earlier) loads at boot;
+     `set_lobby(on)` crossfades the movement players between hub track and
+     `music_tracks[music_movement]`, driven from `_process` for menu/hangar/
+     gameover/continue (paused/settings hold current music; boss leitmotif wins).
+     Heat stem never plays in the lobby.
+   - `tests/_test_ceremony.gd` (new, headless): duo gate holds, field untouched,
+     player unmoved, then last kill → warp on, field+fire nuked, player centered,
+     invuln through fade. 10/10 PASS. Boot probe confirmed lobby crossfade in/out.
+   - **OWED: listen to lobby.wav against the hangar visuals — may want a variant
+     per screen later, per user's "main screen and hangar should have their own music".
+1. **N6 weapon balance v1** — `tests/_test_n6.gd` fires the LIVE fire paths
    (shoot/fire_charge/fire_secondary/fire_secondary_charge) and measures per-volley
    damage + fuel economics, then renders the DPS/TTK table vs live enemy HP pools
    (`setup(lvl)` x difficulty mults). Table lives in `docs/BALANCE.md`.

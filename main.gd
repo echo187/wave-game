@@ -28,6 +28,8 @@ var enemies: Array = []
 var blackholes: Array = []  # Singularity drops: self-driven black holes
 var elite_toasted := false  # B6: one "ELITE VARIANT" toast per run
 const WARP_DUR := 3.4       # wormhole transition length, seconds (phases in hud._draw_warp)
+const PLAYER_SPAWN_X := 220.0   # run-start / level-transition respawn column (arena px)
+const FLOOR_CRUISE := 2.2       # px/step deck cruise when no wall sweeps; bosses park the deck
 var warp_t := 0.0           # wormhole transition clock (boss kill -> next level)
 var warp_banner: Array = [] # wave banner held back until the blackout phase
 var warp_banner_done := true
@@ -78,6 +80,9 @@ var music_active: AudioStreamPlayer
 var music_tracks: Array = []
 var music_movement := 0
 var music_tween: Tween
+# Lobby: dedicated hub track for the menu/hangar/gameover screens (set_lobby)
+var lobby_stream: AudioStreamWAV = null
+var in_lobby := false
 # --- boss music: two dedicated players (music_player/_b stay reserved for the
 # region movements so the two systems never fight over the crossfade) ---
 var music_boss_a: AudioStreamPlayer
@@ -805,6 +810,76 @@ func _update_music_heat(delta: float) -> void:
 	heat_on = want
 	heat_level = move_toward(heat_level, 1.0 if want else 0.0, delta / HEAT_RAMP)
 	heat_player.volume_db = lerpf(-60.0, MUSIC_VOL - 4.0, heat_level)
+
+# Wave-clear ceremony: fires ONLY when the last boss of a wave falls (duo-aware).
+# Nukes the remaining field with a detonation, re-centers the player for the
+# blackout, then runs the wormhole transition + wave banner + boss payout.
+func _wave_ceremony(boss_weapon: String, boss_pos: Vector2) -> void:
+	play_sound("boom")
+	play_sound("break")
+	# Nuke the field: leftover ships and enemy fire burst into sparks — nothing
+	# can touch the player while the screen fades to the wormhole blackout
+	for e in enemies.duplicate():
+		if is_instance_valid(e):
+			spawn_sparks(e.position, Color(1.0, 0.85, 0.45), 5)
+			e.queue_free()
+		enemies.erase(e)
+	for eb in enemy_bullets.duplicate():
+		if is_instance_valid(eb):
+			spawn_sparks(eb.position, Color(1.0, 0.4, 0.5), 3)
+			eb.queue_free()
+		enemy_bullets.erase(eb)
+	# Player returns to the RUN-START position for the blackout (2026-12-14 user
+	# playtest: centering didn't read as "reset" - and step_game now pins the
+	# ship here for the whole warp so it can't drift off during the fade).
+	# i-frames span the whole fade
+	if player != null:
+		player.position = Vector2(PLAYER_SPAWN_X, Game.HEIGHT * 0.5)
+		player.vel = Vector2.ZERO
+		player.invuln = maxi(player.invuln, int(WARP_DUR * 60.0) + 45)
+	sec_charging = false   # a held secondary charge never survives the transition
+	sec_charge = 0.0
+	warp_t = WARP_DUR   # wormhole transition into the next level
+	show_toast("ENTERING THE WORMHOLE", Color(0.6, 0.85, 1.0), 2.4)
+	add_bloom_pulse(2.0)
+	# G3.4: the death throes get a real 3-D light burst + brief defocus
+	dof_pulse = 0.85
+	if world3d != null:
+		world3d.flash_light(boss_pos, Color(1.0, 0.85, 0.5), 0.9, 1.0, 2.4)
+		# S9: the wave-clear ceremony is sigil-themed — the dead boss's
+		# sigil unfolds huge at the kill site in its weapon's hue.
+		var wc: Color = Game.BOSS_WEAPONS[boss_weapon]["color"] \
+				if Game.BOSS_WEAPONS.has(boss_weapon) else Color(1.0, 0.85, 0.5)
+		world3d.sigil_bloom(boss_pos, wc, boss_weapon)
+	var banner_text := "WAVE %d" % level
+	var banner_sub := "ENEMIES GROW STRONGER"
+	var banner_col := Color(0.4, 1.0, 1.0)
+	# new region every WAVES_PER_REGION waves: photos + palette crossfade
+	var region_changed := _sync_region()   # L1: shared with the duo path
+	if not Meta.is_weapon_unlocked(boss_weapon):
+		Meta.unlock_weapon(boss_weapon)
+		var wname: String = Game.BOSS_WEAPONS[boss_weapon]["name"]
+		banner_text = "WAVE %d  -  %s ACQUIRED" % [level, wname]
+		banner_sub = "equip it in the HANGAR"
+		banner_col = Color(0.3, 0.8, 1.0)
+	elif region_changed:
+		# L1: the region tag tells the player what the crossing FEELS like
+		var tag := bg.bias_tag()
+		if tag != "":
+			banner_sub = "ENTERING THE %s - %s" % [bg.region_name(), tag]
+		else:
+			banner_sub = "ENTERING THE %s" % bg.region_name()
+	warp_banner = [banner_text, banner_sub, banner_col]  # held for the blackout phase
+	warp_banner_done = false
+	spawn_ring(Game.CENTER, Color(1.0, 1.0, 1.0), 12.0)
+	spawn_ring(Game.CENTER, Color(1.0, 0.784, 0.0), 24.0)
+	spawn_sparks(Game.CENTER, Color(1.0, 0.85, 0.4), 12)
+	for _k in 120:
+		spawn_particle(Game.CENTER, Color(1.0, 0.784, 0.0))
+	# boss pays out: a ring of rich shards + a guaranteed rare drop
+	# B1: harvest rank >= 3 makes the boss drop EPIC (×5); else 35% epic
+	spawn_shards(Game.CENTER, 8, 10, 80.0)
+	_spawn_drop("invincible", Game.CENTER, _roll_tier(100.0 if Meta.rank_of("harvest") >= 3 else 35.0))
 
 func _end_game(play_crash: bool) -> void:
 	# Lost your shield: spend a life and respawn (full shield + brief invincibility).
@@ -1851,7 +1926,8 @@ func _handle_shop_acts(acts: Array) -> void:
 			# NUKE: last row of the list — stock a consumable arena-clearer
 			if Meta.buy_nuke():
 				play_sound("buy")
-				show_toast("NUKE STOCKED  %d/%d — spawns at your next run start" % [Meta.nuke_stock, Meta.NUKE_MAX], Color(1.0, 0.85, 0.3), 2.2)
+				show_toast("NUKE STOCKED  %d/%d — press [%s] in flight" % [Meta.nuke_stock, Meta.NUKE_MAX, Controls.key_label("nuke")], Color(1.0, 0.85, 0.3), 2.2)
+				_tut("pu_pow")   # teach the detonate key the moment one is bought
 			else:
 				play_sound("denied")
 	elif acts.has("back"):
@@ -2113,6 +2189,9 @@ func _init_music_tracks() -> void:
 	heat_tracks.append(null)
 	for hi in range(1, MUSIC_MOVEMENTS):
 		heat_tracks.append(Music.load_wav("res://assets/music/movement_%d_heat.wav" % hi))
+	# Lobby: calm hub track for the main screen / hangar (crossfaded by set_lobby)
+	if FileAccess.file_exists("res://assets/music/lobby.wav"):
+		lobby_stream = Music.load_wav("res://assets/music/lobby.wav")
 
 func set_movement(idx: int, fade_s: float = MUSIC_FADE) -> void:
 	idx = clampi(idx, 0, maxi(music_tracks.size() - 1, 0))
@@ -2147,6 +2226,36 @@ func set_movement(idx: int, fade_s: float = MUSIC_FADE) -> void:
 		heat_level = 0.0
 		heat_player.stop()
 		heat_player.stream = null
+
+# Lobby music: crossfade between the wave movement and the calm hub track
+# (menu/hangar/gameover/continue). The heat stem never plays in the lobby —
+# its source is gated on state == "game" in _update_music_heat.
+func set_lobby(on: bool) -> void:
+	if on == in_lobby or lobby_stream == null or boss_music_idx >= 0:
+		return   # nothing to do, or a live leitmotif owns the mix
+	in_lobby = on
+	var target: AudioStreamWAV = lobby_stream if on \
+			else music_tracks[clampi(music_movement, 0, music_tracks.size() - 1)]
+	var nxt: AudioStreamPlayer = music_player_b if music_active == music_player else music_player
+	nxt.stream = target
+	if music_tween != null and music_tween.is_valid():
+		music_tween.kill()
+	if not music_on:
+		music_active.volume_db = -60.0
+		nxt.volume_db = MUSIC_VOL
+		music_active = nxt
+		return
+	nxt.volume_db = -60.0
+	nxt.play(0)
+	music_tween = create_tween()
+	music_tween.set_parallel(true)
+	music_tween.tween_property(music_active, "volume_db", -60.0, MUSIC_FADE)
+	music_tween.tween_property(nxt, "volume_db", MUSIC_VOL, MUSIC_FADE)
+	music_active = nxt
+	heat_on = false
+	heat_level = 0.0
+	heat_player.stop()
+	heat_player.stream = null
 
 # --- boss music manager (6c) --------------------------------------------------
 # Each boss has a two-variant leitmotif rendered by tools/gen_music.py:
@@ -2278,7 +2387,7 @@ func start_game() -> void:
 		player.queue_free()
 	player = Player.new()
 	player.game = self
-	player.position = Vector2(220.0, Game.HEIGHT * 0.5)
+	player.position = Vector2(PLAYER_SPAWN_X, Game.HEIGHT * 0.5)
 	player.hull = Meta.ship_hull  # N9: must precede add_world - the proxy mesh bakes at registration
 	add_world(player)
 	Meta.apply_to_player(player)
@@ -2294,10 +2403,12 @@ func start_game() -> void:
 	# NUKE: spend the stocked units at every fresh run start — each materialises
 	# as a grabbable arena-clear drop just ahead of the player's spawn point.
 	# (After the pickup-array clear above, or the spawns would be wiped.)
-	var nukes := Meta.nuke_stock
-	Meta.nuke_stock = 0
-	for ni in nukes:
-		_spawn_drop("pow", Vector2(380.0 + 90.0 * ni, Game.HEIGHT * 0.5 + float(ni - 1) * 110.0))
+	# NUKE (2026-12-14, user request): nukes are now a KEY, not a pickup. Stock
+	# survives between runs (rides the save) and is spent mid-flight with the
+	# NUKE key (default N, rebindable in CONTROLS) - a full screen wipe where
+	# every enemy ship explodes. The old spawn-as-drop trick was unreadable.
+	if Meta.nuke_stock > 0:
+		show_toast("NUKE ×%d LOADED — PRESS [%s] TO DETONATE" % [Meta.nuke_stock, Controls.key_label("nuke")], Color(1.0, 0.85, 0.3), 3.0)
 	autosave_t = 0.0   # a fresh run doesn't checkpoint until it has actually been played
 	score = 0
 	next_boss_from = 0
@@ -3109,7 +3220,7 @@ func _roll_tier(epic_pct: float = 0.0) -> int:
 		return 1
 	return 0
 
-func _spawn_drop(type: String, pos: Vector2, tier: int = 0) -> void:
+func _spawn_drop(type: String, pos: Vector2, tier: int = 0) -> PowerUp:
 	var pu := PowerUp.new()
 	pu.type = type
 	pu.tier = tier   # B1: rarity roll happens at the spawn site
@@ -3117,6 +3228,7 @@ func _spawn_drop(type: String, pos: Vector2, tier: int = 0) -> void:
 	add_world(pu)
 	powerups.append(pu)
 	pu.position = pos
+	return pu   # 2026-12-14: stocked-nuke spawn configures the drop it gets
 
 # --- NUKE powerup (2026-12-14; was the "POW!" comic burst, de-worded on
 # user ask): a rare pickup that ERUPTS a full-screen explosion. Every enemy
@@ -3131,7 +3243,7 @@ const TUT_CARDS := {
 	"pu_weapon": {"title": "WEAPON CELLS", "body": "W cells raise your weapon's rank.\nHigher ranks fire wider, faster, meaner."},
 	"pu_energy": {"title": "CHRONO ENERGY", "body": "EN cells charge the Chrono - spend it\nto slow the world while you fly as fast."},
 	"fuel": {"title": "FUEL CELLS", "body": "Coloured cells bank into your hangar\nforever and feed your boss weapons."},
-	"pu_pow": {"title": "NUKE", "body": "One grab, one eruption: every bullet\nvaporises, nearby ships are erased.\nStock more from the ARSENAL in the shop."},
+	"pu_pow": {"title": "NUKE", "body": "A stocked NUKE wipes the screen:\nevery enemy ship and bullet detonates.\nDetonate with your NUKE key\n(rebind under CONTROLS)."},
 	"pu_hole": {"title": "SINGULARITY", "body": "A pocket black hole unfolds where you\ngrabbed it - it drags ships and their\nfire into the dark. Enjoy the view."},
 }
 
@@ -3153,6 +3265,23 @@ func spawn_blackhole(pos: Vector2) -> void:
 	blackholes.append(bh)
 	spawn_ring(pos, Color(0.6, 0.35, 1.0), 24.0)
 	play_sound("hole")  # #36: gravitational groan on unfold
+
+# NUKE ACTIVATION (2026-12-14, user request): the detonate is a KEY now, not a
+# pickup grab. Pressing it (default N, rebindable in CONTROLS) spends ONE
+# stocked unit and screen-wipes the field via _pow_burst at the player's
+# position: every enemy ship explodes, all enemy fire vaporises, bosses take
+# the heavy multi-bite. A full-screen flash sells the wipe.
+func _nuke_activate() -> void:
+	if state != "game" or player == null:
+		return
+	if Meta.nuke_stock <= 0:
+		play_sound("denied")
+		show_toast("NO NUKE STOCKED - ARSENAL (%d ESSENCE)" % Meta.NUKE_PRICE, Color(1.0, 0.5, 0.4), 1.8)
+		return
+	Meta.nuke_stock -= 1
+	add_flash(Color(1.0, 0.95, 0.8), 0.85)   # the screen wipe itself
+	_pow_burst(player.position, 1)
+	show_toast("NUKE DETONATED - %d LEFT" % Meta.nuke_stock, Color(1.0, 0.85, 0.3), 1.8)
 
 func _pow_burst(pos: Vector2, m: int) -> void:
 	# 1) vaporise ALL enemy fire, wherever it is
@@ -3320,6 +3449,10 @@ func _process(delta: float) -> void:
 		apply_display()
 	_update_duck(delta)
 	_update_music_heat(delta)
+	# Lobby music: menu/hangar/gameover/continue get the calm hub track;
+	# paused/settings keep whatever was already playing (no fade thrash)
+	if state != "paused" and state != "settings":
+		set_lobby(state == "menu" or state == "hangar" or state == "gameover" or state == "continue")
 	if banner_t > 0.0:
 		banner_t -= delta
 	if toast_t > 0.0:
@@ -3349,6 +3482,10 @@ func _process(delta: float) -> void:
 			Rec.note_run("phases_run")
 			play_sound("powerup")
 			show_toast("PHASE SHIFT", Color(0.75, 0.5, 1.0), 1.2)
+		# NUKE (2026-12-14, user request): the detonate key - spends ONE stocked
+		# unit for a screen-wide wipe. Guarded inside _nuke_activate().
+		if Controls.just_pressed("nuke"):
+			_nuke_activate()
 		# THRUSTER JUMP / HOVER / SLAM (SPACE, 2026-12-14): one press routes by
 		# state - deck: hop; mid-hop quick double-tap: SLAM; later tap: sustain
 		# the thruster on its gauge; press while hovering: cut + slam.
@@ -3508,6 +3645,12 @@ func step_game() -> void:
 	# Wormhole clock runs on; a tutorial card freezes the world until dismissed
 	if warp_t > 0.0:
 		warp_t = maxf(0.0, warp_t - STEP)
+		# 2026-12-14 (user playtest): the ship is PINNED to its spawn point for
+		# the whole blackout - the transition always ends with the player back
+		# at the starting position, wherever they were when the boss fell.
+		if player != null:
+			player.position = Vector2(PLAYER_SPAWN_X, Game.HEIGHT * 0.5)
+			player.vel = Vector2.ZERO
 		# Wave banner fires once the wormhole fully covers the screen, so it
 		# reads over the black instead of competing with the boss death show.
 		if not warp_banner_done and warp_t <= WARP_DUR * 0.55:
@@ -3534,7 +3677,15 @@ func step_game() -> void:
 			if e is WaveWall and e.active:
 				wall_px = WaveWall.SPEED * Game.total_mult("enemy_speed")
 				break
-		world3d.set_floor_flow(wall_px * 60.0)
+		# 2026-12-14 (user playtest): the deck cruises CONTINUOUSLY and only
+		# parks for boss fights. It used to ride wall presence alone, so between
+		# wall spawns the floor randomly started and stopped.
+		var flow_px := wall_px
+		if boss != null or boss2 != null:
+			flow_px = 0.0
+		elif flow_px <= 0.0:
+			flow_px = FLOOR_CRUISE
+		world3d.set_floor_flow(flow_px * 60.0)
 		world3d.step_floor_flow()
 
 	# B8: playtime (the sim is fixed-step, so 60 steps = exactly one second)
@@ -3994,47 +4145,11 @@ func step_game() -> void:
 			play_sound("level_up")
 			add_shake(20.0)
 			add_hit_stop(8)
-			warp_t = WARP_DUR   # wormhole transition into the next level
-			show_toast("ENTERING THE WORMHOLE", Color(0.6, 0.85, 1.0), 2.4)
-			add_bloom_pulse(2.0)
-			# G3.4: the death throes get a real 3-D light burst + brief defocus
-			dof_pulse = 0.85
-			if world3d != null:
-				world3d.flash_light(boss_pos, Color(1.0, 0.85, 0.5), 0.9, 1.0, 2.4)
-				# S9: the wave-clear ceremony is sigil-themed — the dead boss's
-				# sigil unfolds huge at the kill site in its weapon's hue.
-				var wc: Color = Game.BOSS_WEAPONS[boss_weapon]["color"] \
-						if Game.BOSS_WEAPONS.has(boss_weapon) else Color(1.0, 0.85, 0.5)
-				world3d.sigil_bloom(boss_pos, wc, boss_weapon)
-			var banner_text := "WAVE %d" % level
-			var banner_sub := "ENEMIES GROW STRONGER"
-			var banner_col := Color(0.4, 1.0, 1.0)
-			# new region every WAVES_PER_REGION waves: photos + palette crossfade
-			var region_changed := _sync_region()   # L1: shared with the duo path
-			if not Meta.is_weapon_unlocked(boss_weapon):
-				Meta.unlock_weapon(boss_weapon)
-				var wname: String = Game.BOSS_WEAPONS[boss_weapon]["name"]
-				banner_text = "WAVE %d  -  %s ACQUIRED" % [level, wname]
-				banner_sub = "equip it in the HANGAR"
-				banner_col = Color(0.3, 0.8, 1.0)
-			elif region_changed:
-				# L1: the region tag tells the player what the crossing FEELS like
-				var tag := bg.bias_tag()
-				if tag != "":
-					banner_sub = "ENTERING THE %s - %s" % [bg.region_name(), tag]
-				else:
-					banner_sub = "ENTERING THE %s" % bg.region_name()
-			warp_banner = [banner_text, banner_sub, banner_col]  # held for the blackout phase
-			warp_banner_done = false
-			spawn_ring(Game.CENTER, Color(1.0, 1.0, 1.0), 12.0)
-			spawn_ring(Game.CENTER, Color(1.0, 0.784, 0.0), 24.0)
-			spawn_sparks(Game.CENTER, Color(1.0, 0.85, 0.4), 12)
-			for _k in 120:
-				spawn_particle(Game.CENTER, Color(1.0, 0.784, 0.0))
-			# boss pays out: a ring of rich shards + a guaranteed rare drop
-			# B1: harvest rank >= 3 makes the boss drop EPIC (×5); else 35% epic
-			spawn_shards(Game.CENTER, 8, 10, 80.0)
-			_spawn_drop("invincible", Game.CENTER, _roll_tier(100.0 if Meta.rank_of("harvest") >= 3 else 35.0))
+			# Duo gate: the wave ceremony fires only when the LAST boss of the
+			# pair falls — not on the first of a duo kill. The ceremony itself
+			# nukes the field and re-centers the player for the blackout.
+			if boss2 == null:
+				_wave_ceremony(boss_weapon, boss_pos)
 		elif player.invuln == 0 and player.invincible == 0 and not player.airborne() and boss.check_col(player.position):
 			_end_game(false)
 
@@ -4059,9 +4174,11 @@ func step_game() -> void:
 			play_sound("level_up")
 			add_shake(16.0)
 			add_hit_stop(6)
-			_sync_region()   # L1: a duo kill can cross a region boundary - stay synced
 			if boss == null:
 				stop_boss_music()
+				_wave_ceremony(b2_weapon, b2_pos)   # last boss of the duo fell
+			else:
+				_sync_region()   # L1: a duo kill can cross a region boundary - stay synced
 			spawn_shards(b2_pos, 6, 8, 70.0)
 			spawn_fuel_drop(b2_pos, b2_weapon, 8)  # R5b: duo boss pays in kind
 			if world3d != null:  # S9: the secondary boss gets its own bloom
@@ -4133,8 +4250,15 @@ func step_game() -> void:
 					player.phase_charges = mini(player.phase_max, player.phase_charges + m)
 					show_toast("+%d PHASE  [%s]" % [m, Controls.key_label("phase")], Color(0.75, 0.5, 1.0), 1.4)
 				"pow":
-					# NUKE — the eruption detonates where the drop was grabbed
-					_pow_burst(pu.position, m)
+					# NUKE (2026-12-14): pow drops now RELOAD the nuke key instead
+					# of exploding on grab — detonation is an explicit button press.
+					# A full hold converts the drop into raw score instead.
+					if Meta.nuke_stock < Meta.NUKE_MAX:
+						Meta.nuke_stock += 1
+						show_toast("+1 NUKE  [%s] TO DETONATE" % Controls.key_label("nuke"), Color(1.0, 0.85, 0.3), 1.8)
+					else:
+						score += 250 * m
+						show_toast("NUKE HOLD FULL  +%d" % (250 * m), Color(1.0, 0.85, 0.3), 1.4)
 				"hole":
 					# SINGULARITY - a pocket black hole unfolds at the grab point
 					spawn_blackhole(pu.position)
@@ -4166,8 +4290,14 @@ func step_game() -> void:
 			fp.queue_free()
 			fuel_pickups.erase(fp)
 
-	# Black holes: self-driven (blackhole.gd); reap the collapsed ones here
+	# Black holes: self-driven (blackhole.gd); reap the collapsed ones here.
+	# A hole can expire and free itself between reaps (hit-stop/pause skips this
+	# tick), so validity-gate before touching .active — otherwise the loop
+	# spams "previously freed" property errors on a dangling reference.
 	for bh in blackholes.duplicate():
+		if not is_instance_valid(bh):
+			blackholes.erase(bh)
+			continue
 		if not bh.active:
 			play_sound("hole_collapse")  # #36: audible collapse
 			blackholes.erase(bh)

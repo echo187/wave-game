@@ -308,8 +308,13 @@ func _draw_tut_card(f: Font) -> void:
 	draw_rect(card, Color(0.0, 1.0, 1.0, 0.8), false, 2.0)
 	var data: Dictionary = game.TUT_CARDS[game.tut_show]
 	_center(f, w / 2.0, h / 2.0 - 58.0, "//  " + String(data["title"]) + "  //", 24, Color(0.0, 1.0, 1.0))
+	# 2026-12-14: the nuke card names the LIVE binding (rebindable in CONTROLS)
+	# as its last line - user ask: "show what button activates the nuke".
+	var tut_body := String(data["body"])
+	if game.tut_show == "pu_pow":
+		tut_body += "\nDETONATE KEY:  [%s]" % Controls.key_label("nuke")
 	var y := h / 2.0 - 8.0
-	for ln in String(data["body"]).split("\n"):
+	for ln in tut_body.split("\n"):
 		_center(f, w / 2.0, y, ln, 15, Color(0.85, 0.9, 1.0))
 		y += 21.0
 	var pc := Color(1.0, 1.0, 1.0)
@@ -1193,6 +1198,16 @@ func _draw_game() -> void:
 		_pip(412.0 + i * 16.0, py + 64.0, 5.0, Color(0.25, 0.2, 0.35) if not phf else Color(0.75, 0.5, 1.0), phf)
 	if ph_on:
 		_bar(462.0, py + 59.0, 44.0, 9.0, clampf(p.phase_timer / p.PHASE_DUR, 0.0, 1.0), Color(0.75, 0.5, 1.0))
+	# NUKE stock (2026-12-14, user request): gold pips + the live detonate key,
+	# right of PHASE on the same row. Dim grey when the hold is empty - the key
+	# still answers the press with a "buy one in the ARSENAL" toast, so the
+	# button is never a dead input.
+	var nk_have: bool = Meta.nuke_stock > 0
+	draw_string(f, Vector2(520.0, py + 68), "NUKE", HORIZONTAL_ALIGNMENT_LEFT, 60, 13, Color(1.0, 0.85, 0.3) if nk_have else Color(0.4, 0.4, 0.45))
+	for i in Meta.NUKE_MAX:
+		var nk: bool = i < Meta.nuke_stock
+		_pip(574.0 + i * 14.0, py + 64.0, 5.0, Color(0.3, 0.25, 0.12) if not nk else Color(1.0, 0.85, 0.3), nk)
+	draw_string(f, Vector2(620.0, py + 68), "[%s]" % Controls.key_label("nuke"), HORIZONTAL_ALIGNMENT_LEFT, 44, 13, Color(0.8, 0.8, 0.85))
 	# THRUSTER gauge (2026-12-14): hover fuel — right-side panel ROW between
 	# LIVES and CHRONO (user ask: "right above chrono"), mirroring DEFLECTOR
 	# on the left. Cyan = available, white pulse = burning, red = too low.

@@ -49,6 +49,7 @@ const PAGE := [
 	["secondary",  "SECONDARY FIRE", "tap: volley · hold: charge shot (boss weapon)"],
 	["chrono",     "CHRONO",         "toggle bullet-time"],
 	["phase",      "PHASE SHIFT",    "spend a charge: phantom duplicates flank you, absorb fire AND shoot"],
+	["nuke",       "NUKE",           "detonate one stocked nuke: screen-wide wipe - every enemy explodes"],
 	["shield",     "DEFLECTOR",      "hold: project the front shield"],
 	["pause",      "PAUSE",          "open the pause menu"],
 	["confirm",    "CONFIRM",        "menus: select / equip / buy"],
@@ -80,6 +81,10 @@ const DEFAULTS := {
 	# R6: phase shift activation (Q). Added like "secondary" — _load() starts
 	# from DEFAULTS, so existing keybinds.json files pick this up automatically.
 	"phase":      [{"kind": K_KEY, "code": KEY_Q}],
+	# NUKE (2026-12-14): key-activated screen wipe (default N). Like "phase",
+	# added straight to DEFAULTS — _load() starts from DEFAULTS, so existing
+	# keybinds.json files pick this up automatically (no VER bump needed).
+	"nuke":       [{"kind": K_KEY, "code": KEY_N}],
 	"shield":     [{"kind": K_MOUSE, "code": MOUSE_BUTTON_RIGHT}],
 	"pause":      [{"kind": K_KEY, "code": KEY_ESCAPE}, {"kind": K_KEY, "code": KEY_P}],
 	"confirm":    [{"kind": K_KEY, "code": KEY_SPACE}, {"kind": K_KEY, "code": KEY_ENTER}],

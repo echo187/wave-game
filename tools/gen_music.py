@@ -442,7 +442,42 @@ def _boss_monolith(buf, loop_s, full):
 def boss_monolith_a(buf, loop_s): _boss_monolith(buf, loop_s, False)
 def boss_monolith_b(buf, loop_s): _boss_monolith(buf, loop_s, True)
 
+# --- Lobby / hangar theme ----------------------------------------------------
+# The out-of-combat home track (title screen + hangar): no kick, no snare —
+# just a warm sub drone, slow seventh-chord pads and sparse bells/plucks that
+# breathe. Calm counterpoint to the combat movements; re-enters whenever the
+# player is in a menu, so it must never feel urgent.
+# Cmaj7 | Am7 | Fmaj7 | Gsus — 72 BPM, 4 bars (~13.3 s loop).
+LOBBY_CHORDS = [Cmaj7, Am7, Fmaj7, Gsus]
+LOBBY_ROOTS = [36, 33, 29, 31]   # C2 A1 F1 G1
+
+def lobby_track(buf, loop_s):
+    bpm = 72.0; beat = 60 / bpm; bar = 4 * beat
+    for b in range(4):
+        t0 = b * bar
+        ch = LOBBY_CHORDS[b % 4]
+        bass(buf, f_midi(LOBBY_ROOTS[b % 4]), t0, bar * 0.98, 0.20)  # warm floor
+        pad_scaled(buf, [f_midi(m) for m in ch], t0, bar * 0.98, 0.12)
+        # sparse bell answers on the off-beats, panned wide
+        bell(buf, f_midi(ch[3] + 12), t0 + 1.5 * beat, amp=0.075, pan=-0.55)
+        fifth = ch[4] if len(ch) > 4 else ch[0] + 24   # Gsus lists no 5th tone
+        bell(buf, f_midi(fifth + 12), t0 + 3.0 * beat, amp=0.065, pan=0.55)
+        # a slow pluck melody drifting between chord tones
+        pluck(buf, f_midi(ch[1] + 24), t0 + 0.5 * beat, amp=0.055, pan=0.3,
+              decay=3.0, dur=1.2)
+        if b % 2 == 1:
+            pluck(buf, f_midi(ch[2] + 24), t0 + 2.5 * beat, amp=0.05,
+                  pan=-0.35, decay=3.0, dur=1.2)
+
+def lobby_a(buf, loop_s): lobby_track(buf, loop_s)
+
+def _render_lobby():
+    render(lobby_track, 4 * 4 * 60 / 72.0, r"C:\wave-game\assets\music\lobby.wav")
+
 if __name__ == "__main__":
+    import sys
+    if "lobby" in sys.argv:
+        _render_lobby()
     # Movements are already on disk — only re-render when intentionally changed:
     # render(m0_drift,  14 * 4 * 60 / 82.0,  r"C:\wave-game\assets\music\movement_0.wav")
     # render(m1_pulse,  18 * 4 * 60 / 106.0, r"C:\wave-game\assets\music\movement_1.wav")
