@@ -1,6 +1,42 @@
 # Wave Game — Session State
-Last updated: 2026-12-14 (N2 boss<->enemy cycle v1: survivor promotion + fallen-boss registry & revisit spawns).
+Last updated: 2026-12-14 (SESSION CLOSED — 12 commits: ROADMAP v18 planning, #8 parry,
+#15 miner/bearer/zigzagger, #36 hardening, Phase A N5+N10+N8a, N1a spike + N1b score v1,
+N3 skies v1, N4 arena v1, N2 cycle v1).
 Read this first after a context reset. Everything older lives in `docs/HISTORY.md` + git log.
+
+## SESSION LOG — 2026-12-14 (newest first; commits in parentheses)
+1. **N2 boss↔enemy cycle v1** — survivor promotion (18 s → +60% HP elite, doubled shards,
+   gold rings) + fallen-boss registry (Meta-persisted; level ≥6, 14% ambient revisit as a
+   crowned champion). `_test_n2.gd` 29/0; regressions green (ab28b60)
+2. **N4 arena motion + themes v1** — fixed-step wall-slaved deck slide (chrono-coherent,
+   sign-flip knob if playtest disagrees) + `FLOOR_THEMES` per-region CC0 skin swap on the
+   existing slab mat. `_test_n4.gd` 23/0 (60d356c)
+3. **N3 living skies v1** — dome/star counter-rotation parallax drift, breathing + region
+   pulse flare, 800-star twinkle window, aurora/pulsar `SKY_FAMILY` per region.
+   `_test_n3.gd` 0 FAILs (d54299b)
+4. **N1(b) region-0 score v1** — 16-bar/38.4 s stereo four-act arrangement over the
+   100 BPM |Am–F–C–G| signature, loop-clean, installed over res://music.wav; original
+   archived + recoverable from git. **OWED: user A/B listen** (5c2ce50)
+5. **N1-spike (a)** — `tools/midi2grid.py` MIDI→event-grid pipeline validated on Moonlight
+   m1 (BitMidi, PD composition); mido API traps logged; verdict GO for N1(b) (afab86d)
+6. **Phase A quick wins** — N5 region-rolled death FX (hull burst / singularity-collapse
+   rig + `Sfx.ship_death()`), N10 shield polish (transparent bubble + precessing rings +
+   hit pulse; deflector white-hot in parry window), N8a sigil-bloom shrink (`fast` flag).
+   `_test_n5_n10.gd` 21 checks; sweep 46/46 (ff03c84 + docs 4bba89c)
+7. **#8 perfect-deflect parry** — RMB-raise white-hot window (12 steps) catches free,
+   reflects bullets as gold parry bolts (dmg 4+level), gold flash + `Sfx.parry()`;
+   bonus fix: `_nearest_target` always returned last enemy's position (6683064)
+8. **ROADMAP v18** — user brainstorm captured as §3b backlog N1–N10 (planning-only)
+   (4040b1e)
+9. **#15b/c + #15a archetypes** — ShieldBearer (frontal ±70° arc, 3-hit shield) +
+   Zigzagger (wall-bounce V); MineMiner (hold-station, 3 Merkaba mines, cap/420f window);
+   `_test_b15.gd` 47 checks (8d43508, e610881)
+10. **#36 black-hole polish hardening** — `_test_blackhole.gd` 14 checks, sfx pins 16→18,
+    wobble retune 11→26 rad/s (phase-independent), sweep green (023bb9b, WIP aece4fd)
+
+**Carried into next session:** owed user A/B listen of N1(b) score + the one-pass windowed
+visual check (parry window, B15 kinds, N10 rings, N5 deaths, N4 deck slide direction +
+skins, N2 crowns) — see OWED below. Next build work: **N9 ship choice**, then **N8b**.
 
 ## RESUME HERE
 - **N2 boss<->enemy cycle v1 SHIPPED (tests/_test_n2.gd, 29 checks 0 FAILs; regressions

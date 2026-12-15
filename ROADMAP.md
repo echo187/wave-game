@@ -200,10 +200,13 @@ answer them at implementation time, not now.
 | **N6** | **Weapon balance pass** — data-driven DPS/TTK table across 4 fire modes + 8 boss weapons | #7, `game_constants.gd` | M·H | Wait for N2 (boss-as-enemy changes enemy HP budgets) and #24 sink |
 | **N7** | **Enemy AI enhancement** — per-archetype tactics: flanking, focus-fire, retreat-when-hurt, formation sense | #15/#17/#19 | M·H | Builds on the B3/B15 archetype scripts; elite AI tiers ride N2 promotion |
 
-**Suggested order once we exit planning:** finish §3 walk items 3–10 (#8 parry first) and
-Phase A DONE (N5, N10, N8a — 2026-12-14), N1-spike (a) DONE (2026-12-14) → Phase B next:
-N1(b) score v1 DONE (2026-12-14, 5c2ce50), N3 living skies v1 DONE (2026-12-14), N4 arena motion v1 DONE (2026-12-14) →
-N2 boss↔enemy cycle v1 DONE (2026-12-14) → next: N9, N8b → Phase C last.
+**Progress as of session close (2026-12-14):** §3 walk items #36, #15, #8 all DONE →
+Phase A DONE (N5, N10, N8a — ff03c84) → Phase B DONE except N8b/N9:
+N1(a) spike DONE (afab86d), N1(b) score v1 RENDERED+INSTALLED pending user listen (5c2ce50),
+N3 living skies v1 DONE (d54299b), N4 arena motion v1 DONE (60d356c), N2 boss↔enemy cycle v1
+DONE (ab28b60) → **next: N9 ship choice, then N8b per-boss sigils** → Phase C last (N6, N7).
+Still owed to the user: N1(b) A/B listen + one windowed visual pass (parry window, B15 kinds,
+N10 rings, N5 deaths, N4 deck slide direction + skins, N2 crowns).
 
 ## 4. Verify — how testing is done (read before writing any test)
 Headless capture per `SESSION.md` (`_cap.gd` + `--script`), PNG ≈190KB+ = real render. All scripts parse clean before a capture run.
