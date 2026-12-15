@@ -1,5 +1,14 @@
 # Wave Game — Session State
-Last updated: 2026-12-14 (LOOT-SWEEP GAP FIX SHIPPED — second playtest: drops
+Last updated: 2026-12-14 (WORMHOLE VACUUM SHIPPED — user: loot must be absorbed
+*DURING* the black-hole sequence, not banked silently at ceremony or swept at
+warp end. New `_absorb_pickups()` runs every warp step: all shards, powerups
+and fuel cells on the old field stream into the pinned ship at 12px/step and
+bank on arrival (~2s of the 3.4s fade, farthest corner included). The
+ceremony no longer sweeps instantly; the warp-end `_sweep_pickups()` stays
+as insurance for mid-blackout spawns. `_test_sweep.gd` phase 2 proves shards
+bank while `warp_t > 0` still. NOTE: `var d := ...` fails to parse when the
+source is an untyped array element — use `var d: Vector2 = ...`.
+Previous: LOOT-SWEEP GAP FIX SHIPPED — second playtest: drops
 STILL persisted. Root cause: the ceremony sweep ran BEFORE some loot existed —
 (1) fuel cells (12 per boss kill) were never in `_sweep_pickups` at all,
 (2) the duo boss's bounty (shards + fuel) spawned AFTER the ceremony fired,

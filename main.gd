@@ -856,6 +856,41 @@ func _sweep_pickups() -> void:
 	play_sound("pickup")
 
 
+# The wormhole vacuum (2026-12-14 user playtest): during the blackout every
+# shard, powerup and fuel cell on the OLD field flies into the pinned ship and
+# is banked on arrival - the absorption plays out ON SCREEN instead of items
+# teleporting into the score at ceremony time or lingering until warp end.
+# 12px/step covers the widest screen in ~2s of the 3.4s warp; anything still
+# out when the blackout lifts is caught by the warp-end _sweep_pickups pass.
+func _absorb_pickups() -> void:
+	var target: Vector2 = player.position if player != null else Vector2(PLAYER_SPAWN_X, Game.HEIGHT * 0.5)
+	for s in shards.duplicate():
+		if is_instance_valid(s) and s.active:
+			var d: Vector2 = target - s.position
+			if d.length() < 28.0:
+				_collect_shard(s)
+			else:
+				s.position += d.normalized() * 12.0
+	for pu in powerups.duplicate():
+		if is_instance_valid(pu) and pu.active:
+			var d: Vector2 = target - pu.position
+			if d.length() < 28.0:
+				_grant_powerup(pu)
+			else:
+				pu.position += d.normalized() * 12.0
+	for fp in fuel_pickups.duplicate():
+		if is_instance_valid(fp) and fp.active:
+			var d: Vector2 = target - fp.position
+			if d.length() < 28.0:
+				fp.active = false
+				Meta.add_fuel(fp.wid, fp.count)
+				play_sound("pickup")
+				fp.queue_free()
+				fuel_pickups.erase(fp)
+			else:
+				fp.position += d.normalized() * 12.0
+
+
 # B1: rarity tier scales the grant (x2/x3/x5), capped per type.
 # 2026-12-14: extracted from the step_game pickup loop so the wave
 # ceremony (_sweep_pickups) can auto-collect leftover drops on the
@@ -930,8 +965,11 @@ func _wave_ceremony(boss_weapon: String, boss_pos: Vector2) -> void:
 	# Nuke the field: leftover ships and enemy fire burst into sparks — nothing
 	# can touch the player while the screen fades to the wormhole blackout
 	_clear_field()
-	# loot sweep: shards + powerups on the old field auto-collect into the run
-	_sweep_pickups()
+	# loot: shards + powerups + fuel are NOT banked instantly here - they get
+	# VACUUMED into the ship over the wormhole fade (_absorb_pickups, ran in
+	# the warp branch of step_game) so the absorption reads on screen
+	# (2026-12-14 user: "they need to be absorbed DURING the black hole
+	# sequence, not after").
 	# 2026-12-14 (user playtest: "enemies persist into the new level"): the
 	# spawners are gated on boss==null alone, and BOTH bosses are null the
 	# instant the ceremony fires — so the ambient drip and the director kept
@@ -3772,6 +3810,8 @@ func step_game() -> void:
 		if player != null:
 			player.position = Vector2(PLAYER_SPAWN_X, Game.HEIGHT * 0.5)
 			player.vel = Vector2.ZERO
+		# the vacuum: old-field loot streams into the ship for the whole fade
+		_absorb_pickups()
 		# Wave banner fires once the wormhole fully covers the screen, so it
 		# reads over the black instead of competing with the boss death show.
 		if not warp_banner_done and warp_t <= WARP_DUR * 0.55:

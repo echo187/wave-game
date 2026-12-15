@@ -61,6 +61,19 @@ func _on_frame():
 		main._sweep_pickups()
 		_check("sweep drains every fuel cell", main.fuel_pickups.is_empty())
 		_check("sweep banks the fuel", meta.fuel_count(wid) > fc0)
+		# --- phase 2: the vacuum must absorb DURING the blackout (2026-12-14
+		# user: "absorbed during the black hole sequence, not after") - shards
+		# far from the ship must stream in and bank while warp_t is STILL > 0
+		main.warp_t = 3.4
+		var e1: int = meta.essence
+		main.spawn_shards(Vector2(60.0, 60.0), 5, 3)
+		main.step_game()
+		var steps := 0
+		while not main.shards.is_empty() and main.warp_t > 0.0 and steps < 300:
+			main.step_game()
+			steps += 1
+		_check("vacuum absorbs during warp", main.shards.is_empty() and main.warp_t > 0.0)
+		_check("vacuum banks the essence", meta.essence > e1)
 		_finish()
 	if f > 60:
 		_finish()
