@@ -85,9 +85,18 @@ func _on_frame():
 		# user: "absorbed during the black hole sequence, not after") - shards
 		# far from the ship must stream in and bank while warp_t is STILL > 0
 		main.warp_t = 3.4
+		main.warp_pos_done = false
 		var e1: int = meta.essence
 		main.spawn_shards(Vector2(60.0, 60.0), 5, 3)
+		# ship reset must NOT fire while the iris is still opening (act 1):
+		# the ship is on-screen, so it stays where it is
+		main.player.position = Vector2(700.0, 300.0)
 		main.step_game()
+		_check("no ship snap before blackout", main.player.position == Vector2(700.0, 300.0))
+		# step until the iris has closed (act 2) - the one-shot reset must land there
+		while main.warp_t > 3.4 * 0.58 and not main.warp_pos_done:
+			main.step_game()
+		_check("ship resets during blackout", main.warp_pos_done and main.player.position.x == 220.0)
 		var steps := 0
 		while not main.shards.is_empty() and main.warp_t > 0.0 and steps < 300:
 			main.step_game()

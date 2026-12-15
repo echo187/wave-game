@@ -33,6 +33,7 @@ const FLOOR_CRUISE := 2.2       # px/step deck cruise when no wall sweeps; bosse
 var warp_t := 0.0           # wormhole transition clock (boss kill -> next level)
 var warp_banner: Array = [] # wave banner held back until the blackout phase
 var warp_banner_done := true
+var warp_pos_done := true   # ship reset fires once, during the blackout (see step_game)
 var tut_show := ""          # one-time tutorial card currently on screen
 var tut_queue: Array = []   # tutorial ids waiting to be shown
 var tut_at := 0             # wall-clock ms the current card opened
@@ -983,13 +984,13 @@ func _wave_ceremony(boss_weapon: String, boss_pos: Vector2) -> void:
 	setpiece = ""
 	director_cd = 600
 	spawn_timer = 0
-	# Player returns to the RUN-START position for the blackout (2026-12-14 user
-	# playtest: centering didn't read as "reset" - and step_game now pins the
-	# ship here for the whole warp so it can't drift off during the fade).
-	# i-frames span the whole fade
+	# 2026-12-14 (user playtest): NO position snap at warp start - the ship is
+	# still fully visible when the boss dies, and teleporting it there read as a
+	# glitch. The reset to the run-start position now fires exactly once, when
+	# the wormhole iris has fully closed (blackout act 2), in step_game.
+	# i-frames still span the whole fade
+	warp_pos_done = false
 	if player != null:
-		player.position = Vector2(PLAYER_SPAWN_X, Game.HEIGHT * 0.5)
-		player.vel = Vector2.ZERO
 		player.invuln = maxi(player.invuln, int(WARP_DUR * 60.0) + 45)
 	sec_charging = false   # a held secondary charge never survives the transition
 	sec_charge = 0.0
@@ -2534,6 +2535,7 @@ func start_game() -> void:
 	warp_t = 0.0
 	warp_banner = []
 	warp_banner_done = true
+	warp_pos_done = true
 	tut_show = ""
 	tut_queue.clear()
 	mouse_aim = false
@@ -3817,12 +3819,17 @@ func step_game() -> void:
 			# banks them so nothing physical is ever left in the new level.
 			_clear_field()
 			_sweep_pickups()
-		# 2026-12-14 (user playtest): the ship is PINNED to its spawn point for
-		# the whole blackout - the transition always ends with the player back
-		# at the starting position, wherever they were when the boss fell.
-		if player != null:
-			player.position = Vector2(PLAYER_SPAWN_X, Game.HEIGHT * 0.5)
-			player.vel = Vector2.ZERO
+		# 2026-12-14 (user playtest): the ship resets to its spawn point ONLY
+		# while the screen is black - hud._draw_warp act 2 (full blackout) runs
+		# from 42% to 60% of the transition, so the one-shot snap fires at
+		# warp_t <= 58% (iris fully closed) and never on-screen. Before this the
+		# ship was pinned from t=0, teleporting in full view while the hole
+		# was still swallowing the level.
+		if not warp_pos_done and warp_t <= WARP_DUR * 0.58:
+			warp_pos_done = true
+			if player != null:
+				player.position = Vector2(PLAYER_SPAWN_X, Game.HEIGHT * 0.5)
+				player.vel = Vector2.ZERO
 		# the vacuum: old-field loot streams into the ship for the whole fade
 		_absorb_pickups()
 		# Wave banner fires once the wormhole fully covers the screen, so it

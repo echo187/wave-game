@@ -6,6 +6,7 @@ extends SceneTree
 var main
 var fails := 0
 var f := 0
+var reset_checked := false
 
 func _check(name: String, ok: bool) -> void:
 	if not ok:
@@ -61,16 +62,22 @@ func _on_frame():
 		_check("last kill: banner queued", not main.warp_banner_done)
 		_check("field nuked", main.enemies.size() == 0)
 		_check("enemy fire nuked", main.enemy_bullets.size() == 0)
-		_check("player reset to spawn", main.player.position.distance_to(
-				Vector2(main.PLAYER_SPAWN_X, Game.HEIGHT * 0.5)) < 6.0)
+		# 2026-12-14 (user playtest): the reset is gated behind the blackout -
+		# the ship is STILL ON-SCREEN while the iris opens, so it must NOT
+		# teleport there (it was parked at 300,600 at f==14).
+		_check("no snap while iris opens", main.player.position.distance_to(
+				Vector2(300.0, 600.0)) < 2.0)
 		_check("player invulnerable thru fade", main.player.invuln > 0)
-		# simulate the player flying off DURING the blackout: the pin must drag
-		# them back to the spawn column every step (2026-12-14 playtest ask)
-		main.player.position = Vector2(700.0, 200.0)
 		return
-	# wait for the blackout to end, then confirm the pin held the whole way
+	# the moment the iris closes, the one-shot reset must land the ship on spawn
+	if not reset_checked and main.warp_pos_done and main.warp_t > 0.0:
+		reset_checked = true
+		_check("ship resets during blackout", main.player.position.distance_to(
+				Vector2(main.PLAYER_SPAWN_X, Game.HEIGHT * 0.5)) < 6.0)
+	# wait for the blackout to end, then confirm the ship stayed put
 	if f > 100 and main.warp_t <= 0.0:
-		_check("pin holds thru blackout", main.player.position.distance_to(
+		_check("reset fired", reset_checked)
+		_check("ship at spawn after warp", main.player.position.distance_to(
 				Vector2(main.PLAYER_SPAWN_X, Game.HEIGHT * 0.5)) < 6.0)
 		_check("warp over", true)
 		print("FAILURES: %d" % fails)
