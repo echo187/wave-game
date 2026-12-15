@@ -503,6 +503,7 @@ func _draw_title_screen() -> void:
 	var opts: Array = game.title_options()
 	var labels := {
 		"new_game": ["NEW GAME", "start fresh  -  0 essence, 0 upgrades"],
+		"tutorial": ["TUTORIAL", "one-time hint cards"],
 		"load": ["LOAD GAME", "restore a saved run"],
 		"hangar": ["HANGAR", "ship bay: equipment / weapons / upgrades"],
 		"record": ["RECORD", "achievements + lifetime service record"],
@@ -511,10 +512,6 @@ func _draw_title_screen() -> void:
 		"overclock": ["OVERCLOCK", "hyper only: push the speed further"],
 		"settings": ["SETTINGS", "graphics: bloom / nebulae / shake / particles / fps"],
 	}
-	# While NEW GAME waits for confirmation, its sub-line doubles as the
-	# tutorial on/off prompt (move_left toggles, confirm launches).
-	if game.confirm_opt == "new_game":
-		labels["new_game"][1] = "start fresh  -  hints: %s   (%s toggle, %s launch)" % ["ON" if game.set_tutorial else "OFF", Controls.key_label("move_left"), Controls.key_label("confirm")]
 	_draw_option_rows(opts, labels, 232.0, 46.0, "main")
 	var c := Color(1.0, 1.0, 1.0)
 	c.a = pulse
@@ -550,6 +547,8 @@ func _draw_option_rows(opts: Array, labels: Dictionary, y0: float, row_h: float,
 			desc = "current: %s" % Game.mode_name()
 		elif opt == "overclock":
 			desc = ("ON" if Game.overclock else "OFF") + ("  \u00b7  hyper" if Game.mode == "hyper" else "  \u00b7  standard")
+		elif opt == "tutorial":
+			desc = "TUTORIAL CARDS: " + ("ON" if game.set_tutorial else "OFF") + "  \u00b7  confirm to flip"
 		elif opt == "settings":
 			desc = "bloom %s  \u00b7  nebulae %s  \u00b7  shake %s  \u00b7  particles %s  \u00b7  %s  \u00b7  fullscreen %s" % [
 				("on" if game.set_bloom else "off"),

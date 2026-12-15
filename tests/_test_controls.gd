@@ -207,6 +207,27 @@ func run_tests() -> void:
 	check("alt+enter toggles fullscreen", main.fullscreen_on, not fs0)
 	main._unhandled_input(alt_ev)
 	check("alt+enter toggles back", main.fullscreen_on, fs0)
+	# Tutorial on/off title row (2026-12-14 user ask): first-class option under
+	# NEW GAME; flipping it gates _tut() both ways and rides settings.json.
+	var tidx: int = main.title_options().find("tutorial")
+	check("tutorial row under NEW GAME", tidx, main.title_options().find("new_game") + 1)
+	var tut0: bool = main.set_tutorial
+	main._select_option("tutorial")
+	check("tutorial row flips state", main.set_tutorial, not tut0)
+	# gating: with hints OFF no card queues; with hints ON it does
+	main.tut_queue.clear()
+	var saved_tut: bool = main.set_tutorial
+	main.set_tutorial = false
+	main._tut("pu_hole")
+	check("hints OFF suppresses card", main.tut_queue.is_empty(), true)
+	main.set_tutorial = true
+	root.get_node("Meta").tut_seen.erase("pu_hole")
+	main._tut("pu_hole")
+	check("hints ON queues card", main.tut_queue.size() >= 1, true)
+	main.tut_queue.clear()
+	root.get_node("Meta").tut_seen.erase("pu_hole")
+	main.set_tutorial = saved_tut
+	main._save_settings()
 	main.state = "menu"
 	if fails == 0:
 		print("ALL PASS")

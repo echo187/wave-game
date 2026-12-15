@@ -1797,7 +1797,10 @@ func _apply_loadout_stats() -> void:
 # Title-screen options: entering a run + global settings. The hangar (ship
 # systems) is reached via the HANGAR entry, not mixed in here.
 func title_options() -> Array:
-	return ["new_game", "load", "hangar", "record", "difficulty", "mode", "overclock", "settings"]
+	# "tutorial" (2026-12-14 user ask: "tutorial on or off at the start of each
+	# new game") - a first-class title row right under NEW GAME, replacing the
+	# old hidden move_left-on-new_game toggle.
+	return ["new_game", "tutorial", "load", "hangar", "record", "difficulty", "mode", "overclock", "settings"]
 
 # Hangar options: ship-side management only. Mid-run (state "hangar") you can
 # also resume + save the live run; EQUIPMENT only exists while a run is live
@@ -1852,11 +1855,6 @@ func _handle_hangar_acts(acts: Array) -> void:
 	elif acts.has("move_down"):
 		confirm_opt = ""
 		menu_index = (menu_index + 1) % opts.size()
-	elif acts.has("move_left") and state == "menu" and confirm_opt == "new_game":
-		# NEW GAME confirmation doubles as the tutorial on/off prompt
-		set_tutorial = not set_tutorial
-		_save_settings()
-		play_sound("pickup")
 	elif acts.has("confirm") or acts.has("move_right"):
 		_select_option(opts[menu_index])
 	elif acts.has("back"):
@@ -1922,6 +1920,15 @@ func _select_option(opt: String) -> void:
 			else:
 				confirm_opt = "refund"
 				play_sound("pickup")
+		"tutorial":
+			# flip the one-time hint cards; saved to settings.json immediately.
+			# No seen-list reset needed: _tut() only marks a card seen AFTER it
+			# actually displayed, so cards skipped while OFF still show on a
+			# later ON (and ON->OFF->ON doesn't replay already-read cards).
+			confirm_opt = ""
+			set_tutorial = not set_tutorial
+			_save_settings()
+			play_sound("pickup" if set_tutorial else "denied")
 		"difficulty":
 			confirm_opt = ""
 			Game.cycle_difficulty()
