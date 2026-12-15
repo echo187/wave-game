@@ -1,5 +1,11 @@
 # Wave Game — Session State
-Last updated: 2026-12-14 (WARP-LEAK fix + harness hardening SHIPPED — spawning
+Last updated: 2026-12-14 (LOOT-SWEEP SHIPPED — on level transition the ceremony
+now auto-collects leftover shards (essence banked via `_collect_shard`) and
+powerups (granted via `_grant_powerup`, extracted from the step loop so tiers/
+toasts/nuke-reload are identical); powerups are shoot-collectable with a
+unique `powshot` sfx; crystal essence stands upright and spins. New guard
+test `tests/_test_sweep.gd` 6/6 verifies the sweep grants + banks. Previous:
+WARP-LEAK fix + harness hardening SHIPPED — spawning
 frozen for the whole wormhole blackout + director disarmed + `_clear_field()`
 sweeps at warp lift, so nothing walks into the new level; `_test_driver.gd`
 converted to a SceneTree `-s` harness (scene-runner tscn retired, scratch

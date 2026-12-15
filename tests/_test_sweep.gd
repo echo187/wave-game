@@ -1,0 +1,57 @@
+extends SceneTree
+# Level-transition loot sweep (2026-12-14 user playtest: "shards are still
+# there and the powerups are also" after the boss warp). _sweep_pickups()
+# must drain shards (essence banked via _collect_shard) and powerups
+# (granted via _grant_powerup - the exact touch path) on the ceremony.
+
+var main
+var meta
+var fails := 0
+var f := 0
+var done := false
+
+func _check(name: String, ok: bool) -> void:
+	if not ok:
+		fails += 1
+	print("%-46s %s" % [name, "OK" if ok else "FAIL"])
+
+func _initialize():
+	main = load("res://main.tscn").instantiate()
+	root.add_child(main)
+	meta = root.get_node("Meta")
+	process_frame.connect(_on_frame)
+
+func _finish():
+	if done:
+		return
+	done = true
+	print("FAILURES: %d" % fails)
+	quit(0 if fails == 0 else 1)
+
+func _on_frame():
+	f += 1
+	if f == 8:
+		main.start_game()
+		main.state = "game"
+		# --- shards: essence must be banked by the sweep
+		var e0: int = meta.essence
+		main.spawn_shards(Vector2(400.0, 300.0), 5, 4)
+		_check("shards spawned", main.shards.size() >= 4)
+		main.step_game()
+		main._sweep_pickups()
+		var live_shards := 0
+		for s in main.shards:
+			if is_instance_valid(s) and s.active:
+				live_shards += 1
+		_check("sweep drains every shard", live_shards == 0)
+		_check("sweep banks shard essence", meta.essence > e0)
+		# --- powerup: the grant path must fire (weapon_powerup rises)
+		var wp0: float = main.player.weapon_powerup
+		var pu = main._spawn_drop("weapon", Vector2(420.0, 300.0))
+		_check("powerup spawned", pu.active and main.powerups.has(pu))
+		main._sweep_pickups()
+		_check("sweep grants the powerup", not main.powerups.has(pu))
+		_check("weapon grant applied", main.player.weapon_powerup > wp0)
+		_finish()
+	if f > 60:
+		_finish()
