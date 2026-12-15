@@ -1,11 +1,24 @@
 # Wave Game — Session State
-Last updated: 2026-12-14 (N9 ship choice v1 SHIPPED — 3 fractal hulls, title-hangar
-picker, Meta-persisted; sweep 50/50 green. Previous close: 12 commits — ROADMAP v18
+Last updated: 2026-12-14 (N8b per-boss sigil cores SHIPPED — 8 unique sacred-geometry
+centrepieces replacing the shared flower-of-life; sweep 51/51 headless.
+Previous close: N9 ship choice v1 — 3 fractal hulls, title-hangar picker, sweep 50/50.
+Before: 12 commits — ROADMAP v18
 planning, #8 parry, #15 miner/bearer/zigzagger, #36 hardening, Phase A N5+N10+N8a,
 N1a spike + N1b score v1, N3 skies v1, N4 arena v1, N2 cycle v1).
 Read this first after a context reset. Everything older lives in `docs/HISTORY.md` + git log.
 
 ## SESSION LOG — 2026-12-14 (newest first; commits in parentheses)
+0. **N8b per-boss sigil cores** — each boss's rig now has its own `"core"` motif beside the
+   shared rings: solstice=golden spiral (φ-growth twin arms), warden=Metatron's cube (13
+   toruses), aegis=hexagram (2 triangle cages), hydra=pentagram {5/2}, titan=nested cube
+   cages (pierces the rails on purpose), prism=triquetra, chorus=Big Dipper (7-star),
+   void=hex frame w/ one bead in the void. New builders `_rod_data`/`_bead_at`/
+   `_golden_spiral_data`/`_metatron_data`/`_poly_cage_data`/`_cube_cage_data`/
+   `_triquetra_data`/`_constellation_data` + `_core_data` dispatcher; unknown core type
+   falls back to the classic flower so a half-written table can't crash a spawn. Bug found
+   en route: spiral arm 2 outgrew the rings (radius keyed off global θ → now arm-phase θ).
+   Rings, tilts, weapon-hue tint and the S10 fuel glyph untouched. `tests/_test_n8b.gd`
+   22 checks 0 FAILs. **OWED: visual check — fight any boss, look at the core.**
 1. **N9 ship choice v1** — 3 fractal hulls (LATTICE=sierpinski / MERKABA / THORN=stellated)
    picked in the title hangar; `Game.SHIP_HULLS` table + `Meta.ship_hull` (rides saves,
    junk→default); `_ship_mesh(hull)` with hull-keyed mesh cache; phantom rig inherits the
@@ -42,10 +55,18 @@ Read this first after a context reset. Everything older lives in `docs/HISTORY.m
 
 **Carried into next session:** owed user A/B listen of N1(b) score + the one-pass windowed
 visual check (parry window, B15 kinds, N10 rings, N5 deaths, N4 deck slide direction +
-skins, N2 crowns, **N9 hull picker + merkaba/thorn ships in flight**) — see OWED below.
-Next build work: **N8b per-boss sigils**, then Phase C (N6, N7).
+skins, N2 crowns, N9 hull picker + merkaba/thorn ships in flight, **N8b boss sigil cores**)
+— see OWED below.
+Next build work: **Phase C (N6 weapon balance, N7 enemy AI)**.
 
 ## RESUME HERE
+- **N8b per-boss sigil cores SHIPPED (tests/_test_n8b.gd, 22 checks 0 FAILs; sweep
+  51/51 headless, 3d59b1c).** Design: `SIGIL_MOTIFS[boss]["core"]` picks a per-boss centrepiece that takes
+  the old flower-of-life slot; `_build_sigils` uses core when present, flower otherwise
+  (fallback contract is test-pinned). Rings/tilt/hue/fuel-glyph regression-guarded in
+  `_test_n8b` too. Test gotchas: `_raw_faceted_mesh` is unindexed (len = faces×3); the
+  `Controls` compile noise at load is benign — all checks execute.
+  See SESSION LOG entry 0 for the motif table + builders.
 - **N9 ship choice v1 SHIPPED (tests/_test_n9.gd, 33 checks 0 FAILs; full sweep 50/50).**
   - **Data** — `Game.SHIP_HULLS` (game_constants.gd): 3 entries `{id, name, desc}` —
     sierpinski/LATTICE (default), merkaba/MERKABA, stellated/THORN. `hull_valid()` +
@@ -289,6 +310,12 @@ Next build work: **N8b per-boss sigils**, then Phase C (N6, N7).
 ## HOW TO RUN
 - Full sweep: `run_test.bat` (or `Godot_v4.7.2-stable_win64_console.exe --headless --path . -s tests/_test_X.gd`)
 - 43 suites, <1 min total; verify docs: ROADMAP §4.
+- **Sweep script rules (learned the hard way, 2026-12-14):** always pass `--headless` AND
+  skip `tests/_test_driver.gd` — it matches a `_test_*.gd` glob but is `extends Node`
+  (scene-runner only, run via `_driver_run.tscn`); passed to `-s` it pops a MODAL "doesn't
+  inherit SceneTree" alert that blocks the loop until clicked. And non-headless runs open
+  windowed Vulkan games whose real frame pacing breaks timing-sensitive checks (e.g.
+  `_test_shield`'s recharge/wall race failed ~1/3 windowed, 0/10 headless).
 
 ## DOCS MAP
 - `ROADMAP.md` — census (1–37) + evaluation matrix + quick-win shortlist + verify how-to

@@ -2360,27 +2360,40 @@ func _update_shield_rig(n: Node2D, s: Dictionary) -> void:
 # the flower is tinted with the weapon's hue (Game.BOSS_WEAPONS) on top.
 # Ring spec: [R, tube, beads, bead_r, tilt_deg, aspect_x, stretch?]
 # Helix spec: [r0, r1, zamp, beads, bead_r]; "petals": 0 = rim-only flower.
+# N8b: "core" names the boss's OWN sacred-geometry centrepiece (built by
+# _core_data) that takes the flower-of-life's slot on the rig. Rings keep the
+# S9 weapon tell; the core carries the boss identity. Boss<->weapon is 1:1,
+# so every boss gets a unique rig silhouette. The fuel glyph (S10) stays
+# flower-based on purpose - it is the WEAPON's icon, not the boss's.
 const SIGIL_MOTIFS := {
 	# twin parallel rings — the twin fangs
 	"twin_fang": {"rings": [[1.18, 0.016, 12, 0.075, 63.0, 1.0],
-			[1.34, 0.016, 12, 0.075, 63.0, 1.0]], "petals": 6},
+			[1.34, 0.016, 12, 0.075, 63.0, 1.0]], "petals": 6,
+			"core": {"type": "golden_spiral"}},
 	# one wide ring, EIGHT fat beads — the 8-way burst
-	"nova_burst": {"rings": [[1.30, 0.018, 8, 0.115, 63.0, 1.0]], "petals": 7},
+	"nova_burst": {"rings": [[1.30, 0.018, 8, 0.115, 63.0, 1.0]], "petals": 7,
+			"core": {"type": "metatron"}},
 	# elongated concentric ellipses — the lance
 	"homing_lance": {"rings": [[1.20, 0.014, 10, 0.06, 45.0, 1.6],
-			[0.96, 0.012, 6, 0.05, 45.0, 1.6]], "petals": 6},
+			[0.96, 0.012, 6, 0.05, 45.0, 1.6]], "petals": 6,
+			"core": {"type": "hexagram"}},
 	# one ring, FIVE chunky beads — the volley
-	"hydra_volley": {"rings": [[1.16, 0.020, 5, 0.105, 63.0, 1.0]], "petals": 5},
+	"hydra_volley": {"rings": [[1.16, 0.020, 5, 0.105, 63.0, 1.0]], "petals": 5,
+			"core": {"type": "pentagram"}},
 	# three concentric thin rails — the lattice
 	"lattice_beam": {"rings": [[1.05, 0.011, 4, 0.05, 63.0, 1.0],
 			[1.20, 0.011, 4, 0.05, 63.0, 1.0],
-			[1.35, 0.011, 4, 0.05, 63.0, 1.0]], "petals": 6},
+			[1.35, 0.011, 4, 0.05, 63.0, 1.0]], "petals": 6,
+			"core": {"type": "cube_cage"}},
 	# spiral bead vortex — the refraction
-	"prism_spiral": {"helix": [1.02, 1.34, 0.34, 22, 0.055], "petals": 6},
+	"prism_spiral": {"helix": [1.02, 1.34, 0.34, 22, 0.055], "petals": 6,
+			"core": {"type": "triquetra"}},
 	# ring of radially-stretched shards — the chorus
-	"shard_chorus": {"rings": [[1.18, 0.012, 8, 0.05, 63.0, 1.0, 2.4]], "petals": 7},
+	"shard_chorus": {"rings": [[1.18, 0.012, 8, 0.05, 63.0, 1.0, 2.4]], "petals": 7,
+			"core": {"type": "constellation"}},
 	# one thin small ring + HOLLOW flower — the void
-	"null_void": {"rings": [[0.90, 0.010, 8, 0.045, 63.0, 1.0]], "petals": 0},
+	"null_void": {"rings": [[0.90, 0.010, 8, 0.045, 63.0, 1.0]], "petals": 0,
+			"core": {"type": "hex_frame"}},
 }
 
 # One beaded ring added to the rig; returns the MeshInstance3D.
@@ -2425,7 +2438,12 @@ func _build_sigils(mi: MeshInstance3D, wid: String = "") -> Dictionary:
 			tilts.append(deg_to_rad(float(spec[4])))
 			aspects.append(float(spec[5]))
 	var fl := MeshInstance3D.new()
-	fl.mesh = _raw_faceted_mesh(_flower_data(0.8, 0.016, int(motif.get("petals", 6))))
+	# N8b: the motif's sacred-geometry core takes the flower's slot when it
+	# has one; legacy / unknown wids keep the classic rosette fallback.
+	if motif.has("core"):
+		fl.mesh = _raw_faceted_mesh(_core_data(motif["core"]))
+	else:
+		fl.mesh = _raw_faceted_mesh(_flower_data(0.8, 0.016, int(motif.get("petals", 6))))
 	fl.material_override = _sigil_mat()
 	fl.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	rig.add_child(fl)
@@ -2487,6 +2505,220 @@ func _spiral_beads_data(r0: float, r1: float, zamp: float, beads: int, bead_r: f
 		for f in octa["faces"]:
 			faces.append({"idx": [base + int(f["idx"][0]), base + int(f["idx"][1]), base + int(f["idx"][2])]})
 	return {"verts": verts, "faces": faces}
+
+# --- N8b: per-boss sigil cores (sacred-geometry centrepieces) ----------------
+# The S9 rig told WEAPONS apart with ring counts; N8b gives each BOSS its own
+# centrepiece in the flower-of-life's slot. Every builder returns the shared
+# {verts, faces} contract in rig units (extent ~<=0.85, like the flower it
+# replaces), so _raw_faceted_mesh + _update_sigils drive them unchanged and
+# the flower's precession/colour language carries over for free.
+
+# Append one {verts, faces} part into an accumulator (index-offset safety).
+func _append_part(verts: Array, faces: Array, part: Dictionary) -> void:
+	var base := verts.size()
+	for v in part["verts"]:
+		verts.append(v)
+	for fc in part["faces"]:
+		var fi: Array = fc["idx"]
+		faces.append({"idx": [base + int(fi[0]), base + int(fi[1]), base + int(fi[2])]})
+
+# Thin box strut between two points (the rod-cage language). 8 verts, 12
+# tris; winding is irrelevant (the sigil material is cull-disabled).
+func _rod_data(a: Vector3, b: Vector3, r: float) -> Dictionary:
+	var d := b - a
+	var L := d.length()
+	var dn := d / maxf(L, 1e-6)
+	var h := Vector3.UP if absf(dn.dot(Vector3.UP)) < 0.9 else Vector3.RIGHT
+	var u := dn.cross(h).normalized()
+	var v := dn.cross(u).normalized()
+	var verts: Array = []
+	for k in [0.0, 1.0]:
+		for s1 in [-1.0, 1.0]:
+			for s2 in [-1.0, 1.0]:
+				verts.append(a + dn * (L * k) + u * (r * s1) + v * (r * s2))
+	# index = k*4 + i*2 + j (s1 = [-1,1][i], s2 = [-1,1][j]); 6 quads
+	var faces: Array = []
+	for q in [[0, 1, 5, 4], [1, 3, 7, 5], [3, 2, 6, 7], [2, 0, 4, 6], [0, 2, 3, 1], [4, 5, 7, 6]]:
+		faces.append({"idx": [q[0], q[1], q[2]]})
+		faces.append({"idx": [q[0], q[2], q[3]]})
+	return {"verts": verts, "faces": faces}
+
+# One octahedron bead of radius bead_r centred at c (same bead normalisation
+# as _beaded_ring_data / _spiral_beads_data: scale against the raw solid).
+func _bead_at(c: Vector3, bead_r: float) -> Dictionary:
+	var octa: Dictionary = Fx3d.solid_data("octa")
+	var om := 0.0
+	for v in octa["verts"]:
+		om = maxf(om, (v as Vector3).length())
+	var bs := bead_r / maxf(om, 0.001)
+	var verts: Array = []
+	for v in octa["verts"]:
+		verts.append(c + (v as Vector3) * bs)
+	return {"verts": verts, "faces": octa["faces"]}
+
+# N8b twin-arm golden spiral: bead strings on r(th) = r0 * PHI^(2*th/PI),
+# arms offset by TAU/arms. The twin arms are the twin-fang tell grown into
+# the centrepiece; equal-dtheta steps give a constant ~14% radial ratio.
+func _golden_spiral_data(r0: float, turns: float, beads: int, bead_r: float,
+		arms: int = 2) -> Dictionary:
+	var verts: Array = []
+	var faces: Array = []
+	var phi := (sqrt(5.0) + 1.0) / 2.0
+	for arm in arms:
+		var off := TAU * float(arm) / float(arms)
+		for i in beads:
+			var u := float(i) / float(beads)
+			var th := TAU * turns * u + off
+			# radius grows on the ARM-PHASE theta, not the offset one: both arms
+			# keep the same extent (~0.83) and never pierce the rings
+			var R := r0 * pow(phi, 2.0 * TAU * turns * u / PI)
+			_append_part(verts, faces,
+					_bead_at(Vector3(cos(th) * R, sin(th) * R, 0.0), bead_r))
+	return {"verts": verts, "faces": faces}
+
+# N8b Metatron's cube: the 13-circle Fruit-of-Life rosette (centre + two
+# hexagonal rings at pr and 2*pr), every circle a real torus - same solid
+# language as _flower_data, thirteenfold instead of seven.
+func _metatron_data(pr: float, tube: float) -> Dictionary:
+	var verts: Array = []
+	var faces: Array = []
+	var centers: Array = [Vector2.ZERO]
+	for ring in [1.0, 2.0]:
+		for i in 6:
+			var a := TAU * float(i) / 6.0
+			centers.append(Vector2(cos(a), sin(a)) * (pr * ring))
+	for c in centers:
+		var td := _torus_data(pr, tube, 24, 6)
+		var shifted: Array = []
+		for v in td["verts"]:
+			shifted.append(Vector3(v.x + c.x, v.y + c.y, v.z))
+		_append_part(verts, faces, {"verts": shifted, "faces": td["faces"]})
+	return {"verts": verts, "faces": faces}
+
+# N8b rod cage around a regular polygon. `skip` chords join every skip-th
+# vertex instead of neighbours (sides=5, skip=2 = pentagram); `phase` rotates
+# the frame; optional vertex beads + one optional centre bead.
+func _poly_cage_data(R: float, sides: int, rod_r: float, skip: int = 1,
+		phase: float = 0.0, beads: int = 0, bead_r: float = 0.0,
+		centre_bead := false) -> Dictionary:
+	var verts: Array = []
+	var faces: Array = []
+	var pts: Array = []
+	for i in sides:
+		var a := phase + TAU * float(i) / float(sides)
+		pts.append(Vector3(cos(a) * R, sin(a) * R, 0.0))
+	for i in sides:
+		_append_part(verts, faces, _rod_data(pts[i], pts[(i + skip) % sides], rod_r))
+	if beads > 0:
+		for p in pts:
+			_append_part(verts, faces, _bead_at(p, bead_r))
+	if centre_bead:
+		_append_part(verts, faces, _bead_at(Vector3.ZERO, bead_r))
+	return {"verts": verts, "faces": faces}
+
+# N8b nested cube cages (the lattice tell grown into a frame): 8 corners,
+# 12 edges each - edges are corner pairs differing in exactly one axis.
+func _cube_cage_data(half: float, rod_r: float) -> Dictionary:
+	var verts: Array = []
+	var faces: Array = []
+	var corners: Array = []
+	for sx in [-1.0, 1.0]:
+		for sy in [-1.0, 1.0]:
+			for sz in [-1.0, 1.0]:
+				corners.append(Vector3(sx, sy, sz) * half)
+	for i in corners.size():
+		for j in range(i + 1, corners.size()):
+			var d: Vector3 = (corners[i] - corners[j]).abs()
+			var diffs := 0
+			if d.x > 0.001:
+				diffs += 1
+			if d.y > 0.001:
+				diffs += 1
+			if d.z > 0.001:
+				diffs += 1
+			if diffs == 1:
+				_append_part(verts, faces, _rod_data(corners[i], corners[j], rod_r))
+	return {"verts": verts, "faces": faces}
+
+# N8b triquetra: three interlocked circles (centres at distance pr, 120 deg
+# apart - each passes through the origin) + a centre bead. The refraction
+# tell grown into a trinity knot.
+func _triquetra_data(pr: float, tube: float, bead_r: float) -> Dictionary:
+	var verts: Array = []
+	var faces: Array = []
+	for i in 3:
+		var a := TAU * float(i) / 3.0 + PI / 2.0
+		var c := Vector2(cos(a), sin(a)) * pr
+		var td := _torus_data(pr, tube, 24, 6)
+		var shifted: Array = []
+		for v in td["verts"]:
+			shifted.append(Vector3(v.x + c.x, v.y + c.y, v.z))
+		_append_part(verts, faces, {"verts": shifted, "faces": td["faces"]})
+	_append_part(verts, faces, _bead_at(Vector3.ZERO, bead_r))
+	return {"verts": verts, "faces": faces}
+
+# N8b the Big Dipper: 7 star beads + rods down the handle and around the
+# bowl (chart coords, x right / y up; normalised to `radius` extent). The
+# chorus sings seven stars into the void.
+const DIPPER_STARS := [
+	Vector2(1.00, 0.10), Vector2(0.80, 0.30), Vector2(0.60, 0.44),
+	Vector2(0.44, 0.52), Vector2(0.06, 0.58), Vector2(0.10, 0.88),
+	Vector2(0.42, 0.80)]
+const DIPPER_RODS := [[0, 1], [1, 2], [2, 3], [3, 4], [4, 5], [5, 6], [6, 3]]
+
+func _constellation_data(stars: Array, rods: Array, radius: float,
+		bead_r: float, rod_r: float) -> Dictionary:
+	var vmin := Vector2(INF, INF)
+	var vmax := Vector2(-INF, -INF)
+	for s in stars:
+		var sv: Vector2 = s
+		vmin.x = minf(vmin.x, sv.x)
+		vmin.y = minf(vmin.y, sv.y)
+		vmax.x = maxf(vmax.x, sv.x)
+		vmax.y = maxf(vmax.y, sv.y)
+	var ctr := (vmin + vmax) / 2.0
+	var sc := radius / maxf(maxf(vmax.x - vmin.x, vmax.y - vmin.y), 0.001)
+	var verts: Array = []
+	var faces: Array = []
+	var pts: Array = []
+	for s in stars:
+		var sv: Vector2 = s
+		pts.append(Vector3((sv.x - ctr.x) * sc, (sv.y - ctr.y) * sc, 0.0))
+	for pr in rods:
+		_append_part(verts, faces,
+				_rod_data(pts[int(pr[0])], pts[int(pr[1])], rod_r))
+	for p in pts:
+		_append_part(verts, faces, _bead_at(p, bead_r))
+	return {"verts": verts, "faces": faces}
+
+# N8b: build a motif core from its table spec. Unknown / missing type falls
+# back to the classic six-petal flower - the same contract as the rig's
+# empty-motif path, so a half-written table can never crash a boss spawn.
+func _core_data(spec: Dictionary) -> Dictionary:
+	match str(spec.get("type", "")):
+		"golden_spiral":
+			# r0*PHI^(2*th/PI) over 1.25 turns -> extent ~0.83
+			return _golden_spiral_data(0.075, 1.25, 18, 0.032, 2)
+		"metatron":
+			return _metatron_data(0.27, 0.016)
+		"hexagram":
+			# up triangle + down triangle (60 deg apart), vertex beads
+			var t1 := _poly_cage_data(0.80, 3, 0.020, 1, PI / 2.0, 3, 0.05)
+			var t2 := _poly_cage_data(0.80, 3, 0.020, 1, PI / 2.0 + PI / 3.0, 3, 0.05)
+			return _merge_data(t1, t2)
+		"pentagram":
+			return _poly_cage_data(0.78, 5, 0.020, 2, PI / 2.0, 5, 0.05)
+		"cube_cage":
+			return _merge_data(_cube_cage_data(0.72, 0.020), _cube_cage_data(0.40, 0.015))
+		"triquetra":
+			return _triquetra_data(0.42, 0.016, 0.05)
+		"constellation":
+			return _constellation_data(DIPPER_STARS, DIPPER_RODS, 0.80, 0.045, 0.014)
+		"hex_frame":
+			# flat-top hex cage + ONE bead held in the void at centre
+			return _merge_data(_poly_cage_data(0.78, 6, 0.020, 1, PI / 6.0),
+					_bead_at(Vector3.ZERO, 0.06))
+	return _flower_data(0.8, 0.016, 6)
 
 # G3.7: per-frame sigil drive. Spin angles come ACCUMULATED from the boss
 # (boss_visual), so the telegraph rate swell can never whip the rings around

@@ -191,7 +191,7 @@ answer them at implementation time, not now.
 | **N2** | **Boss↔enemy cycle** — every enemy can become a boss; beaten bosses return as enemies once bosses start appearing | #16/#17, `boss_base.gd`, `spawn_director.gd`, Meta flag | **M·H** | **v1 DONE (2026-12-14):** survivors promote — any enemy alive 18 s of fixed step time becomes a promoted elite (+60% max HP full heal, doubled shard drop, gold-ring ceremony, once-only latch via node meta); dead bosses fall into a `fallen_bosses` registry (Meta-persisted, junk-tolerant restore) and from level 6 the ambient spawner rolls 14% to revisit one as a "fallen" champion — full boss archetype, elite, gold crown ceremony, deduped. Director stays pure (B12 pattern): `fallen_ok`/`pick_fallen` (returns roster INDEX)/`should_promote`; `_test_n2.gd` 29 checks 0 FAILs. Deferred to v2: essence-feeding trigger, demoted-boss signature "tell" phase, world3d crown rig, revisit-converts-slot question |
 | **N3** | **Living skies** — many new background types, and motion: nebulae drift/pulse instead of sitting static | #28, `world3d.gd` P1 sky | **M·H** | **v1 DONE (2026-12-14):** dome/star counter-rotation drift, dome breathing + pulse flare, 800-star twinkle window, SKY_FAMILY aurora curtains + pulsar beacon per region (`_test_n3.gd`). Remaining: crystal field / ion storm families |
 | **N4** | **Arena motion + themes** — floor flows forward at wave-wall/enemy scroll speed; different arena texturing per level | #25/#26/#28, `world3d.gd` floor | **M·H** | **v1 DONE (2026-12-14):** deck uv-slides at wall speed (fed per FIXED step from `step_game` → chrono-coherent), eased + 6 px/s ambient; `FLOOR_THEMES` table gives each region one of the 3 CC0 skins tinted 35% toward col_b, swapped live in `_apply()`; `FLOOR_SKIN` override still wins. Deferred: new texture families beyond the 3 CC0 sets |
-| **N8b** | **Per-boss sigil designs** — one shared flower-of-life rig today; give each boss its own sacred-geometry motif | #16, `world3d.gd` (`_flower_data` L1761, rig L1343+) | **M·M–H** | Motif table beside `_flower_data`: golden spiral, Metatron's cube, Leo, Big Dipper, etc. Fuel-cell glyphs are already per-weapon (S10) — extend the same table to rigs |
+| **N8b** | **Per-boss sigil designs** — DONE v1: each boss gets its own `"core"` sacred-geometry centrepiece (golden spiral / Metatron's cube / hexagram / pentagram / nested cubes / triquetra / Big Dipper / void hex-frame) in the old flower slot; flower kept as fallback; rings + fuel glyph untouched | #16, `world3d.gd` (`_core_data` dispatcher + builders) | **M·M–H** | `tests/_test_n8b.gd` 22 checks; visual check owed (see SESSION OWED list) |
 | **N9** | **Ship choice** — multiple fractal hulls, pick at run start | new hangar flow (#30), `world3d.gd`/`fx3d.gd` meshes, Meta field | **M·H** | **v1 DONE (2026-12-14):** 3 frames (LATTICE/MERKABA/THORN) via `Game.SHIP_HULLS` table; title-hangar HULLS picker (`menu_mode "hull"`); `Meta.ship_hull` rides saves (junk→default); `_ship_mesh(hull)` + hull-keyed mesh cache; `player.hull` stamped before `add_world` (mesh bakes at registration); 2-D fallback draws branch too. Cosmetic-only v1 — deferred: per-hull stats/traits, mid-run hull swap |
 
 ### Phase C — systems pass (deliberately AFTER content grows — user's call: balance/AI now would just get rebalanced again)
@@ -204,9 +204,11 @@ answer them at implementation time, not now.
 Phase A DONE (N5, N10, N8a — ff03c84) → Phase B DONE except N8b/N9:
 N1(a) spike DONE (afab86d), N1(b) score v1 RENDERED+INSTALLED pending user listen (5c2ce50),
 N3 living skies v1 DONE (d54299b), N4 arena motion v1 DONE (60d356c), N2 boss↔enemy cycle v1
-DONE (ab28b60), N9 ship choice v1 DONE → **next: N8b per-boss sigils** → Phase C last (N6, N7).
+DONE (ab28b60), N9 ship choice v1 DONE, N8b per-boss sigil cores v1 DONE →
+**Phase B COMPLETE — next: Phase C (N6 weapon balance, N7 enemy AI).**
 Still owed to the user: N1(b) A/B listen + one windowed visual pass (parry window, B15 kinds,
-N10 rings, N5 deaths, N4 deck slide direction + skins, N2 crowns).
+N10 rings, N5 deaths, N4 deck slide direction + skins, N2 crowns, N9 hulls in flight,
+N8b boss sigil cores).
 
 ## 4. Verify — how testing is done (read before writing any test)
 Headless capture per `SESSION.md` (`_cap.gd` + `--script`), PNG ≈190KB+ = real render. All scripts parse clean before a capture run.
