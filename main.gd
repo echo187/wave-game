@@ -114,7 +114,7 @@ var heat_level := 0.0         # smoothed 0..1 follower for the crossfade
 # Overlapping voices allowed per SFX (item 6): at max_polyphony 1 (the default)
 # rapid fire restarts the shot and clips its tail; sized per sound as
 # length / shortest trigger gap, rounded up.
-const POLYPHONY := {"shoot": 4, "enemy_shot": 3, "essence": 3, "boom": 2, "break": 2, "hit": 3, "pickup": 2, "parry": 2}
+const POLYPHONY := {"shoot": 4, "enemy_shot": 3, "essence": 3, "boom": 2, "break": 2, "hit": 3, "pickup": 2, "parry": 2, "powshot": 2}
 # B10 (T13): SFX variation pools. Frequent sounds get pre-rendered timbre
 # alternates (noise synths re-seed per render); every listed sound also gets
 # per-play pitch jitter unless the caller passes an explicit pitch (combo keeps
@@ -344,6 +344,7 @@ func _ready() -> void:
 		"pickup": Sfx.pickup_whoosh(),
 		"denied": Sfx.denied(),
 		"essence": Sfx.essence(),
+		"powshot": Sfx.powshot(),   # 2026-12-14: shooting a powerup drop
 		"combo": Sfx.combo(),
 		"enemy_shot": Sfx.enemy_shot(),
 		"parry": Sfx.parry(),              # #8: perfect-parry chime
@@ -828,12 +829,109 @@ func _clear_field() -> void:
 			eb.queue_free()
 		enemy_bullets.erase(eb)
 
+# 2026-12-14 (user playtest: "enemies are wiped out but the shards are still
+# there and the powerups are also"): the warp ceremony nukes ships and enemy
+# fire, but loose essence shards and powerup drops were left lying on the old
+# field. Sweep them into the player - every drop pays out through its normal
+# grant path. Runs BEFORE the boss payout spawns its reward ring, so the new
+# loot is untouched; the warp-end insurance _clear_field stays loot-free.
+func _sweep_pickups() -> void:
+	for s in shards.duplicate():
+		if is_instance_valid(s) and s.active:
+			_collect_shard(s)
+	for pu in powerups.duplicate():
+		if is_instance_valid(pu) and pu.active:
+			_grant_powerup(pu)
+	# 2026-12-14 (user playtest: drops STILL persist after the warp): fuel
+	# cells were never in the sweep - 12 of them rain from every boss kill and
+	# floated into the next level. Bank them through the same grant the
+	# touch-pickup loop uses.
+	for fp in fuel_pickups.duplicate():
+		if is_instance_valid(fp) and fp.active:
+			fp.active = false
+			Meta.add_fuel(fp.wid, fp.count)
+			fp.queue_free()
+			fuel_pickups.erase(fp)
+	play_sound("powerup")
+	play_sound("pickup")
+
+
+# B1: rarity tier scales the grant (x2/x3/x5), capped per type.
+# 2026-12-14: extracted from the step_game pickup loop so the wave
+# ceremony (_sweep_pickups) can auto-collect leftover drops on the
+# level transition through the exact same grant path (tiers, toasts,
+# tutorial flags, nuke reloads, singularity spawns - all identical).
+func _grant_powerup(pu) -> void:
+	play_sound("powerup")
+	play_sound("pickup")
+	# B1: rarity tier scales the grant (×2/×3/×5), capped per type
+	var m = pu.mult()   # untyped pu (Variant) — plain assign, not :=
+	match pu.type:
+		"shield":
+			# B11 (T4 synergy): at full shield the grant converts to OVERSHIELD
+			if player.shield_hp >= player.shield_max:
+				player.overshield = mini(player.overshield_max, player.overshield + m)
+				player.overshield_decay = 0
+			else:
+				player.shield_hp = mini(player.shield_max, player.shield_hp + m)
+			player.proj_hp = minf(player.proj_max, player.proj_hp + 2.0 * m)   # R1 (float-safe)
+		"weapon":
+			player.weapon_powerup += m
+			Meta.recompute(player)
+		"invincible":
+			player.invincible = maxi(player.invincible, mini(1500, 300 * m))
+		"speed":
+			player.stamina = player.stamina_max
+			player.speed_boost = maxi(player.speed_boost, mini(1200, 300 * m))
+		"xp":
+			player.add_xp(50 * m)
+		"health":
+			# B11 (T4 synergy): at full shield the grant converts to OVERSHIELD
+			if player.shield_hp >= player.shield_max:
+				player.overshield = mini(player.overshield_max, player.overshield + m)
+				player.overshield_decay = 0
+			else:
+				player.shield_hp = mini(player.shield_max, player.shield_hp + m)
+			player.proj_hp = minf(player.proj_max, player.proj_hp + 2.0 * m)   # R1 (float-safe)
+		"energy":
+			# R2: 72 = 40% of the 180 pool (was 40 of 100 — same relative grant)
+			player.chrono = minf(player.chrono_max, player.chrono + 72.0 * m)
+		"stamina":
+			player.stamina = player.stamina_max
+			# B1: uncommon+ tiers top up chrono alongside the refill
+			if m > 1:
+				player.chrono = minf(player.chrono_max, player.chrono + 24.0 * float(m - 1))
+		"phase":
+			# R6: bank a phase-shift charge (Q activates the duplicates)
+			player.phase_charges = mini(player.phase_max, player.phase_charges + m)
+			show_toast("+%d PHASE  [%s]" % [m, Controls.key_label("phase")], Color(0.75, 0.5, 1.0), 1.4)
+		"pow":
+			# NUKE (2026-12-14): pow drops now RELOAD the nuke key instead
+			# of exploding on grab — detonation is an explicit button press.
+			# A full hold converts the drop into raw score instead.
+			if Meta.nuke_stock < Meta.NUKE_MAX:
+				Meta.nuke_stock += 1
+				show_toast("+1 NUKE  [%s] TO DETONATE" % Controls.key_label("nuke"), Color(1.0, 0.85, 0.3), 1.8)
+			else:
+				score += 250 * m
+				show_toast("NUKE HOLD FULL  +%d" % (250 * m), Color(1.0, 0.85, 0.3), 1.4)
+		"hole":
+			# SINGULARITY - a pocket black hole unfolds at the grab point
+			spawn_blackhole(pu.position)
+	_tut("pu_" + pu.type)
+	if pu.tier > 0:
+		show_toast("%s %s ×%d" % [PowerUp.TIER_NAME[pu.tier], pu.type.to_upper(), m], PowerUp.TIER_COL[pu.tier], 1.6)
+	pu.queue_free()
+	powerups.erase(pu)
+
 func _wave_ceremony(boss_weapon: String, boss_pos: Vector2) -> void:
 	play_sound("boom")
 	play_sound("break")
 	# Nuke the field: leftover ships and enemy fire burst into sparks — nothing
 	# can touch the player while the screen fades to the wormhole blackout
 	_clear_field()
+	# loot sweep: shards + powerups on the old field auto-collect into the run
+	_sweep_pickups()
 	# 2026-12-14 (user playtest: "enemies persist into the new level"): the
 	# spawners are gated on boss==null alone, and BOTH bosses are null the
 	# instant the ceremony fires — so the ambient drip and the director kept
@@ -3663,7 +3761,11 @@ func step_game() -> void:
 			# boundary insurance (2026-12-14): whatever the arena is holding
 			# the moment the blackout lifts gets swept, so the new level always
 			# opens clean no matter what slipped in on the last warp step.
+			# Loot too (2026-12-14): the duo boss's bounty and any black-hole
+			# shards spawn AFTER the ceremony's sweep ran - this second pass
+			# banks them so nothing physical is ever left in the new level.
 			_clear_field()
+			_sweep_pickups()
 		# 2026-12-14 (user playtest): the ship is PINNED to its spawn point for
 		# the whole blackout - the transition always ends with the player back
 		# at the starting position, wherever they were when the boss fell.
@@ -3900,6 +4002,18 @@ func step_game() -> void:
 				if b.type != "charge":
 					hit = true
 				break
+		# powerup drops (2026-12-14): shooting one collects it from range - the
+		# drop rings its own glass "tink", then pays out through the normal
+		# grant path. Charge shots pierce through instead of stopping.
+		for pu2 in powerups.duplicate():
+			if pu2.active:
+				var ppc := Geometry2D.get_closest_point_to_segment(pu2.position, prev, b.position)
+				if ppc.distance_to(pu2.position) < 24.0:
+					play_sound("powshot")
+					_grant_powerup(pu2)
+					if b.type != "charge":
+						hit = true
+					break
 		for e in enemies:
 			# P2: enemies with hit_radius() are swept-tested along the flight
 			# segment; enemies without it (walls: banded cell-grid hitbox) keep
@@ -4195,13 +4309,16 @@ func step_game() -> void:
 			play_sound("level_up")
 			add_shake(16.0)
 			add_hit_stop(6)
+			# Bounty BEFORE the ceremony (2026-12-14): the sweep at ceremony
+			# time used to run before these shards/fuel existed, so the duo
+			# boss's payout floated into the next level untouched.
+			spawn_shards(b2_pos, 6, 8, 70.0)
+			spawn_fuel_drop(b2_pos, b2_weapon, 8)  # R5b: duo boss pays in kind
 			if boss == null:
 				stop_boss_music()
 				_wave_ceremony(b2_weapon, b2_pos)   # last boss of the duo fell
 			else:
 				_sync_region()   # L1: a duo kill can cross a region boundary - stay synced
-			spawn_shards(b2_pos, 6, 8, 70.0)
-			spawn_fuel_drop(b2_pos, b2_weapon, 8)  # R5b: duo boss pays in kind
 			if world3d != null:  # S9: the secondary boss gets its own bloom
 				var w2c: Color = Game.BOSS_WEAPONS[b2_weapon]["color"] \
 						if Game.BOSS_WEAPONS.has(b2_weapon) else Color(1.0, 0.85, 0.5)
@@ -4227,67 +4344,7 @@ func step_game() -> void:
 			if d.length() < 280.0:
 				pu.position += d.normalized() * 3.5
 		if pu.check_collect(player.position):
-			play_sound("powerup")
-			play_sound("pickup")
-			# B1: rarity tier scales the grant (×2/×3/×5), capped per type
-			var m = pu.mult()   # untyped pu (Variant) — plain assign, not :=
-			match pu.type:
-				"shield":
-					# B11 (T4 synergy): at full shield the grant converts to OVERSHIELD
-					if player.shield_hp >= player.shield_max:
-						player.overshield = mini(player.overshield_max, player.overshield + m)
-						player.overshield_decay = 0
-					else:
-						player.shield_hp = mini(player.shield_max, player.shield_hp + m)
-					player.proj_hp = minf(player.proj_max, player.proj_hp + 2.0 * m)   # R1 (float-safe)
-				"weapon":
-					player.weapon_powerup += m
-					Meta.recompute(player)
-				"invincible":
-					player.invincible = maxi(player.invincible, mini(1500, 300 * m))
-				"speed":
-					player.stamina = player.stamina_max
-					player.speed_boost = maxi(player.speed_boost, mini(1200, 300 * m))
-				"xp":
-					player.add_xp(50 * m)
-				"health":
-					# B11 (T4 synergy): at full shield the grant converts to OVERSHIELD
-					if player.shield_hp >= player.shield_max:
-						player.overshield = mini(player.overshield_max, player.overshield + m)
-						player.overshield_decay = 0
-					else:
-						player.shield_hp = mini(player.shield_max, player.shield_hp + m)
-					player.proj_hp = minf(player.proj_max, player.proj_hp + 2.0 * m)   # R1 (float-safe)
-				"energy":
-					# R2: 72 = 40% of the 180 pool (was 40 of 100 — same relative grant)
-					player.chrono = minf(player.chrono_max, player.chrono + 72.0 * m)
-				"stamina":
-					player.stamina = player.stamina_max
-					# B1: uncommon+ tiers top up chrono alongside the refill
-					if m > 1:
-						player.chrono = minf(player.chrono_max, player.chrono + 24.0 * float(m - 1))
-				"phase":
-					# R6: bank a phase-shift charge (Q activates the duplicates)
-					player.phase_charges = mini(player.phase_max, player.phase_charges + m)
-					show_toast("+%d PHASE  [%s]" % [m, Controls.key_label("phase")], Color(0.75, 0.5, 1.0), 1.4)
-				"pow":
-					# NUKE (2026-12-14): pow drops now RELOAD the nuke key instead
-					# of exploding on grab — detonation is an explicit button press.
-					# A full hold converts the drop into raw score instead.
-					if Meta.nuke_stock < Meta.NUKE_MAX:
-						Meta.nuke_stock += 1
-						show_toast("+1 NUKE  [%s] TO DETONATE" % Controls.key_label("nuke"), Color(1.0, 0.85, 0.3), 1.8)
-					else:
-						score += 250 * m
-						show_toast("NUKE HOLD FULL  +%d" % (250 * m), Color(1.0, 0.85, 0.3), 1.4)
-				"hole":
-					# SINGULARITY - a pocket black hole unfolds at the grab point
-					spawn_blackhole(pu.position)
-			_tut("pu_" + pu.type)
-			if pu.tier > 0:
-				show_toast("%s %s ×%d" % [PowerUp.TIER_NAME[pu.tier], pu.type.to_upper(), m], PowerUp.TIER_COL[pu.tier], 1.6)
-			pu.queue_free()
-			powerups.erase(pu)
+			_grant_powerup(pu)
 
 	# R5b: fuel cells — drift, magnet pull, collect. Collected cells bank into
 	# Meta.fuel (they survive the run) and never touch essence.

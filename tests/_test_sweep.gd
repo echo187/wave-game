@@ -52,6 +52,15 @@ func _on_frame():
 		main._sweep_pickups()
 		_check("sweep grants the powerup", not main.powerups.has(pu))
 		_check("weapon grant applied", main.player.weapon_powerup > wp0)
+		# --- fuel cells: every boss kill rains 12 of them; the sweep must bank
+		# them too (2026-12-14 playtest: fuel rained into the next level)
+		var wid: String = root.get_node("Game").BOSS_WEAPONS.keys()[0]
+		var fc0: int = meta.fuel_count(wid)
+		main.spawn_fuel_drop(Vector2(440.0, 300.0), wid, 3)
+		_check("fuel spawned", main.fuel_pickups.size() >= 3)
+		main._sweep_pickups()
+		_check("sweep drains every fuel cell", main.fuel_pickups.is_empty())
+		_check("sweep banks the fuel", meta.fuel_count(wid) > fc0)
 		_finish()
 	if f > 60:
 		_finish()

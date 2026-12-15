@@ -1,5 +1,16 @@
 # Wave Game — Session State
-Last updated: 2026-12-14 (LOOT-SWEEP SHIPPED — on level transition the ceremony
+Last updated: 2026-12-14 (LOOT-SWEEP GAP FIX SHIPPED — second playtest: drops
+STILL persisted. Root cause: the ceremony sweep ran BEFORE some loot existed —
+(1) fuel cells (12 per boss kill) were never in `_sweep_pickups` at all,
+(2) the duo boss's bounty (shards + fuel) spawned AFTER the ceremony fired,
+(3) black-hole shards can spawn mid-blackout. Fix: `_sweep_pickups` now banks
+fuel through `Meta.add_fuel`; the duo bounty spawns BEFORE the ceremony; and
+the warp-END insurance (`warp_t <= 0`) now runs `_clear_field()` AND
+`_sweep_pickups()` so anything physical spawned during the blackout is caught.
+`tests/_test_sweep.gd` extended to 9/9 (fuel drain + bank). LESSON: when a
+cleanup pass "doesn't work", check whether the cleanup runs BEFORE or AFTER
+the thing that creates the leftovers — bounty/payout spawns are the classic
+miss. Previous: LOOT-SWEEP SHIPPED — on level transition the ceremony
 now auto-collects leftover shards (essence banked via `_collect_shard`) and
 powerups (granted via `_grant_powerup`, extracted from the step loop so tiers/
 toasts/nuke-reload are identical); powerups are shoot-collectable with a
