@@ -1285,6 +1285,15 @@ func _want_mouse_mode() -> int:
 	return Input.MOUSE_MODE_HIDDEN
 
 func _unhandled_input(event: InputEvent) -> void:
+	# Alt+Enter toggles fullscreen/windowed (2026-12-14 user request). Checked
+	# FIRST so it also works while a tutorial card is up - the card below
+	# swallows everything else.
+	if event is InputEventKey:
+		var ka := event as InputEventKey
+		if ka.pressed and not ka.echo and ka.keycode == KEY_ENTER and ka.alt_pressed:
+			toggle_fullscreen()
+			get_viewport().set_input_as_handled()
+			return
 	# A tutorial card swallows every input while it is up (no accidental closes
 	# from firing clicks or stray mouse motion). Only a real key press, and only
 	# after a 0.8 s grace so the press that opened the card can't insta-close it.

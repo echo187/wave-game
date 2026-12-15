@@ -197,6 +197,16 @@ func run_tests() -> void:
 	check("default ESC pauses", main.state, "paused")
 	press(KEY_ESCAPE)                     # ESC = back in the pause menu
 	check("default ESC resumes", main.state, "game")
+	# Alt+Enter fullscreen toggle (2026-12-14): both directions flip the flag
+	var alt_ev := InputEventKey.new()
+	alt_ev.keycode = KEY_ENTER
+	alt_ev.alt_pressed = true
+	alt_ev.pressed = true
+	var fs0: bool = main.fullscreen_on
+	main._unhandled_input(alt_ev)
+	check("alt+enter toggles fullscreen", main.fullscreen_on, not fs0)
+	main._unhandled_input(alt_ev)
+	check("alt+enter toggles back", main.fullscreen_on, fs0)
 	main.state = "menu"
 	if fails == 0:
 		print("ALL PASS")

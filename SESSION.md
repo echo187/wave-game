@@ -1,5 +1,9 @@
 # Wave Game — Session State
-Last updated: 2026-12-14 (WORMHOLE VACUUM SHIPPED — user: loot must be absorbed
+Last updated: 2026-12-14 (ALT+ENTER SHIPPED — fullscreen/windowed toggle wired
+in `_unhandled_input` BEFORE the tutorial-card swallow, reusing the existing
+`toggle_fullscreen()`/`set_fullscreen()` (persists to settings.json, windowed
+returns at 1280x720). `_test_controls.gd` covers both directions. Previous:
+WORMHOLE VACUUM SHIPPED — user: loot must be absorbed
 *DURING* the black-hole sequence, not banked silently at ceremony or swept at
 warp end. New `_absorb_pickups()` runs every warp step: all shards, powerups
 and fuel cells on the old field stream into the pinned ship at 12px/step and
