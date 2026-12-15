@@ -1,5 +1,8 @@
 # Wave Game — Session State
-Last updated: 2026-12-14 (ALT+ENTER SHIPPED — fullscreen/windowed toggle wired
+Last updated: 2026-12-14 (SPLINTER NaN FIX SHIPPED — speed multiplier moved from
+the persistent vel onto the desired vel; hyper/overclock no longer overflow to
+inf/NaN (renderer "cannot be normalized" errors gone); `_test_splinter.gd` 7/7,
+sweep+lint green. Previous: ALT+ENTER SHIPPED — fullscreen/windowed toggle wired
 in `_unhandled_input` BEFORE the tutorial-card swallow, reusing the existing
 `toggle_fullscreen()`/`set_fullscreen()` (persists to settings.json, windowed
 returns at 1280x720). `_test_controls.gd` covers both directions. Previous:
@@ -54,7 +57,17 @@ N1a spike + N1b score v1, N3 skies v1, N4 arena v1, N2 cycle v1).
 Read this first after a context reset. Everything older lives in `docs/HISTORY.md` + git log.
 
 ## SESSION LOG — 2026-12-14 (newest first; commits in parentheses)
-0. **Tutorial question card replaces the title row** (user ask: "the first card
+0. **Splinter NaN fix + test-hang lesson** (e5cd166): splinter update multiplied
+   the PERSISTENT vel by the speed multiplier EVERY frame — exponential overflow
+   to inf/NaN in ~2 s under any multiplier != 1 (hyper, overclock, hard, NG+):
+   "Vector2 cannot be normalized" + non-finite renderer transform errors. Fixed:
+   multiplier now scales the DESIRED vel (`vel = vel.lerp(want*spd, 0.04)`), plus
+   a zero-distance guard and a non-finite self-reap. `tests/_test_splinter.gd`
+   7/7 (hard+hyper+OC+NG5 x600 frames, champion, zero-distance). LESSON: a test
+   loop comparing against `diff_name()` must use UPPERCASE ("HARD") — the first
+   version compared `!= "hard"` and spun forever with no output (the "test runs
+   for ages doing nothing" stall); set `g.difficulty = "hard"` directly instead.
+1. **Tutorial question card replaces the title row** (user ask: "the first card
    should ask if you want tutorials on or off ... cards a little smaller and not
    block level names"):
    - Title-menu TUTORIAL row REVERTED (gone from `title_options`, `_select_option`,
@@ -69,7 +82,7 @@ Read this first after a context reset. Everything older lives in `docs/HISTORY.m
      full-screen dim 0.6 -> 0.30 so HUD stays readable behind the card.
    - `_test_controls`: title-row checks replaced with ask-card checks (no row,
      card defined, `_tut_ask` flips + clears, gating checks kept) — ALL PASS.
-1. **Tutorial on/off as a title-menu row** (user ask: "tutorial on or off at the
+2. **Tutorial on/off as a title-menu row** (user ask: "tutorial on or off at the
    start of each new game"):
    - The gate existed (`set_tutorial`, settings.json, `_tut()` check) but was
      hidden: you had to press move_left while NEW GAME was armed to flip hints.
@@ -82,7 +95,7 @@ Read this first after a context reset. Everything older lives in `docs/HISTORY.m
      The SETTINGS page toggle still works and stays in sync.
    - Tests: `_test_controls` +5 checks (row placement, flip, OFF suppresses,
      ON queues, persistence path) — ALL PASS. Boot + lint clean.
-2. **Ship reset gated behind the blackout** (user playtest: "player position is
+3. **Ship reset gated behind the blackout** (user playtest: "player position is
    only reset when the screen goes black"):
    - Was: `_start_warp` snapped the ship to spawn at t=0 AND `step_game` pinned
      it every step for the whole warp — the teleport happened in FULL VIEW while
@@ -93,7 +106,7 @@ Read this first after a context reset. Everything older lives in `docs/HISTORY.m
      After the reset the ship is free to fly (no more whole-warp pin).
    - Tests: `_test_ceremony` reworked (no-snap-while-iris-opens, reset-lands-in-
      blackout, ship-at-spawn-after) and `_test_sweep` +2 checks — all green.
-3. **Singularity + shard scroll fixes** (user playtest: "singularity powerup
+4. **Singularity + shard scroll fixes** (user playtest: "singularity powerup
    doesnt seem to do anything anymore"):
    - **Singularity anchored at the GRAB point** — the player flies away from it
      and it dies doing nothing. `_grant_powerup("hole")` now spawns the hole at
@@ -109,7 +122,7 @@ Read this first after a context reset. Everything older lives in `docs/HISTORY.m
      grants a powerup/shoots a pickup first will hit this.
    - Tests: `_test_sweep` +3 checks (scroll drift, singularity spawns,
      anchors at ship) — 13/13. `_test_blackhole`, `_test_lint` green. Boot clean.
-4. **Warp-transition enemy leak + test-harness hardening**:
+5. **Warp-transition enemy leak + test-harness hardening**:
    - **Enemies persisted into the new level** (user playtest, twice). Root cause:
      the spawn block was gated on `boss == null and boss2 == null` ONLY — and
      both bosses are null the instant `_wave_ceremony` fires, so the ambient
@@ -133,7 +146,7 @@ Read this first after a context reset. Everything older lives in `docs/HISTORY.m
      `tests/` must be a SceneTree harness; scratch tools live in
      `tools/scratch/`.** New `tests/_test_lint.gd` (1/1) enforces it headless —
      include it in any sweep.
-5. **Nuke-key rework** (user playtest: "no nuke… is there a button? nothing is
+6. **Nuke-key rework** (user playtest: "no nuke… is there a button? nothing is
    happening") — the nuke stopped being a pickup and became a KEY:
    - `controls.gd`: new `"nuke"` action, default **N**, row on the remap PAGE
      (DEFAULTS-merged, no VER bump — existing keybinds.json picks it up).
@@ -162,7 +175,7 @@ Read this first after a context reset. Everything older lives in `docs/HISTORY.m
      Regressions: `_test_controls` ALL PASS, `_test_economy` 0 FAIL,
      `_test_ceremony` 0 FAIL. (`_cap25_nodrop` is a windowed screenshot
      tool — hangs headless by design, not a regression.)
-6. **M1b wave ceremony + lobby music** — user playtest fixes, all in `main.gd`:
+7. **M1b wave ceremony + lobby music** — user playtest fixes, all in `main.gd`:
    - **Duo warp bug:** the wormhole ceremony fired on the FIRST boss of a duo kill.
      The whole ceremony (warp_t/banner/rings/shards/rare drop/sigil/region sync)
      moved into `_wave_ceremony(boss_weapon, boss_pos)`; primary boss block calls it
@@ -184,7 +197,7 @@ Read this first after a context reset. Everything older lives in `docs/HISTORY.m
      invuln through fade. 10/10 PASS. Boot probe confirmed lobby crossfade in/out.
    - **OWED: listen to lobby.wav against the hangar visuals — may want a variant
      per screen later, per user's "main screen and hangar should have their own music".
-7. **N6 weapon balance v1** — `tests/_test_n6.gd` fires the LIVE fire paths
+8. **N6 weapon balance v1** — `tests/_test_n6.gd` fires the LIVE fire paths
    (shoot/fire_charge/fire_secondary/fire_secondary_charge) and measures per-volley
    damage + fuel economics, then renders the DPS/TTK table vs live enemy HP pools
    (`setup(lvl)` x difficulty mults). Table lives in `docs/BALANCE.md`.
@@ -199,7 +212,7 @@ Read this first after a context reset. Everything older lives in `docs/HISTORY.m
      lattice 3x pins, spread band, table covers all 8 weapons. ALL PASS.
    - Caveat in BALANCE.md: table assumes all bolts hit one target — flares
      radial weapons (nova/prism), understates lattice. Deeper tuning = future.
-8. **N8b per-boss sigil cores** — each boss's rig now has its own `"core"` motif beside the
+9. **N8b per-boss sigil cores** — each boss's rig now has its own `"core"` motif beside the
    shared rings: solstice=golden spiral (φ-growth twin arms), warden=Metatron's cube (13
    toruses), aegis=hexagram (2 triangle cages), hydra=pentagram {5/2}, titan=nested cube
    cages (pierces the rails on purpose), prism=triquetra, chorus=Big Dipper (7-star),
@@ -210,38 +223,38 @@ Read this first after a context reset. Everything older lives in `docs/HISTORY.m
    en route: spiral arm 2 outgrew the rings (radius keyed off global θ → now arm-phase θ).
    Rings, tilts, weapon-hue tint and the S10 fuel glyph untouched. `tests/_test_n8b.gd`
    22 checks 0 FAILs. **OWED: visual check — fight any boss, look at the core.**
-9. **N9 ship choice v1** — 3 fractal hulls (LATTICE=sierpinski / MERKABA / THORN=stellated)
+10. **N9 ship choice v1** — 3 fractal hulls (LATTICE=sierpinski / MERKABA / THORN=stellated)
    picked in the title hangar; `Game.SHIP_HULLS` table + `Meta.ship_hull` (rides saves,
    junk→default); `_ship_mesh(hull)` with hull-keyed mesh cache; phantom rig inherits the
    hull; 2-D fallback draws branch per hull. `tests/_test_n9.gd` 33 checks 0 FAILs;
    sweep 50/50 green. Cosmetic-only v1 (no per-hull stats yet).
-10. **N2 boss↔enemy cycle v1** — survivor promotion (18 s → +60% HP elite, doubled shards,
+11. **N2 boss↔enemy cycle v1** — survivor promotion (18 s → +60% HP elite, doubled shards,
    gold rings) + fallen-boss registry (Meta-persisted; level ≥6, 14% ambient revisit as a
    crowned champion). `_test_n2.gd` 29/0; regressions green (ab28b60)
-11. **N4 arena motion + themes v1** — fixed-step wall-slaved deck slide (chrono-coherent,
+12. **N4 arena motion + themes v1** — fixed-step wall-slaved deck slide (chrono-coherent,
    sign-flip knob if playtest disagrees) + `FLOOR_THEMES` per-region CC0 skin swap on the
    existing slab mat. `_test_n4.gd` 23/0 (60d356c)
-12. **N3 living skies v1** — dome/star counter-rotation parallax drift, breathing + region
+13. **N3 living skies v1** — dome/star counter-rotation parallax drift, breathing + region
    pulse flare, 800-star twinkle window, aurora/pulsar `SKY_FAMILY` per region.
    `_test_n3.gd` 0 FAILs (d54299b)
-13. **N1(b) region-0 score v1** — 16-bar/38.4 s stereo four-act arrangement over the
+14. **N1(b) region-0 score v1** — 16-bar/38.4 s stereo four-act arrangement over the
    100 BPM |Am–F–C–G| signature, loop-clean, installed over res://music.wav; original
    archived + recoverable from git. **OWED: user A/B listen** (5c2ce50)
-14. **N1-spike (a)** — `tools/midi2grid.py` MIDI→event-grid pipeline validated on Moonlight
+15. **N1-spike (a)** — `tools/midi2grid.py` MIDI→event-grid pipeline validated on Moonlight
    m1 (BitMidi, PD composition); mido API traps logged; verdict GO for N1(b) (afab86d)
-15. **Phase A quick wins** — N5 region-rolled death FX (hull burst / singularity-collapse
+16. **Phase A quick wins** — N5 region-rolled death FX (hull burst / singularity-collapse
    rig + `Sfx.ship_death()`), N10 shield polish (transparent bubble + precessing rings +
    hit pulse; deflector white-hot in parry window), N8a sigil-bloom shrink (`fast` flag).
    `_test_n5_n10.gd` 21 checks; sweep 46/46 (ff03c84 + docs 4bba89c)
-16. **#8 perfect-deflect parry** — RMB-raise white-hot window (12 steps) catches free,
+17. **#8 perfect-deflect parry** — RMB-raise white-hot window (12 steps) catches free,
    reflects bullets as gold parry bolts (dmg 4+level), gold flash + `Sfx.parry()`;
    bonus fix: `_nearest_target` always returned last enemy's position (6683064)
-17. **ROADMAP v18** — user brainstorm captured as §3b backlog N1–N10 (planning-only)
+18. **ROADMAP v18** — user brainstorm captured as §3b backlog N1–N10 (planning-only)
    (4040b1e)
-18. **#15b/c + #15a archetypes** — ShieldBearer (frontal ±70° arc, 3-hit shield) +
+19. **#15b/c + #15a archetypes** — ShieldBearer (frontal ±70° arc, 3-hit shield) +
    Zigzagger (wall-bounce V); MineMiner (hold-station, 3 Merkaba mines, cap/420f window);
    `_test_b15.gd` 47 checks (8d43508, e610881)
-19. **#36 black-hole polish hardening** — `_test_blackhole.gd` 14 checks, sfx pins 16→18,
+20. **#36 black-hole polish hardening** — `_test_blackhole.gd` 14 checks, sfx pins 16→18,
     wobble retune 11→26 rad/s (phase-independent), sweep green (023bb9b, WIP aece4fd)
 
 **Carried into next session:** owed user A/B listen of N1(b) score + the one-pass windowed
