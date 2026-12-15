@@ -19,21 +19,26 @@ func check(label: String, got, want) -> void:
 		fails += 1
 	print("%-46s got %-14s want %-14s %s" % [label, got, want, "OK" if ok else "**FAIL**"])
 
+# Hide the live keybinds file so the defaults checks start from DEFAULTS;
+# restore_file() puts the user's copy back at the end of the run.
+func hide_user_keybinds() -> void:
+	if not FileAccess.file_exists("user://keybinds.json"):
+		return
+	had_file = true
+	var fr := FileAccess.open("user://keybinds.json", FileAccess.READ)
+	if fr:
+		backup = fr.get_as_text()
+		fr.close()
+	var d := DirAccess.open("user://")
+	if d:
+		d.remove("keybinds.json")
+
 func _initialize() -> void:
 	DisplayServer.window_set_size(Vector2i(1280, 720))
-	var path := "user://keybinds.json"
-	if FileAccess.file_exists(path):
-		had_file = true
-		var fr := FileAccess.open(path, FileAccess.READ)
-		if fr:
-			backup = fr.get_as_text()
-			fr.close()
-		var d := DirAccess.open("user://")
-		if d:
-			d.remove("keybinds.json")   # run against clean DEFAULTS
 	var scene = load("res://main.tscn")
 	if scene == null:
 		print("could not load main.tscn"); quit(1); return
+	hide_user_keybinds()
 	main = scene.instantiate()
 	root.add_child(main)
 	process_frame.connect(_on_frame)

@@ -13,7 +13,7 @@ scratch Node tools live in `tools/scratch/`; `diff_name()` returns UPPERCASE.
 
 
 ## SESSION LOG — 2026-12-15 (newest first)
-0. **Visual pass signed off + `_test_controls` isolation fix + root cleanup** (uncommitted):
+0. **Visual pass signed off + `_test_controls` isolation fix + root cleanup** (171b668):
    - User signed off the owed windowed visual pass — **marked COMPLETED** (parry window,
      B15 kinds, N10 rings, N5 deaths, N4 deck slide + skins, N2 crowns, N9 hulls in
      flight, N8b sigil cores, nuke white-flash feel, tutorial question-card sizing).
@@ -298,7 +298,7 @@ Next build work: **N7 enemy AI (Phase C last item)** — N6 v1 shipped same day.
 - **State: all systems solid, all test suites green** (full sweep 60/60 headless,
   2026-12-15; 60 suites + `_test_driver` probe; includes `_test_controls` on a remapped
   machine after the isolation fix, and `_test_pacing` after its flake fix).
-  Last commit 34e98f5; docs + test isolation + cleanup are uncommitted.
+  Last commit 171b668; review tweaks (test restore guard, comment wording) uncommitted.
 - **Next build item (user's pick): §3 walk — #12 level-up choice card or #24 overclock sink.**
   Phase A/B/C all done (N7 enemy tactics shipped: `EnemyTactics` brain, 2c143de,
   `_test_n7.gd` 32/32).

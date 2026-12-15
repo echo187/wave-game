@@ -1,7 +1,7 @@
 extends Node
-# Headless scene-boot sanity for R6 phase shift (must run as a scene so the
-# Controls/Game/Meta autoloads exist for player.gd compilation):
-#   godot --headless --path . tests/chk_phase_scene.tscn
+# Headless scene-boot sanity for R6 phase shift (extends Node: needs a scene
+# that instances this script so the Controls/Game/Meta autoloads exist for
+# player.gd compilation; the old tests/chk_phase_scene.tscn is deleted).
 # Covers: controls default + PAGE entry, phantom placement, timer
 # decrement/clamp, torus drop mesh, powerup label/color/visual.
 

@@ -3,7 +3,7 @@
 /android/
 
 # --- Generated test captures (regenerable via the _cap.gd harness) ---
-# Underscore-prefixed PNG captures + their import stubs
+# Underscore-prefixed PNG/JPG captures + their import stubs
 _*.png
 _*.png.import
 _*.jpg

@@ -74,10 +74,9 @@ func _on_frame() -> void:
 	match phase:
 		0:
 			main.start_game()
-			# _ready() calls _load_settings() AFTER _initialize(), so the earlier
-			# set_tutorial=false was overwritten by settings.json -> a fuel pickup
-			# could queue the FUEL card and freeze step_game (boss2 never spawned,
-			# flaky). Turn cards off here, after boot, so _tut() stays blocked.
+			# Cards off AFTER boot: _ready() -> _load_settings() runs after
+			# _initialize() and re-enables them (a fuel pickup otherwise queued
+			# the FUEL card and froze step_game -> flaky boss2).
 			main.set_tutorial = false
 			main.tut_show = ""      # start_game() re-arms TUT_ASK unconditionally
 			main.tut_queue.clear()
