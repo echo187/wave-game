@@ -197,14 +197,15 @@ answer them at implementation time, not now.
 ### Phase C — systems pass (deliberately AFTER content grows — user's call: balance/AI now would just get rebalanced again)
 | ID | Idea | Systems / files | C·I | Notes |
 |---|---|---|---|---|
-| **N6** | **Weapon balance pass** — data-driven DPS/TTK table across 4 fire modes + 8 boss weapons | #7, `game_constants.gd` | M·H | Wait for N2 (boss-as-enemy changes enemy HP budgets) and #24 sink |
+| **N6** | **Weapon balance pass** — DONE v1: `tests/_test_n6.gd` fires the LIVE paths and renders the DPS/TTK table (docs/BALANCE.md); found 1 outlier (lattice_beam: 2nd-priciest cells, lowest dmg, no identity) → fixed via `BOSS_WPN_DMG` identity weights + piercing beam taps | #7, `game_constants.gd` | M·H | v1 pins in `_test_n6`; deeper pass = alt-fire variants per ROADMAP #7 future |
 | **N7** | **Enemy AI enhancement** — per-archetype tactics: flanking, focus-fire, retreat-when-hurt, formation sense | #15/#17/#19 | M·H | Builds on the B3/B15 archetype scripts; elite AI tiers ride N2 promotion |
 
 **Progress as of session close (2026-12-14):** §3 walk items #36, #15, #8 all DONE →
 Phase A DONE (N5, N10, N8a — ff03c84) → Phase B DONE except N8b/N9:
 N1(a) spike DONE (afab86d), N1(b) score v1 RENDERED+INSTALLED pending user listen (5c2ce50),
 N3 living skies v1 DONE (d54299b), N4 arena motion v1 DONE (60d356c), N2 boss↔enemy cycle v1
-DONE (ab28b60), N9 ship choice v1 DONE, N8b per-boss sigil cores v1 DONE →
+DONE (ab28b60), N9 ship choice v1 DONE, N8b per-boss sigil cores v1 DONE,
+N6 weapon balance v1 DONE →
 **Phase B COMPLETE — next: Phase C (N6 weapon balance, N7 enemy AI).**
 Still owed to the user: N1(b) A/B listen + one windowed visual pass (parry window, B15 kinds,
 N10 rings, N5 deaths, N4 deck slide direction + skins, N2 crowns, N9 hulls in flight,

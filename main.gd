@@ -2464,7 +2464,8 @@ func _add_boss_bullet(x: Vector2, ang: float, t: String, dm: float) -> void:
 	elif t == "lattice_beam":
 		spd = 13.0
 	b.vel = Vector2.from_angle(ang) * spd
-	b.dmg = maxi(1, int(ceil(4.0 * dm)))
+	# N6: identity weight rides the charge volley too (lattice 3x)
+	b.dmg = maxi(1, int(ceil(4.0 * dm * Game.boss_wpn_dmg(str(b.weapon_id)))))
 	b.life = 150
 	b.pierce = true
 	add_world(b)
@@ -2634,7 +2635,10 @@ func add_bullet(x: Vector2, ang: float, t: String, dmg_override: float = -1.0) -
 		b.dmg = int(ceil(dmg_override))
 	if Game.BOSS_WEAPONS.has(t):
 		# R5c: the hangar FORGE power rank scales boss-weapon volley damage
-		b.dmg = maxi(1, int(ceil(float(b.dmg) * Meta.weapon_dmg_mult(t))))
+		# N6: ...and the identity weight (BOSS_WPN_DMG) - lattice taps drill
+		b.dmg = maxi(1, int(ceil(float(b.dmg) * Meta.weapon_dmg_mult(t) * Game.boss_wpn_dmg(t))))
+		if t == "lattice_beam":
+			b.pierce = true  # N6: the beam IS the weapon - it pierces a line
 	add_world(b)
 	bullets.append(b)
 

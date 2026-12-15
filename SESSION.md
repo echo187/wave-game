@@ -1,5 +1,6 @@
 # Wave Game — Session State
-Last updated: 2026-12-14 (N8b per-boss sigil cores SHIPPED — 8 unique sacred-geometry
+Last updated: 2026-12-14 (N6 weapon balance v1 SHIPPED — live-fire DPS/TTK harness,
+lattice_beam retuned; docs/BALANCE.md. Previous close: N8b per-boss sigil cores — 8 unique sacred-geometry
 centrepieces replacing the shared flower-of-life; sweep 51/51 headless.
 Previous close: N9 ship choice v1 — 3 fractal hulls, title-hangar picker, sweep 50/50.
 Before: 12 commits — ROADMAP v18
@@ -8,7 +9,22 @@ N1a spike + N1b score v1, N3 skies v1, N4 arena v1, N2 cycle v1).
 Read this first after a context reset. Everything older lives in `docs/HISTORY.md` + git log.
 
 ## SESSION LOG — 2026-12-14 (newest first; commits in parentheses)
-0. **N8b per-boss sigil cores** — each boss's rig now has its own `"core"` motif beside the
+0. **N6 weapon balance v1** — `tests/_test_n6.gd` fires the LIVE fire paths
+   (shoot/fire_charge/fire_secondary/fire_secondary_charge) and measures per-volley
+   damage + fuel economics, then renders the DPS/TTK table vs live enemy HP pools
+   (`setup(lvl)` x difficulty mults). Table lives in `docs/BALANCE.md`.
+   - **Found 1 real outlier: lattice_beam** — 2nd-priciest cells (50/rank), lowest
+     damage (4/cell vs nova 32), tap DPS 1.6 vs 12.8, taps didn't pierce: "slow
+     heavy beam" had zero mechanical identity.
+   - **Fix (data-driven):** `Game.BOSS_WPN_DMG` identity-weight table in
+     `game_constants.gd` (lattice 3.0, rest 1.0) applied in `add_bullet` (tap) +
+     `_add_boss_bullet` (charge); lattice taps now pierce. Post: tap 12/cell,
+     charge 108 (21.6/cell, level with hydra/prism).
+   - Harness pins: fuel costs exact (1 tap/5 charge), primary tier scaling,
+     lattice 3x pins, spread band, table covers all 8 weapons. ALL PASS.
+   - Caveat in BALANCE.md: table assumes all bolts hit one target — flares
+     radial weapons (nova/prism), understates lattice. Deeper tuning = future.
+1. **N8b per-boss sigil cores** — each boss's rig now has its own `"core"` motif beside the
    shared rings: solstice=golden spiral (φ-growth twin arms), warden=Metatron's cube (13
    toruses), aegis=hexagram (2 triangle cages), hydra=pentagram {5/2}, titan=nested cube
    cages (pierces the rails on purpose), prism=triquetra, chorus=Big Dipper (7-star),
@@ -57,7 +73,7 @@ Read this first after a context reset. Everything older lives in `docs/HISTORY.m
 visual check (parry window, B15 kinds, N10 rings, N5 deaths, N4 deck slide direction +
 skins, N2 crowns, N9 hull picker + merkaba/thorn ships in flight, **N8b boss sigil cores**)
 — see OWED below.
-Next build work: **Phase C (N6 weapon balance, N7 enemy AI)**.
+Next build work: **N7 enemy AI (Phase C last item)** — N6 v1 shipped same day.
 
 ## RESUME HERE
 - **N8b per-boss sigil cores SHIPPED (tests/_test_n8b.gd, 22 checks 0 FAILs; sweep

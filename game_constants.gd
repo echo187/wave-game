@@ -313,6 +313,27 @@ const BOSS_WEAPONS := {
 	},
 }
 
+# N6 (weapon balance pass): per-weapon IDENTITY WEIGHT applied to BOTH tap
+# and charge-volley damage on top of the FORGE ranks. 1.0 = baseline (4 dmg
+# per bolt before ranks/player mults). lattice_beam runs 3x because the
+# measured table said so: its projectile is the slowest in the game and its
+# tap DPS was 1/8th of nova's while its cells cost the second most — the
+# retune is 3x dmg + piercing tap bolts (the beam drills a line). See
+# tests/_test_n6.gd for the live DPS/TTK harness that found the outlier.
+const BOSS_WPN_DMG := {
+	"twin_fang": 1.0,
+	"nova_burst": 1.0,
+	"homing_lance": 1.0,
+	"hydra_volley": 1.0,
+	"lattice_beam": 3.0,
+	"prism_spiral": 1.0,
+	"shard_chorus": 1.0,
+	"null_void": 1.0,
+}
+
+func boss_wpn_dmg(id: String) -> float:
+	return float(BOSS_WPN_DMG.get(id, 1.0))
+
 # R5b: boss-weapon fuel is table-driven, one row per cell — the same shape as
 # Meta.UPGRADES, so R8's new bosses are data rows: add the row + the drop
 # source and the shop, persistence and HUD pick it up for free.
