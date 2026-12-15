@@ -42,6 +42,9 @@ func update() -> void:
 		active = false
 		position += vel
 		vel *= 0.94
+	# Floor scroll (2026-12-14 user playtest): shards ride the floor left at the
+	# same rate powerups do, instead of hovering in place while the world moves.
+	position.x -= 2.6
 	# Depth staging (G1.1): drops read far when they land high on the floor.
 	var st := Fx3d.stage(position.y)
 	scale = Vector2(st.x, st.x)

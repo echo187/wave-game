@@ -951,8 +951,12 @@ func _grant_powerup(pu) -> void:
 				score += 250 * m
 				show_toast("NUKE HOLD FULL  +%d" % (250 * m), Color(1.0, 0.85, 0.3), 1.4)
 		"hole":
-			# SINGULARITY - a pocket black hole unfolds at the grab point
-			spawn_blackhole(pu.position)
+			# SINGULARITY - a pocket black hole unfolds at the SHIP's position
+			# (2026-12-14 user playtest: "doesnt seem to do anything" - the old
+			# grab-point spawn sat behind the fleeing player, outside the fight.
+			# It now anchors where the ship WAS at the grab and drags the field
+			# into it from there.)
+			spawn_blackhole(player.position if player != null else pu.position)
 	_tut("pu_" + pu.type)
 	if pu.tier > 0:
 		show_toast("%s %s ×%d" % [PowerUp.TIER_NAME[pu.tier], pu.type.to_upper(), m], PowerUp.TIER_COL[pu.tier], 1.6)
@@ -3403,7 +3407,7 @@ const TUT_CARDS := {
 	"pu_energy": {"title": "CHRONO ENERGY", "body": "EN cells charge the Chrono - spend it\nto slow the world while you fly as fast."},
 	"fuel": {"title": "FUEL CELLS", "body": "Coloured cells bank into your hangar\nforever and feed your boss weapons."},
 	"pu_pow": {"title": "NUKE", "body": "A stocked NUKE wipes the screen:\nevery enemy ship and bullet detonates.\nDetonate with your NUKE key\n(rebind under CONTROLS)."},
-	"pu_hole": {"title": "SINGULARITY", "body": "A pocket black hole unfolds where you\ngrabbed it - it drags ships and their\nfire into the dark. Enjoy the view."},
+	"pu_hole": {"title": "SINGULARITY", "body": "A pocket black hole unfolds at your ship -\nit drags nearby ships and their fire\ninto the dark. Enjoy the view."},
 }
 
 # Queue a one-time hint: only when hints are on, only once per profile

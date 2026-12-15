@@ -54,7 +54,23 @@ N1a spike + N1b score v1, N3 skies v1, N4 arena v1, N2 cycle v1).
 Read this first after a context reset. Everything older lives in `docs/HISTORY.md` + git log.
 
 ## SESSION LOG — 2026-12-14 (newest first; commits in parentheses)
-0. **Warp-transition enemy leak + test-harness hardening**:
+1. **Singularity + shard scroll fixes** (user playtest: "singularity powerup
+   doesnt seem to do anything anymore"):
+   - **Singularity anchored at the GRAB point** — the player flies away from it
+     and it dies doing nothing. `_grant_powerup("hole")` now spawns the hole at
+     **the ship's position** (`player.position`, pu.position as fallback) — the
+     drag field (300px) + grind core (64px) mechanics in `blackhole.gd` were
+     already fine; it was the anchor. Tutorial card text updated to match.
+   - **Essence shards hovered in place** while the floor scrolled. `essence_shard.gd`
+     `update()` now applies the same `-2.6 px/step` floor drift powerups use.
+   - **TEST GOTCHA (cost a debugging round)**: `step_game()` early-returns while a
+     tutorial card is showing (`tut_show != ""`) or queued — the world (and any
+     drift check) freezes BY DESIGN. `_test_sweep` must clear `tut_queue` /
+     `tut_show` before stepping the world to measure motion. Any future test that
+     grants a powerup/shoots a pickup first will hit this.
+   - Tests: `_test_sweep` +3 checks (scroll drift, singularity spawns,
+     anchors at ship) — 13/13. `_test_blackhole`, `_test_lint` green. Boot clean.
+2. **Warp-transition enemy leak + test-harness hardening**:
    - **Enemies persisted into the new level** (user playtest, twice). Root cause:
      the spawn block was gated on `boss == null and boss2 == null` ONLY — and
      both bosses are null the instant `_wave_ceremony` fires, so the ambient
@@ -78,7 +94,7 @@ Read this first after a context reset. Everything older lives in `docs/HISTORY.m
      `tests/` must be a SceneTree harness; scratch tools live in
      `tools/scratch/`.** New `tests/_test_lint.gd` (1/1) enforces it headless —
      include it in any sweep.
-1. **Nuke-key rework** (user playtest: "no nuke… is there a button? nothing is
+3. **Nuke-key rework** (user playtest: "no nuke… is there a button? nothing is
    happening") — the nuke stopped being a pickup and became a KEY:
    - `controls.gd`: new `"nuke"` action, default **N**, row on the remap PAGE
      (DEFAULTS-merged, no VER bump — existing keybinds.json picks it up).
@@ -107,7 +123,7 @@ Read this first after a context reset. Everything older lives in `docs/HISTORY.m
      Regressions: `_test_controls` ALL PASS, `_test_economy` 0 FAIL,
      `_test_ceremony` 0 FAIL. (`_cap25_nodrop` is a windowed screenshot
      tool — hangs headless by design, not a regression.)
-2. **M1b wave ceremony + lobby music** — user playtest fixes, all in `main.gd`:
+4. **M1b wave ceremony + lobby music** — user playtest fixes, all in `main.gd`:
    - **Duo warp bug:** the wormhole ceremony fired on the FIRST boss of a duo kill.
      The whole ceremony (warp_t/banner/rings/shards/rare drop/sigil/region sync)
      moved into `_wave_ceremony(boss_weapon, boss_pos)`; primary boss block calls it
@@ -129,7 +145,7 @@ Read this first after a context reset. Everything older lives in `docs/HISTORY.m
      invuln through fade. 10/10 PASS. Boot probe confirmed lobby crossfade in/out.
    - **OWED: listen to lobby.wav against the hangar visuals — may want a variant
      per screen later, per user's "main screen and hangar should have their own music".
-3. **N6 weapon balance v1** — `tests/_test_n6.gd` fires the LIVE fire paths
+5. **N6 weapon balance v1** — `tests/_test_n6.gd` fires the LIVE fire paths
    (shoot/fire_charge/fire_secondary/fire_secondary_charge) and measures per-volley
    damage + fuel economics, then renders the DPS/TTK table vs live enemy HP pools
    (`setup(lvl)` x difficulty mults). Table lives in `docs/BALANCE.md`.
@@ -144,7 +160,7 @@ Read this first after a context reset. Everything older lives in `docs/HISTORY.m
      lattice 3x pins, spread band, table covers all 8 weapons. ALL PASS.
    - Caveat in BALANCE.md: table assumes all bolts hit one target — flares
      radial weapons (nova/prism), understates lattice. Deeper tuning = future.
-4. **N8b per-boss sigil cores** — each boss's rig now has its own `"core"` motif beside the
+6. **N8b per-boss sigil cores** — each boss's rig now has its own `"core"` motif beside the
    shared rings: solstice=golden spiral (φ-growth twin arms), warden=Metatron's cube (13
    toruses), aegis=hexagram (2 triangle cages), hydra=pentagram {5/2}, titan=nested cube
    cages (pierces the rails on purpose), prism=triquetra, chorus=Big Dipper (7-star),
@@ -155,38 +171,38 @@ Read this first after a context reset. Everything older lives in `docs/HISTORY.m
    en route: spiral arm 2 outgrew the rings (radius keyed off global θ → now arm-phase θ).
    Rings, tilts, weapon-hue tint and the S10 fuel glyph untouched. `tests/_test_n8b.gd`
    22 checks 0 FAILs. **OWED: visual check — fight any boss, look at the core.**
-5. **N9 ship choice v1** — 3 fractal hulls (LATTICE=sierpinski / MERKABA / THORN=stellated)
+7. **N9 ship choice v1** — 3 fractal hulls (LATTICE=sierpinski / MERKABA / THORN=stellated)
    picked in the title hangar; `Game.SHIP_HULLS` table + `Meta.ship_hull` (rides saves,
    junk→default); `_ship_mesh(hull)` with hull-keyed mesh cache; phantom rig inherits the
    hull; 2-D fallback draws branch per hull. `tests/_test_n9.gd` 33 checks 0 FAILs;
    sweep 50/50 green. Cosmetic-only v1 (no per-hull stats yet).
-6. **N2 boss↔enemy cycle v1** — survivor promotion (18 s → +60% HP elite, doubled shards,
+8. **N2 boss↔enemy cycle v1** — survivor promotion (18 s → +60% HP elite, doubled shards,
    gold rings) + fallen-boss registry (Meta-persisted; level ≥6, 14% ambient revisit as a
    crowned champion). `_test_n2.gd` 29/0; regressions green (ab28b60)
-7. **N4 arena motion + themes v1** — fixed-step wall-slaved deck slide (chrono-coherent,
+9. **N4 arena motion + themes v1** — fixed-step wall-slaved deck slide (chrono-coherent,
    sign-flip knob if playtest disagrees) + `FLOOR_THEMES` per-region CC0 skin swap on the
    existing slab mat. `_test_n4.gd` 23/0 (60d356c)
-8. **N3 living skies v1** — dome/star counter-rotation parallax drift, breathing + region
+10. **N3 living skies v1** — dome/star counter-rotation parallax drift, breathing + region
    pulse flare, 800-star twinkle window, aurora/pulsar `SKY_FAMILY` per region.
    `_test_n3.gd` 0 FAILs (d54299b)
-9. **N1(b) region-0 score v1** — 16-bar/38.4 s stereo four-act arrangement over the
+11. **N1(b) region-0 score v1** — 16-bar/38.4 s stereo four-act arrangement over the
    100 BPM |Am–F–C–G| signature, loop-clean, installed over res://music.wav; original
    archived + recoverable from git. **OWED: user A/B listen** (5c2ce50)
-10. **N1-spike (a)** — `tools/midi2grid.py` MIDI→event-grid pipeline validated on Moonlight
+12. **N1-spike (a)** — `tools/midi2grid.py` MIDI→event-grid pipeline validated on Moonlight
    m1 (BitMidi, PD composition); mido API traps logged; verdict GO for N1(b) (afab86d)
-11. **Phase A quick wins** — N5 region-rolled death FX (hull burst / singularity-collapse
+13. **Phase A quick wins** — N5 region-rolled death FX (hull burst / singularity-collapse
    rig + `Sfx.ship_death()`), N10 shield polish (transparent bubble + precessing rings +
    hit pulse; deflector white-hot in parry window), N8a sigil-bloom shrink (`fast` flag).
    `_test_n5_n10.gd` 21 checks; sweep 46/46 (ff03c84 + docs 4bba89c)
-12. **#8 perfect-deflect parry** — RMB-raise white-hot window (12 steps) catches free,
+14. **#8 perfect-deflect parry** — RMB-raise white-hot window (12 steps) catches free,
    reflects bullets as gold parry bolts (dmg 4+level), gold flash + `Sfx.parry()`;
    bonus fix: `_nearest_target` always returned last enemy's position (6683064)
-13. **ROADMAP v18** — user brainstorm captured as §3b backlog N1–N10 (planning-only)
+15. **ROADMAP v18** — user brainstorm captured as §3b backlog N1–N10 (planning-only)
    (4040b1e)
-14. **#15b/c + #15a archetypes** — ShieldBearer (frontal ±70° arc, 3-hit shield) +
+16. **#15b/c + #15a archetypes** — ShieldBearer (frontal ±70° arc, 3-hit shield) +
    Zigzagger (wall-bounce V); MineMiner (hold-station, 3 Merkaba mines, cap/420f window);
    `_test_b15.gd` 47 checks (8d43508, e610881)
-15. **#36 black-hole polish hardening** — `_test_blackhole.gd` 14 checks, sfx pins 16→18,
+17. **#36 black-hole polish hardening** — `_test_blackhole.gd` 14 checks, sfx pins 16→18,
     wobble retune 11→26 rad/s (phase-independent), sweep green (023bb9b, WIP aece4fd)
 
 **Carried into next session:** owed user A/B listen of N1(b) score + the one-pass windowed
@@ -457,3 +473,4 @@ Next build work: **N7 enemy AI (Phase C last item)** — N6 v1 shipped same day.
 - `ROADMAP.md` — census (1–37) + evaluation matrix + quick-win shortlist + verify how-to
 - `SESSION.md` — this file (current state only)
 - `docs/HISTORY.md` — archive: ROADMAP v16, pre-slim SESSION, roadmap-old, ROADMAP_v1, dec7sess
+

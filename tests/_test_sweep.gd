@@ -61,6 +61,26 @@ func _on_frame():
 		main._sweep_pickups()
 		_check("sweep drains every fuel cell", main.fuel_pickups.is_empty())
 		_check("sweep banks the fuel", meta.fuel_count(wid) > fc0)
+		# --- shards ride the floor scroll (2026-12-14): they drift left with the
+		# world at the powerup rate instead of hovering in place. Dismiss any
+		# tutorial card first - a showing card legitimately freezes step_game.
+		main.tut_queue.clear()
+		main.tut_show = ""
+		main.spawn_shards(Vector2(900.0, 300.0), 5, 1)
+		var sh2 = main.shards[main.shards.size() - 1]
+		var sx0: float = sh2.position.x
+		for _i in 30:
+			main.step_game()
+		_check("shard rides the floor scroll", sh2.position.x < sx0 - 50.0)
+		# --- singularity unfolds at the SHIP, not the grab point
+		var pu3 = main._spawn_drop("hole", Vector2(60.0, 60.0))
+		var bh0: int = main.blackholes.size()
+		main._grant_powerup(pu3)
+		var bh = main.blackholes[main.blackholes.size() - 1] if main.blackholes.size() > bh0 else null
+		_check("singularity spawned", bh != null)
+		_check("singularity anchors at the ship", bh != null and bh.position == main.player.position)
+		main.tut_queue.clear()
+		main.tut_show = ""
 		# --- phase 2: the vacuum must absorb DURING the blackout (2026-12-14
 		# user: "absorbed during the black hole sequence, not after") - shards
 		# far from the ship must stream in and bank while warp_t is STILL > 0
