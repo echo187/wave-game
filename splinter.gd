@@ -46,9 +46,20 @@ func update(target: Vector2) -> void:
 	if life <= 0:
 		active = false
 		return
-	# soft homing: steer toward the player, capped speed
-	var want: Vector2 = (target - position).normalized() * 3.4
-	vel = vel.lerp(want, 0.04) * Game.total_mult("enemy_speed") * elite_speed
+	# soft homing: steer toward the player, capped speed.
+	# 2026-12-14 bugfix: the speed multiplier belongs on the DESIRED velocity,
+	# not on vel itself - the old code multiplied the persistent vel every
+	# frame, compounding exponentially (hyper+overclock ~x1.9/frame overflowed
+	# to inf/NaN in ~2 s -> "Vector2 cannot be normalized" + non-finite
+	# transform errors in the renderer).
+	var spd := 3.4 * Game.total_mult("enemy_speed") * elite_speed
+	var d := target - position
+	var want: Vector2 = (d.normalized() if d.length_squared() > 0.0001 else Vector2.ZERO) * spd
+	vel = vel.lerp(want, 0.04)
+	# guard: a bad frame must never leak NaN into the renderer
+	if not position.is_finite() or not vel.is_finite():
+		active = false
+		return
 	position += vel
 	position.x = clampf(position.x, -40.0, Game.WIDTH + 40.0)
 	position.y = clampf(position.y, 12.0, Game.HEIGHT - 12.0)
