@@ -1,5 +1,5 @@
 # Wave Game — Session State
-Last updated: 2026-12-15 — #12 level-up choice card v1 shipped (SESSION LOG 2026-12-15, entry 0); visual pass signed off, `_test_controls` isolation fix, root cleanup (entry 1); full test-suite green sweep earlier same day (entry 2). Prior: 2026-12-14 SESSION CLOSE / INVENTORY. ~49 commits shipped today:
+Last updated: 2026-12-16 — #24 overclock essence sink shipped (SESSION LOG 2026-12-16, entry 0; sweep 62/62). Prior: 2026-12-15 — #12 level-up choice card v1 shipped (SESSION LOG 2026-12-15, entry 0); visual pass signed off, `_test_controls` isolation fix, root cleanup (entry 1); full test-suite green sweep earlier same day (entry 2); 2026-12-14 SESSION CLOSE / INVENTORY. ~49 commits shipped today:
 ROADMAP v18 planning -> Phase A (N5/N10/N8a) -> section-3 walk (#8 parry, #15 archetypes,
 #36 hardening) -> Phase B all done (N1a/N1b, N2, N3, N4, N8b, N9) -> N6 weapon
 balance v1 -> M1b ceremony+lobby music -> user playtest-fix wave (nuke-key,
@@ -11,6 +11,36 @@ Read this first after a context reset. Everything older lives in `docs/HISTORY.m
 Harness rules: every `tests/*.gd` is `extends SceneTree` + `-s` runnable (lint-enforced);
 scratch Node tools live in `tools/scratch/`; `diff_name()` returns UPPERCASE.
 
+
+## SESSION LOG — 2026-12-16 (newest first)
+0. **#24 overclock essence sink** (2026-12-16, shipped):
+   - New essence sink: **Overclock tokens** bought in the hangar ARSENAL row
+     (250 essence each, cap 3, `Meta.buy_overclock_token()`), stock rides the
+     save (`overclock_tokens`, junk-tolerant clamp 0..3, old saves read 0; no
+     schema bump). `main.start_game()` arms every stocked token onto
+     `Game.overclock_tokens` for that run and spends the stock (a loaded save
+     re-arms them through the same path; saves made mid-run carry stock 0, so
+     no dupe).
+   - Run effect (`game_constants.gd`): each armed token stacks
+     `OVERCLOCK_TOKEN_MULTS` — enemy_hp ×1.15, enemy_speed ×1.08,
+     bullet_speed ×1.06, spawn_rate ×0.92, player_speed ×1.05, essence ×1.25 —
+     folded into `overclock_mult()` on top of the existing Hyper+OC toggle, in
+     any mode. 3 tokens = foes +52% hp / ×1.26 speed, essence ×1.95.
+   - UI: ARSENAL now has 2 rows (NUKE, OVERCLOCK TOKEN) in `hud._draw_menu_shop`
+     and `main._handle_shop_acts` (+2 rows; NUKE row index unchanged, token row
+     = NUKE+1); title OVERCLOCK row desc appends "N token(s) next run"; in-flight
+     tag shows `OC×N` next to the mode (gameover line too); start toast
+     "OVERCLOCK ×N ARMED".
+   - Tests: NEW `tests/_test_overclock.gd` (ALL PASS): token mult table +
+     stacking/clamp/guards, total_mult folding in standard + hyper+OC, Meta buy
+     spend/cap/guard, shop row routing (NUKE then token), start_game arm+spend+
+     clamp, save round-trip + junk restore, new_game reset. Full headless sweep
+     **62/62 green** (2026-12-16).
+   - Review pass: toast essence % and ARSENAL row text derive from
+     `OVERCLOCK_TOKEN_MULTS` (no hardcoded 25%); `start_game` uses a local
+     `armed` value.
+   - Owed to user: windowed look at the new ARSENAL row, title desc, and the
+     in-flight OC×N tag.
 
 ## SESSION LOG — 2026-12-15 (newest first)
 0. **#12 level-up choice card v1** (2026-12-15, uncommitted):
@@ -324,13 +354,11 @@ skins, N2 crowns, N9 hull picker + merkaba/thorn ships in flight, **N8b boss sig
 Next build work: **N7 enemy AI (Phase C last item)** — N6 v1 shipped same day.
 
 ## RESUME HERE
-- **State: all systems solid, all test suites green** (full sweep 61/61 headless,
-  2026-12-15; 61 suites + `_test_driver` probe; includes `_test_controls` on a remapped
-  machine after the isolation fix, `_test_pacing` after its flake fix, and the new
-  `_test_levelup.gd`). Last commit 6a2a55a; #12 level-up choice card v1 uncommitted.
-- **Next build item (user's pick): §3 walk — #24 overclock sink** (then #18 set pieces,
-  gamepad, #16 NG+ affixes, #2 backup save slot). Phase A/B/C all done (N7 enemy tactics
-  shipped: `EnemyTactics` brain, 2c143de, `_test_n7.gd` 32/32); #12 shipped (entry 0).
+- **State: all systems solid, all test suites green** (full sweep 62/62 headless,
+  2026-12-16; 62 suites + `_test_driver` probe; includes `_test_levelup.gd` and the
+  new `_test_overclock.gd`). #24 overclock essence sink shipped (2026-12-16, entry 0).
+- **Next build item (user's pick): §3 walk — #18 set pieces** (then gamepad, #16 NG+
+  affixes, #2 backup save slot; #37 tutorial polish remainder also open). #24 done.
 - **Owed to the user (needs eyes/ears, not code):**
   1. N1(b) region-0 score A/B listen (installed; old handmade track archived).
   2. ~~One windowed visual pass~~ **DONE 2026-12-15 — user signed off** (parry window,

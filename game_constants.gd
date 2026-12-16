@@ -181,10 +181,27 @@ func mode_mult(key: String) -> float:
 	var m: Dictionary = MODE_MULTS[mode]
 	return float(m.get(key, 1.0))
 
+# --- #24 Overclock tokens: essence sink. Bought in the hangar ARSENAL, armed
+# and spent at the next run start (main.start_game mirrors them here). Each
+# token stacks the run's difficulty mults and pays more essence income. ---
+const OVERCLOCK_TOKENS_MAX := 3
+const OVERCLOCK_TOKEN_MULTS := {
+	"enemy_hp": 1.15, "enemy_speed": 1.08, "bullet_speed": 1.06,
+	"spawn_rate": 0.92, "player_speed": 1.05, "essence": 1.25,
+}
+var overclock_tokens := 0  # tokens armed for THIS run (0..OVERCLOCK_TOKENS_MAX)
+
+func overclock_token_mult(key: String, n: int = -1) -> float:
+	var t: int = clampi(overclock_tokens if n < 0 else n, 0, OVERCLOCK_TOKENS_MAX)
+	if t <= 0 or not OVERCLOCK_TOKEN_MULTS.has(key):
+		return 1.0
+	return pow(float(OVERCLOCK_TOKEN_MULTS[key]), float(t))
+
 func overclock_mult(key: String) -> float:
+	var m := 1.0
 	if mode == "hyper" and overclock:
-		return float(OVERCLOCK_MULTS.get(key, 1.0))
-	return 1.0
+		m *= float(OVERCLOCK_MULTS.get(key, 1.0))
+	return m * overclock_token_mult(key)
 
 func total_mult(key: String) -> float:
 	return diff_mult(key) * mode_mult(key) * overclock_mult(key) * ng_mult(ng_plus, key)

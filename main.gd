@@ -2159,8 +2159,9 @@ func _forge_rows() -> Array:
 
 func _handle_shop_acts(acts: Array) -> void:
 	# R5b/R5c: the shop is one list — the 12 upgrades, the fuel rows, then the
-	# forge rows for whatever boss weapons are unlocked, then the NUKE row
-	var n := Meta.UPGRADES.size() + Game.FUEL_ROWS.size() + _forge_rows().size() + 1
+	# forge rows for whatever boss weapons are unlocked, then the 2 ARSENAL rows
+	# (NUKE, then #24 OVERCLOCK TOKEN)
+	var n := Meta.UPGRADES.size() + Game.FUEL_ROWS.size() + _forge_rows().size() + 2
 	shop_index = clampi(shop_index, 0, n - 1)
 	if acts.has("move_up"):
 		shop_index = (shop_index + n - 1) % n
@@ -2191,13 +2192,22 @@ func _handle_shop_acts(acts: Array) -> void:
 			else:
 				play_sound("denied")
 		else:
-			# NUKE: last row of the list — stock a consumable arena-clearer
-			if Meta.buy_nuke():
-				play_sound("buy")
-				show_toast("NUKE STOCKED  %d/%d — press [%s] in flight" % [Meta.nuke_stock, Meta.NUKE_MAX, Controls.key_label("nuke")], Color(1.0, 0.85, 0.3), 2.2)
-				_tut("pu_pow")   # teach the detonate key the moment one is bought
+			var ai := shop_index - (Meta.UPGRADES.size() + Game.FUEL_ROWS.size() + _forge_rows().size())
+			if ai == 0:
+				# NUKE: stock a consumable arena-clearer
+				if Meta.buy_nuke():
+					play_sound("buy")
+					show_toast("NUKE STOCKED  %d/%d — press [%s] in flight" % [Meta.nuke_stock, Meta.NUKE_MAX, Controls.key_label("nuke")], Color(1.0, 0.85, 0.3), 2.2)
+					_tut("pu_pow")   # teach the detonate key the moment one is bought
+				else:
+					play_sound("denied")
 			else:
-				play_sound("denied")
+				# #24 OVERCLOCK TOKEN: stocked here, armed + spent at next start_game
+				if Meta.buy_overclock_token():
+					play_sound("buy")
+					show_toast("OVERCLOCK TOKEN STOCKED  %d/%d — armed on your next run" % [Meta.overclock_tokens, Meta.OVERCLOCK_TOKENS_MAX], Color(1.0, 0.45, 0.9), 2.2)
+				else:
+					play_sound("denied")
 	elif acts.has("back"):
 		menu_mode = "main"
 		play_sound("pickup")
@@ -2675,6 +2685,13 @@ func start_game() -> void:
 	add_world(player)
 	Meta.apply_to_player(player)
 	Game.ng_plus = Meta.ng_plus  # B6 part 2: the fresh run sits on the ascended baseline
+	# #24: arm every stocked Overclock token for this run, then spend them.
+	var armed := clampi(Meta.overclock_tokens, 0, Game.OVERCLOCK_TOKENS_MAX)
+	Game.overclock_tokens = armed
+	Meta.overclock_tokens = 0
+	if armed > 0:
+		var ess_pct := int(round((pow(float(Game.OVERCLOCK_TOKEN_MULTS["essence"]), float(armed)) - 1.0) * 100.0))
+		show_toast("OVERCLOCK ×%d ARMED — HARDER FOES, +%d%% ESSENCE" % [armed, ess_pct], Color(1.0, 0.45, 0.9), 3.0)
 	for arr in [bullets, enemies, powerups, fuel_pickups, particles, shards, enemy_bullets]:
 		for n in arr:
 			n.queue_free()

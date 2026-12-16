@@ -50,7 +50,7 @@ handoffs and earlier roadmap versions live in `docs/HISTORY.md` (history digs on
 | 21 | Powerup drops ×8 + rarity tiers | `powerup.gd` | 🟢 | **B1 (2026-12-13)**: tiers 0–3 (`TIER_MULT [1,2,3,5]`), `_roll_tier()` baseline 8% rare / 22% uncommon, epic caller-supplied (signature/resource 4%/elite 10%/main boss guaranteed ≥rank 3), per-type caps, tier-tinted proxy + pulsing ring + toast |
 | 22 | Meta upgrades ×12 + shop | `meta.gd` | 🟢 | R4: squared costs, extended ranks, essence-continue sink |
 | 23 | Score / high score / records | `main.gd`, `hud.gd`, `records.gd` | 🟢 | R3 corruption fix; **B8**: run stats + achievements |
-| 24 | Difficulty E/N/H + Hyper + Overclock | `game_constants.gd` | 🟢 | overclock tokens = open sink idea |
+| 24 | Difficulty E/N/H + Hyper + Overclock | `game_constants.gd` | 🟢 | **#24 (2026-12-16)**: Overclock tokens sink — ARSENAL buy (250 essence, cap 3), armed + spent at run start, stacks difficulty mults for +essence gain |
 
 ### Tier 4 — Presentation / 3-D stack (6)
 | # | System | Files | State | Notes |
@@ -124,7 +124,7 @@ Enhancements are tagged **[E = effort S/M/L · I = impact H/M/L]**; ★ = quick 
 | 21 | Powerup drops ×9 | S–M (201 L, tiered) | new types: orbital drone / static field [S·M] each · tier visual variants [S·L] |
 | 22 | Meta shop ×12 + ARSENAL | M (hud.gd) | rotating stock / sale rows [S–M·M–L] · slot-locker for favorite builds [M·M] |
 | 23 | Score / records / stats | S (207 L) | end-of-run summary screen w/ sparkline [M·M] · PB toast [S·L] |
-| 24 | Difficulty / Hyper / Overclock | M | **overclock essence sink** (spend tokens on run perks) [M·H]★ · custom challenge rules [L·M] |
+| 24 | Difficulty / Hyper / Overclock | M | ~~overclock essence sink~~ **DONE (2026-12-16)**: Overclock tokens (buy 250 essence, cap 3; each armed token +15% foe hp, +8% foe speed, +6% bullet speed, ×0.92 spawn interval, +5% player speed, +25% essence) · custom challenge rules [L·M] |
 
 ### Tier 4 — Presentation / 3-D stack
 | # | System | Cx | Enhancements [E·I] |
@@ -157,7 +157,7 @@ Enhancements are tagged **[E = effort S/M/L · I = impact H/M/L]**; ★ = quick 
 2. ~~**#15 archetypes**~~ — **DONE** (MineMiner e610881, ShieldBearer + Zigzagger 8d43508)
 3. ~~**#8 parry**~~ — **DONE** (RMB raise-flash 12-step window catches free + reflects, 6683064)
 4. ~~**#12 level-up choice card**~~ — **DONE v1** (2026-12-15): pause + pick 1 of 3 run buffs (power/swift/aegis/chrono/stamina/vital; stack, per-run, rides saves; `_test_levelup.gd`, sweep 61/61) [M·H]
-5. **#24 overclock sink** — closes the open-economy loop [M·H]
+5. ~~**#24 overclock sink**~~ — **DONE** (2026-12-16): Overclock tokens bought in ARSENAL, armed + spent at next run start, stacking difficulty mults for +essence gain (closes the open-economy loop); `_test_overclock.gd`, sweep 62/62 [M·H]
 6. **#37 tutorial polish batch** — toggle row **DONE** (first-card question + title row, deb8eb9/6d8fbb4); remaining: slide/fade anims, hint counter, re-read screen, re-trigger, pacing, keycap glyphs [S·M each]
 7. **#18 set pieces ×3** — table-driven, S each [S·M–H]
 8. **#3+#6 gamepad** — one pass through Controls unlocks pad play [M·H]
@@ -223,13 +223,13 @@ answer them at implementation time, not now.
   dialogs — `_test_lint` enforces); `diff_name()` is UPPERCASE (never loop-compare against a
   lowercase literal — infinite silent hang); untyped array elements break `var d :=`.
 - **Still owed to the user:** N1(b) region-0 score A/B listen + windowed look at the new #12
-  level-up choice card.
+  level-up choice card and the #24 ARSENAL OVERCLOCK TOKEN row / in-flight OC×N tag.
 - **Windowed visual pass — DONE 2026-12-15 (user signed off):** parry window, B15 kinds, N10
   rings, N5 deaths, N4 deck slide + skins, N2 crowns, N9 hulls in flight, N8b sigil cores,
   nuke white-flash feel, tutorial question-card sizing.
 - **Open backlog after that:** deferred N-item v2s (per-hull stats, N2 feeding
   trigger/crown rig, N3 crystal+ion sky families, N4 new texture families); §3 walk items
-  #24/#18/#gamepad/#16-affixes/#2-backup-slot; tutorial polish remainder; D2 playtest
+  #18/#gamepad/#16-affixes/#2-backup-slot; #37 tutorial polish remainder; D2 playtest
   sign-off; G4 full 3-D conversion (parked-long).
 
 ## 4. Verify — how testing is done (read before writing any test)

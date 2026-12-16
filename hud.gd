@@ -621,6 +621,8 @@ func _draw_option_rows(opts: Array, labels: Dictionary, y0: float, row_h: float,
 			desc = "current: %s" % Game.mode_name()
 		elif opt == "overclock":
 			desc = ("ON" if Game.overclock else "OFF") + ("  \u00b7  hyper" if Game.mode == "hyper" else "  \u00b7  standard")
+			if Meta.overclock_tokens > 0:
+				desc += "  \u00b7  %d token%s next run" % [Meta.overclock_tokens, "" if Meta.overclock_tokens == 1 else "s"]
 		elif opt == "settings":
 			desc = "bloom %s  \u00b7  nebulae %s  \u00b7  shake %s  \u00b7  particles %s  \u00b7  %s  \u00b7  fullscreen %s" % [
 				("on" if game.set_bloom else "off"),
@@ -853,15 +855,16 @@ func _draw_menu_shop() -> void:
 	if not forge.is_empty():
 		fo0 = cur + 40.0
 		cur = fo0 + forge.size() * row_h
-	var nu0 := cur + 40.0  # ARSENAL / NUKE row — always present
-	var content_bot := nu0 + row_h + 16.0
+	var arsenal_n := 2  # ARSENAL rows: NUKE + #24 OVERCLOCK TOKEN — always present
+	var nu0 := cur + 40.0
+	var content_bot := nu0 + row_h * arsenal_n + 16.0
 	var view_top := 208.0
 	var view_bot := float(Game.HEIGHT) - 64.0
 	# Keep the selected row on screen; ease toward the target so wheel/keys glide.
-	var sel_i := clampi(game.shop_index, 0, list.size() + n_fuel + forge.size())
+	var sel_i := clampi(game.shop_index, 0, list.size() + n_fuel + forge.size() + arsenal_n - 1)
 	var sel_y := yu0 + sel_i * row_h
 	if sel_i >= list.size() + n_fuel + forge.size():
-		sel_y = nu0
+		sel_y = nu0 + float(sel_i - list.size() - n_fuel - forge.size()) * row_h
 	elif sel_i >= list.size() + n_fuel:
 		sel_y = fo0 + float(sel_i - list.size() - n_fuel) * row_h
 	elif sel_i >= list.size():
@@ -998,10 +1001,10 @@ func _draw_menu_shop() -> void:
 				_diamond(560.0 + k * 18.0, y - 2.0, 5.0, pc)
 			y += row_h
 			gi += 1
-	# ARSENAL (2026-12-14): one consumable row — stocked NUKEs materialise as
-	# drops at each fresh run start (main.start_game spends Meta.nuke_stock).
+	# ARSENAL: essence consumables for the next run — NUKE (key-activated stock)
+	# and #24 OVERCLOCK TOKEN (armed + spent at each fresh run start).
 	if y + 12.0 >= view_top - 4.0 and y + 12.0 <= view_bot + 8.0:
-		_center(f, cx, y + 12.0, "—  ARSENAL  -  consumables that spawn at your next run start  -", 14, Color(1.0, 0.85, 0.3))
+		_center(f, cx, y + 12.0, "—  ARSENAL  -  consumables for your next run  —", 14, Color(1.0, 0.85, 0.3))
 	y += 40.0
 	var nidx := list.size() + n_fuel + forge.size()
 	var nvis: bool = y - 21.0 >= view_top - 4.0 and y + 24.0 <= view_bot + 8.0
@@ -1027,6 +1030,31 @@ func _draw_menu_shop() -> void:
 		for k in Meta.NUKE_MAX:
 			var nfilled := k < Meta.nuke_stock
 			_diamond(560.0 + k * 18.0, y - 2.0, 5.0, Color(0.2, 0.25, 0.35) if not nfilled else Color(1.0, 0.85, 0.2))
+	y += row_h
+	# #24: OVERCLOCK TOKEN row (shop index nidx + 1)
+	var ovis: bool = y - 21.0 >= view_top - 4.0 and y + 24.0 <= view_bot + 8.0
+	if ovis:
+		var oidx := nidx + 1
+		_hot_add(Rect2(170.0, y - 21.0, float(Game.WIDTH) - 340.0, row_h), {"list": "shop", "index": oidx})
+		var osel: bool = (oidx == game.shop_index)
+		var omaxed: bool = Meta.overclock_tokens >= Meta.OVERCLOCK_TOKENS_MAX
+		var ocol := Color(1.0, 0.45, 0.9)
+		if osel:
+			var oband := Color(0.09, 0.0, 0.06)
+			oband.a = 0.55
+			draw_rect(Rect2(170.0, y - 21.0, float(Game.WIDTH) - 340.0, row_h), oband)
+			_diamond(160.0, y, 6.0, ocol)
+			_diamond(float(Game.WIDTH) - 160.0, y, 6.0, ocol)
+		var onc := Color(1.0, 1.0, 1.0) if osel else Color(0.88, 0.92, 1.0)
+		draw_string(f, Vector2(192.0, y - 2.0), "OVERCLOCK TOKEN", HORIZONTAL_ALIGNMENT_LEFT, 320, 18, onc)
+		var epct := int(round((float(Game.OVERCLOCK_TOKEN_MULTS["essence"]) - 1.0) * 100.0))
+		draw_string(f, Vector2(192.0, y + 16.0), "harder foes, +%d%% essence each  \u00b7  stock %d" % [epct, Meta.overclock_tokens], HORIZONTAL_ALIGNMENT_LEFT, 360, 13, Color(0.6, 0.7, 0.85))
+		var oafford: bool = Meta.essence >= Meta.OVERCLOCK_TOKEN_PRICE
+		var orc := Color(1.0, 0.85, 0.3) if oafford and not omaxed else (Color(0.5, 0.55, 0.65) if omaxed else Color(0.9, 0.4, 0.4))
+		var ort := "MAX" if omaxed else ("BUY  %d" % Meta.OVERCLOCK_TOKEN_PRICE)
+		_right(f, 792.0, y - 2.0, ort, 16, orc)
+		for k in Meta.OVERCLOCK_TOKENS_MAX:
+			_diamond(560.0 + k * 18.0, y - 2.0, 5.0, Color(0.25, 0.2, 0.25) if k >= Meta.overclock_tokens else ocol)
 	y += row_h
 	# Scroll thumb: the list always overflows at 12 upgrades, but keep it honest
 	if content_bot > view_bot:
@@ -1178,7 +1206,7 @@ func _draw_game() -> void:
 	_gr(f, w - 16.0, 38.0, "HI-SCORE:  %s" % _fmt(shown_high_score()), 20, Color(0.95, 0.97, 1.0), cyan)
 	_draw_radar(w - 70.0, 114.0, 58.0)
 	_draw_run_track(f, w)   # B13: top-center "where am I in the run" timeline
-	_right(f, w - 16.0, 186.0, Game.mode_name() + ("  +OC" if Game.overclock else ""), 13, Game.mode_color())
+	_right(f, w - 16.0, 186.0, Game.mode_name() + ("  +OC" if Game.overclock else "") + (("  OC×%d" % Game.overclock_tokens) if Game.overclock_tokens > 0 else ""), 13, Game.mode_color())
 	_right(f, w - 16.0, 204.0, Game.diff_name(), 13, Game.diff_color())
 	# --- left column: active effect chips under the score panel ---
 	var ey := 124.0
@@ -1530,7 +1558,7 @@ func _draw_gameover() -> void:
 	var t := Color(1.0, 0.2, 0.3)
 	t.a = 0.7 + 0.3 * sin(Time.get_ticks_msec() * 0.004)
 	_center(f, cx, 360.0, "S H I P   L O S T", 46, t)
-	var mode_tag := Game.mode_name() + (" +OC" if Game.overclock else "")
+	var mode_tag := Game.mode_name() + (" +OC" if Game.overclock else "") + ((" OC×%d" % Game.overclock_tokens) if Game.overclock_tokens > 0 else "")
 	_center(f, cx, 420.0, "SCORE  %d   [%s \u00b7 %s]" % [game.score, Game.diff_name(), mode_tag], 24, Color.WHITE)
 	var ec := Color(0.5, 0.85, 1.0)
 	_center(f, cx, 452.0, "+%d ESSENCE" % game.last_essence_earned, 18, ec)

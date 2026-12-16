@@ -56,6 +56,19 @@ func buy_nuke() -> bool:
 	essence -= NUKE_PRICE
 	nuke_stock += 1
 	return true
+
+# #24 (2026-12-16): Overclock tokens - essence sink. Stock rides the save;
+# main.start_game() arms and spends every token on the next fresh run.
+var overclock_tokens := 0
+const OVERCLOCK_TOKEN_PRICE := 250
+const OVERCLOCK_TOKENS_MAX := 3
+
+func buy_overclock_token() -> bool:
+	if overclock_tokens >= OVERCLOCK_TOKENS_MAX or essence < OVERCLOCK_TOKEN_PRICE:
+		return false
+	essence -= OVERCLOCK_TOKEN_PRICE
+	overclock_tokens += 1
+	return true
 var weapon_up := {}  # R5c: wid -> {"power": rank, "charge": rank} (bought with cells)
 var continues_bought := 0  # R4: essence-bought continues this run (scales the price)
 var ng_plus := 0  # B6 part 2: ascension level. Rides the save (schema v2); mirrored
@@ -163,6 +176,7 @@ func new_game() -> void:
 	fuel = {}
 	fuel_ranks = {}
 	nuke_stock = 0
+	overclock_tokens = 0
 	ship_hull = "sierpinski"  # N9: a brand-new profile flies the default frame
 	tut_seen = {}
 	weapon_up = {}
@@ -364,6 +378,7 @@ func _capture(game) -> Dictionary:
 		"fuel": fuel,
 		"fuel_ranks": fuel_ranks,
 		"nuke_stock": nuke_stock,
+		"overclock_tokens": overclock_tokens,  # #24
 		"ship_hull": ship_hull,  # N9
 		"tut_seen": tut_seen,
 		"weapon_up": weapon_up,
@@ -522,6 +537,12 @@ func _apply(parsed: Dictionary, game) -> void:
 		nuke_stock = clampi(int(nsk), 0, NUKE_MAX)
 	else:
 		nuke_stock = 0
+	# #24: overclock token stock rides the save, junk-tolerant like nuke_stock
+	var ock = parsed.get("overclock_tokens", 0)
+	if typeof(ock) == TYPE_INT or typeof(ock) == TYPE_FLOAT:
+		overclock_tokens = clampi(int(ock), 0, OVERCLOCK_TOKENS_MAX)
+	else:
+		overclock_tokens = 0
 	# Tutorial seen-list rides the save the same way (junk-tolerant)
 	var ts = parsed.get("tut_seen", {})
 	tut_seen = ts if ts is Dictionary else {}
