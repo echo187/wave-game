@@ -21,6 +21,8 @@ Game="*res://game_constants.gd"
 Meta="*res://meta.gd"
 Rec="*res://records.gd"
 Controls="*res://controls.gd"
+MCPRuntimeProbe="*uid://bsg12huaf1u5i"
+FunplayMcpRuntimeBridge="*res://addons/funplay_mcp/runtime/funplay_mcp_runtime_bridge.gd"
 
 [display]
 
@@ -29,7 +31,7 @@ window/size/viewport_height=720
 
 [editor_plugins]
 
-enabled=PackedStringArray("res://addons/unsloth_preview/plugin.cfg")
+enabled=PackedStringArray("res://addons/funplay_mcp/plugin.cfg", "res://addons/godot_mcp/plugin.cfg", "res://addons/unsloth_preview/plugin.cfg")
 
 [rendering]
 

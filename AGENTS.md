@@ -17,3 +17,10 @@ Godot 4.7 fixed-step (1/60) arcade wave shooter. Sim is 2-D internally (arena px
 ## Run it
 - Console: `C:/Tools/Godot_v4.7.2-stable_win64_console.exe --path c:/wave-game`
 - Tests: `tests/` (headless, deterministic). Capture tool: `tests/_cap23_p1.gd` → `tests/out/`.
+
+## Live Godot Editor & Runtime Control
+- Use `C:\Tools\gdmcp\gdmcp.exe` (or `gdmcp` once PATH refreshes) via the terminal tool against the Godot MCP server on port `9080`.
+- Run `gdmcp --json doctor` to check editor and runtime connection state.
+- For static editor scenes, use `gdmcp --json scenes tree --depth 4`.
+- When the game is running (`runtime_running: true`), inspect dynamically spawned nodes using `gdmcp --json runtime tree --depth 3` instead of only the static scene tree.
+- Discover extra tools on demand with `gdmcp --json tools search "<query>"` and `gdmcp --json tools schema <tool_name>` rather than loading all schemas.
