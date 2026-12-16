@@ -45,8 +45,8 @@ func force_setpiece(kind: String) -> bool:
 	while main.setpiece != kind:
 		main._start_setpiece()
 		guard += 1
-		# the pool excludes the previous pick, so each roll has a 1/(n-1) shot;
-		# with 7 set pieces 12 rolls miss ~11% of the time. 60 is ~2e-5.
+		# the pool excludes the previous pick, so each roll has a ~1/n shot;
+		# with 10 set pieces 60 rolls miss ~0.2% of the time.
 		if guard > 60:
 			print("TIMEOUT forcing " + kind)
 			return false

@@ -70,8 +70,10 @@ func run_checks() -> void:
 	check("L1 setpiece pool: no clockwork/duel", sp1.has("clockwork") or sp1.has("duel"), false)
 	var sp3: Array = sd.setpiece_pool(3, "")
 	check("L3 setpiece pool: duel in, clockwork out", sp3.has("duel") and not sp3.has("clockwork"), true)
+	var sp2: Array = sd.setpiece_pool(2, "")
+	check("L2 pool: ambush+mini in, cache_vault out", sp2.has("ambush_warp") and sp2.has("mini_rush") and not sp2.has("cache_vault"), true)
 	var sp4: Array = sd.setpiece_pool(4, "swarm")
-	check("L4 pool: clockwork in, last excluded", sp4.has("clockwork") and not sp4.has("swarm"), true)
+	check("L4 pool: clockwork+cache_vault in, last excluded", sp4.has("clockwork") and sp4.has("cache_vault") and not sp4.has("swarm"), true)
 	check("delegator _setpiece_pool == brain", main._setpiece_pool().size() == sd.setpiece_pool(main.level, main.last_setpiece).size(), true)
 
 	# --- script tables ---
@@ -81,10 +83,11 @@ func run_checks() -> void:
 	check("wall_gauntlet is 7 rows", wg.size(), 7)
 	check("delegator _setpiece_script == brain", main._setpiece_script("swarm").size(), sd.script("swarm").size())
 	var all_scripts_ok := true
-	for k in ["wall_gauntlet", "swarm", "nova_storm", "pincer", "clockwork", "essence_rain", "duel"]:
+	for k in ["wall_gauntlet", "swarm", "nova_storm", "pincer", "clockwork", "essence_rain", "duel",
+			"ambush_warp", "mini_rush", "cache_vault"]:
 		if sd.script(k).is_empty():
 			all_scripts_ok = false
-	check("all 7 archetypes have scripts", all_scripts_ok, true)
+	check("all 10 archetypes have scripts", all_scripts_ok, true)
 
 	# --- weighted pick/roll ---
 	var fixed := [["a", 1.0], ["b", 3.0]]
@@ -100,7 +103,7 @@ func run_checks() -> void:
 	check("banner pincer title", str(sd.banner("pincer")["title"]), "PINCER")
 	check("banner duel sub", str(sd.banner("duel")["sub"]), "ONE TRUE CHALLENGER - READ AND PUNISH")
 	check("banner unknown falls back", str(sd.banner("mystery")["title"]), "MYSTERY")
-	check("SETPIECES alias resolves", main.SETPIECES.size(), 7)
+	check("SETPIECES alias resolves", main.SETPIECES.size(), 10)
 
 	# --- music brain ---
 	check("MUSIC_VOL alias", main.MUSIC_VOL, load("res://music_director.gd").MUSIC_VOL)

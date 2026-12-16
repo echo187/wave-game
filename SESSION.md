@@ -1,5 +1,5 @@
 # Wave Game — Session State
-Last updated: 2026-12-16 — #24 overclock essence sink shipped (SESSION LOG 2026-12-16, entry 0; sweep 62/62). Prior: 2026-12-15 — #12 level-up choice card v1 shipped (SESSION LOG 2026-12-15, entry 0); visual pass signed off, `_test_controls` isolation fix, root cleanup (entry 1); full test-suite green sweep earlier same day (entry 2); 2026-12-14 SESSION CLOSE / INVENTORY. ~49 commits shipped today:
+Last updated: 2026-12-16 — #18 set pieces ×3 shipped (SESSION LOG 2026-12-16, entry 0; sweep 63/63); #24 overclock essence sink shipped (entry 1; sweep 62/62). Prior: 2026-12-15 — #12 level-up choice card v1 shipped (SESSION LOG 2026-12-15, entry 0); visual pass signed off, `_test_controls` isolation fix, root cleanup (entry 1); full test-suite green sweep earlier same day (entry 2); 2026-12-14 SESSION CLOSE / INVENTORY. ~49 commits shipped today:
 ROADMAP v18 planning -> Phase A (N5/N10/N8a) -> section-3 walk (#8 parry, #15 archetypes,
 #36 hardening) -> Phase B all done (N1a/N1b, N2, N3, N4, N8b, N9) -> N6 weapon
 balance v1 -> M1b ceremony+lobby music -> user playtest-fix wave (nuke-key,
@@ -13,7 +13,40 @@ scratch Node tools live in `tools/scratch/`; `diff_name()` returns UPPERCASE.
 
 
 ## SESSION LOG — 2026-12-16 (newest first)
-0. **#24 overclock essence sink** (2026-12-16, shipped):
+0. **Shootable enemy bullets** (2026-12-16, shipped):
+   - `main.gd` bullet loop: player bolts swept-test hostile shots (`enemy_bullets`)
+     with radius 16; a hit pops the shot (sparks + small ring + hit sfx). Charge
+     and piercing bolts keep flying; normal bolts are spent (one shot per bolt).
+     No score/combo payout (avoids farming bosses' bullet spam).
+   - Tests: NEW `tests/_test_shootbullets.gd` (ALL PASS): normal pop + spent,
+     miss leaves both, charge pops + keeps flying, one normal bolt pops only
+     the first of two shots, head-on moving shot destroyed. Touches no saves.
+   - Owed to user: windowed look at the bullet-pop FX in flight.
+1. **#18 set pieces +3** (2026-12-16, shipped):
+   - `spawn_director.gd`: `SETPIECES` now 10. New tables + banners:
+     - `ambush_warp` (L2+): two warp rings land INSIDE the arena around the core
+       (4 skitters frame 0 at ±170/±120, 4 darts frame 24 at ±330/±230), then 3
+       chasers close from the core side (frames 48/56/64) and a spinner anchors
+       (frame 96). `main._setpiece_spawn` adds a violet ring + sparks at every
+       landing point.
+     - `mini_rush` (L2+): 19 fast ships in 136 frames — 6 darts, 4 zigzaggers,
+       5 chasers, 1 spinner, 3 skitters. Short burst, then the normal 150-step
+       tail.
+     - `cache_vault` (L4+ gated like clockwork): 2 bulwark doors at mid-field
+       (W*0.62, H*0.34/0.66), 1 golem core (W*0.56, H*0.5), 4 chasers, 3 darts,
+       1 spinner. `main._setpiece_spawn` sets `drop_chance = 1.0` on bulwark and
+       golem spawns ONLY, so the vault guards always drop; escorts keep normal
+       odds.
+   - Tests: NEW `tests/_test_setpieces.gd` (ALL PASS): 10-archetype table,
+     banners, sorted script rows, pool gates (L2 ambush/mini, L4 cache_vault,
+     last excluded), ambush interior ring positions + all 12 spawns, mini_rush
+     counts + shorter than swarm, cache_vault interior positions, guaranteed
+     guard drops vs normal escort odds. `_test_b12.gd` updated for 10
+     archetypes; `_test_archetypes.gd` timeout comment updated. Full headless
+     sweep **63/63 green** (2026-12-16; now 64/64 with `_test_shootbullets`).
+   - Owed to user: windowed look at the three new pieces (banners, warp flash,
+     vault drops).
+1. **#24 overclock essence sink** (2026-12-16, shipped):
    - New essence sink: **Overclock tokens** bought in the hangar ARSENAL row
      (250 essence each, cap 3, `Meta.buy_overclock_token()`), stock rides the
      save (`overclock_tokens`, junk-tolerant clamp 0..3, old saves read 0; no
@@ -354,22 +387,25 @@ skins, N2 crowns, N9 hull picker + merkaba/thorn ships in flight, **N8b boss sig
 Next build work: **N7 enemy AI (Phase C last item)** — N6 v1 shipped same day.
 
 ## RESUME HERE
-- **State: all systems solid, all test suites green** (full sweep 62/62 headless,
-  2026-12-16; 62 suites + `_test_driver` probe; includes `_test_levelup.gd` and the
-  new `_test_overclock.gd`). #24 overclock essence sink shipped (2026-12-16, entry 0).
-- **Next build item (user's pick): §3 walk — #18 set pieces** (then gamepad, #16 NG+
-  affixes, #2 backup save slot; #37 tutorial polish remainder also open). #24 done.
+- **State: all systems solid, all test suites green** (full sweep 64/64 headless,
+  2026-12-16; 64 suites + `_test_driver` probe; includes `_test_levelup.gd`,
+  `_test_overclock.gd`, `_test_setpieces.gd` and `_test_shootbullets.gd`).
+  Shootable enemy bullets (entry 0, shipped), #18 set pieces shipped (entry 1),
+  #24 overclock essence sink shipped (entry 2).
+- **Next build item (user's pick): §3 walk — #3+#6 gamepad** (then #16 NG+ affixes,
+  #2 backup save slot; #37 tutorial polish remainder also open). #24 and #18 done.
 - **Owed to the user (needs eyes/ears, not code):**
   1. N1(b) region-0 score A/B listen (installed; old handmade track archived).
   2. ~~One windowed visual pass~~ **DONE 2026-12-15 — user signed off** (parry window,
      B15 kinds, N10 rings, N5 deaths, N4 deck slide + skins, N2 crowns, N9 hulls in
      flight, N8b sigil cores, nuke white-flash feel, tutorial question-card sizing).
   3. Windowed look at the new **#12 level-up choice card** (layout, readability,
-     selected-card highlight, select + pick feel).
-- **Backlog after that (user's pick):** #24 overclock sink, #18 set pieces, gamepad,
-  #16 NG+ affixes, #2 backup save slot; tutorial polish remainder; deferred v2s
-  (per-hull stats, N2 feeding trigger, N3 crystal/ion skies, N4 texture families);
-  D2 playtest sign-off. G4 full 3-D conversion parked.
+     selected-card highlight, select + pick feel), the #24 ARSENAL row/title hint/
+     OC×N tag, and the #18 set pieces (banners, violet warp flash, vault drops).
+- **Backlog after that (user's pick):** gamepad, #16 NG+ affixes, #2 backup save
+  slot; tutorial polish remainder; deferred v2s (per-hull stats, N2 feeding trigger,
+  N3 crystal/ion skies, N4 texture families); D2 playtest sign-off. G4 full 3-D
+  conversion parked.
 - **Hyper vs overclock (answer given 2026-12-14):** hyper = game mode with a permanent
   speed/difficulty multiplier; overclock = stackable modifier multiplying on top. The
   splinter bug (e5cd166) was exactly this: the multiplier compounded every frame on
@@ -403,7 +439,7 @@ Next build work: **N7 enemy AI (Phase C last item)** — N6 v1 shipped same day.
 - ~~`_test_nebulae.gd` `save_png` SCRIPT ERRORs under `--headless`~~ DONE 2026-12-15:
   `_snap()` guards on headless + null texture; sweep is marker-clean (see log entry 2).
 - Sweep judge = pass-markers OR (exit 0 ∧ no `**FAIL`/SCRIPT ERROR/Parse Error); skip
-  `_test_driver.gd` (probe). Warm sweep ≈ 2 min for 61 suites.
+  `_test_driver.gd` (probe). Warm sweep ≈ 2 min for 64 suites.
 - `.uid` discipline: every new `.gd` ships with its `.gd.uid` — include both in the same
   commit (this commit closes the `_cap_fx`/`_test_blackhole` uid gap).
 - ~~Visual capture of miner/bearer/zigzagger never done~~ covered by the visual pass
@@ -413,7 +449,7 @@ Next build work: **N7 enemy AI (Phase C last item)** — N6 v1 shipped same day.
 - One suite: `Godot_v4.7.2-stable_win64_console.exe --headless --path . -s tests/_test_X.gd`
   (`run_test.bat <name>` also runs a suite but windowed, and defaults to a capture script).
 - Full sweep: run every `tests/_test_*.gd` headless, skip `_test_driver.gd` (probe) —
-  61 suites + `_test_driver` probe (62 files), ~2 min total; verify docs: ROADMAP §4.
+  64 suites + `_test_driver` probe (65 files), ~2 min total; verify docs: ROADMAP §4.
 - **Sweep script rules (learned the hard way, 2026-12-14):** always pass `--headless` AND
   skip `tests/_test_driver.gd` (a probe with no pass/fail checks). Non-headless runs open
   windowed Vulkan games whose real frame pacing breaks timing-sensitive checks (e.g.

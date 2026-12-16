@@ -3119,12 +3119,12 @@ func spawn_enemy() -> void:
 # B12: the archetype list lives in spawn_director.gd; aliased here.
 const SETPIECES := SpawnDirector.SETPIECES
 
-# B4 pool gates: clockwork's script leans on the level-4 unlocks (bulwark,
-# golem) and duel crowns a single elite (boss archetypes roam from L15, but
-# the ELITE form is safe from L3), so both stay out of the roll until then.
-# essence_rain needs no gate - the director itself is silent below L2 and its
-# script only uses L1+ fodder. last_setpiece keeps any archetype from firing
-# back-to-back.
+# B4 pool gates: clockwork and #18 cache_vault lean on the level-4 unlocks
+# (bulwark, golem) and duel crowns a single elite (boss archetypes roam from
+# L15, but the ELITE form is safe from L3), so they stay out of the roll until
+# then. essence_rain, ambush_warp and mini_rush need no gate - the director
+# itself is silent below L2 and their scripts only use L1/L2 fodder.
+# last_setpiece keeps any archetype from firing back-to-back.
 func _setpiece_pool() -> Array:
 	# B12: pool gates + never-twice guard live in spawn_director.gd.
 	return _dir().setpiece_pool(level, last_setpiece)
@@ -3167,6 +3167,16 @@ func _setpiece_spawn(kind: String, x: float, y: float) -> void:
 		var e2 = enemies[enemies.size() - 1]
 		if e2.get("shard_base") != null:
 			e2.shard_base = int(e2.shard_base) * 2
+	# #18 ambush warp's tell: a violet flash at every landing point
+	if setpiece == "ambush_warp" and enemies.size() > 0:
+		var wpos: Vector2 = enemies[enemies.size() - 1].position
+		spawn_ring(wpos, Color(0.7, 0.55, 1.0), 9.0)
+		spawn_sparks(wpos, Color(0.85, 0.75, 1.0), 4)
+	# #18 cache vault's payday: the bulwark doors and golem core always drop
+	if setpiece == "cache_vault" and (kind == "bulwark" or kind == "golem") and enemies.size() > 0:
+		var e3 = enemies[enemies.size() - 1]
+		if e3.get("drop_chance") != null:
+			e3.drop_chance = 1.0
 
 func _step_director() -> void:
 	if setpiece != "":
@@ -4244,6 +4254,19 @@ func step_game() -> void:
 					if b.type != "charge":
 						hit = true
 					break
+		# enemy shots are shootable: a player bolt that sweeps into a hostile shot
+		# pops it. Charge and piercing bolts keep flying; normal bolts stop.
+		for eb in enemy_bullets.duplicate():
+			var ebcp := Geometry2D.get_closest_point_to_segment(eb.position, prev, b.position)
+			if ebcp.distance_to(eb.position) < 16.0:
+				eb.queue_free()
+				enemy_bullets.erase(eb)
+				play_sound("hit")
+				spawn_sparks(eb.position, Color(1.0, 0.55, 0.65), 4)
+				spawn_ring(eb.position, Color(1.0, 0.45, 0.55), 4.0)
+				if b.type != "charge" and not b.pierce:
+					hit = true
+				break
 		for e in enemies:
 			# P2: enemies with hit_radius() are swept-tested along the flight
 			# segment; enemies without it (walls: banded cell-grid hitbox) keep

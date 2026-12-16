@@ -12,7 +12,8 @@ extends RefCounted
 
 var game  # main
 
-const SETPIECES := ["wall_gauntlet", "swarm", "nova_storm", "pincer", "clockwork", "essence_rain", "duel"]
+const SETPIECES := ["wall_gauntlet", "swarm", "nova_storm", "pincer", "clockwork", "essence_rain", "duel",
+	"ambush_warp", "mini_rush", "cache_vault"]
 
 # Banner copy per set-piece archetype: {title, sub, col}.
 const BANNERS := {
@@ -23,6 +24,9 @@ const BANNERS := {
 	"clockwork":     {"title": "CLOCKWORK",     "sub": "BREAK THE RING - RIDE THE TICKS", "col": Color(0.95, 0.78, 0.4)},
 	"essence_rain":  {"title": "ESSENCE RAIN",  "sub": "EVERY KILL PAYS DOUBLE", "col": Color(1.0, 0.85, 0.35)},
 	"duel":          {"title": "DUEL",          "sub": "ONE TRUE CHALLENGER - READ AND PUNISH", "col": Color(0.92, 0.92, 1.0)},
+	"ambush_warp":   {"title": "AMBUSH WARP",   "sub": "THEY WARP IN - SURROUND AND STRIKE", "col": Color(0.7, 0.55, 1.0)},
+	"mini_rush":     {"title": "MINI RUSH",     "sub": "FAST CONTACT - CLEAR THE STREAM", "col": Color(1.0, 0.6, 0.25)},
+	"cache_vault":   {"title": "CACHE VAULT",   "sub": "CRACK THE VAULT - CLAIM THE CACHE", "col": Color(0.4, 1.0, 0.85)},
 }
 
 # Ambient spawn table for a level: [kind, weight] rows gated by unlock level,
@@ -76,12 +80,12 @@ func ambient_pool(level: int) -> Array:
 				e[1] = float(e[1]) * float(bias[e[0]])
 	return pool
 
-# Rollable set-pieces at a level: pool gates (clockwork leans on the L4
-# unlocks, duel crowns an elite) and the never-twice-in-a-row guard.
+# Rollable set-pieces at a level: pool gates (clockwork and cache_vault lean
+# on the L4 unlocks, duel crowns an elite) and the never-twice-in-a-row guard.
 func setpiece_pool(level: int, last: String) -> Array:
 	var pool: Array = []
 	for k in SETPIECES:
-		if k == "clockwork" and level < 4:
+		if (k == "clockwork" or k == "cache_vault") and level < 4:
 			continue
 		if k == "duel" and level < 3:
 			continue
@@ -234,4 +238,41 @@ func script(kind: String) -> Array:
 				s.append([340.0 + i * 8.0, "dart", -1.0, H * (0.7 - 0.2 * i)])
 			s.append([440.0, "bulwark", -1.0, -1.0])
 			s.append([540.0, "golem", -1.0, -1.0])
+		"ambush_warp":
+			# #18: two warp rings flash in INSIDE the arena around the core
+			# (skitters first, then darts), then chasers close the trap.
+			var acx := W * 0.5
+			var acy := H * 0.5
+			for i in 4:
+				var aa0 := TAU * (float(i) + 0.5) / 4.0
+				s.append([0.0, "skitter", acx + cos(aa0) * 240.0, acy + sin(aa0) * 170.0])
+			for i in 4:
+				var aa1 := TAU * float(i) / 4.0
+				s.append([24.0, "dart", acx + cos(aa1) * 330.0, acy + sin(aa1) * 230.0])
+			for i in 3:
+				s.append([48.0 + i * 8.0, "chaser", acx + 120.0 + i * 36.0, H * (0.3 + 0.2 * i)])
+			s.append([96.0, "spinner", -1.0, -1.0])
+		"mini_rush":
+			# #18: a short, fast contact stream - 19 ships in ~2.3 s, then a
+			# spinner anchor. The breather that follows is the same tail.
+			for i in 6:
+				s.append([i * 5.0, "dart", -1.0, H * (0.12 + 0.15 * i)])
+			for i in 4:
+				s.append([34.0 + i * 5.0, "zigzagger", W + 40.0, H * (0.2 + 0.2 * i)])
+			for i in 5:
+				s.append([66.0 + i * 5.0, "chaser", W + 60.0 + i * 24.0, H * (0.18 + 0.16 * i)])
+			s.append([112.0, "spinner", -1.0, -1.0])
+			for i in 3:
+				s.append([124.0 + i * 6.0, "skitter", -1.0, H * (0.3 + 0.2 * i)])
+		"cache_vault":
+			# #18: a guarded cache - two bulwark doors and a golem core warp in
+			# at mid-field; their drops are guaranteed (main._setpiece_spawn).
+			s.append([0.0, "bulwark", W * 0.62, H * 0.34])
+			s.append([10.0, "bulwark", W * 0.62, H * 0.66])
+			s.append([30.0, "golem", W * 0.56, H * 0.5])
+			for i in 4:
+				s.append([50.0 + i * 8.0, "chaser", W + 50.0 + i * 24.0, H * (0.18 + 0.21 * i)])
+			for i in 3:
+				s.append([90.0 + i * 8.0, "dart", -1.0, H * (0.25 + 0.25 * i)])
+			s.append([150.0, "spinner", -1.0, -1.0])
 	return s

@@ -19,7 +19,7 @@ handoffs and earlier roadmap versions live in `docs/HISTORY.md` (history digs on
 | 2 | Save/load/autosave (3 slots + autosave) | `meta.gd` | 🟢 | **B7**: `SAVE_VER` stamping, `_migrate()` chain, too-new refusal (no half-loads), corruption messaging |
 | 3 | Key/mouse remapping | `controls.gd`, `keybinds.json` | 🟢 | R7: 17-action table, capture mode, conflict auto-swap, slot-based secondary binds (TAB/wheel/ADD NEW/RMB-clear) |
 | 4 | Settings (graphics + audio) | `main.gd`, settings.json | 🟢 | bloom/shake/particles/nebula/FPS-limit/fullscreen + **B2 volume sliders** (master/music/sfx, quadratic taper `_vol_db()`, wraps to mute, persisted) |
-| 5 | Headless test harnesses | `tests/` | 🟢 | 61 `-s` suites + `_test_driver.gd` probe (62 files) + windowed capture scripts; full sweep ~2 min; known rare flake: `_test_shield` deflect |
+| 5 | Headless test harnesses | `tests/` | 🟢 | 64 `-s` suites + `_test_driver.gd` probe (65 files) + windowed capture scripts; full sweep ~2 min; known rare flake: `_test_shield` deflect |
 
 ### Tier 1 — Player & core combat (9)
 | # | System | Files | State | Notes |
@@ -40,8 +40,8 @@ handoffs and earlier roadmap versions live in `docs/HISTORY.md` (history digs on
 | 15 | Enemy archetypes ×10 | legacy kind scripts + `orbiter.gd`/`sniper.gd`/`splitter.gd`/`splinter.gd`/`decoy.gd` | 🟢 | **B3 (2026-12-13)**: orbiter (orbit/spiral, L3+ w2.0), sniper (telegraph shots, L4+ w1.5), splitter→3 splinter fragments (L5+ w1.0), decoy (3 fake shards, L4+ w1.5); level gates + weights in `ambient_pool()` |
 | 16 | Bosses ×8 (3 phases × 4 patterns) | `boss_base.gd`, `boss_*.gd` | 🟢 | R8: 3 legacy + hydra/titan/prism/choir/monolith; fuel drops; `_test_r8_bosses.gd` |
 | 17 | Wave/spawn director + boss cadence | `main.gd`, `background.gd` | 🟢 | escort rule, double-boss ~stage 10; **L1**: `REGION_BIAS` 0.7–1.45× ambient-pool multipliers per region (locked kinds unaffected); `_sync_region()` shared by primary+duo boss paths |
-| 18 | Set-piece vocabulary ×7 | `main.gd` (`_setpiece_script`/`_setpiece_pool`) | 🟢 | **B4+B4b**: pincer, clockwork (L4+ gated), essence rain (2× shards), duel (solo elite challenger); tempo: post-piece cooldown shrinks 60 steps/level past L2 (floor ≈13 s) |
-| 19 | Enemy bullets | `enemy_bullet.gd` | 🟢 | — |
+| 18 | Set-piece vocabulary ×10 | `spawn_director.gd`, `main.gd` | 🟢 | **B4+B4b**: pincer, clockwork (L4+ gated), essence rain (2× shards), duel (solo elite challenger); tempo: post-piece cooldown shrinks 60 steps/level past L2 (floor ≈13 s). **#18 (2026-12-16)**: +`ambush_warp` (two interior warp rings + chaser pincer, violet landing flash), +`mini_rush` (19 fast ships in 136 frames), +`cache_vault` (L4+; bulwark doors + golem core always drop) |
+| 19 | Enemy bullets | `enemy_bullet.gd` | 🟢 | **2026-12-16**: enemy shots are shootable — a player bolt that sweeps into one pops it (charge/pierce bolts keep flying; `_test_shootbullets.gd`) |
 
 ### Tier 3 — Economy & progression (5)
 | # | System | Files | State | Notes |
@@ -93,7 +93,7 @@ Enhancements are tagged **[E = effort S/M/L · I = impact H/M/L]**; ★ = quick 
 | 2 | Save/load + migration | M | rotating backup slot (last-good copy) [S·M]★ · corruption diff report on load [M·L] |
 | 3 | Remapping / controls | M | gamepad bind pass [M·H]★ · input-profile presets (kbd / mouse+kb / pad) [M·M] |
 | 4 | Settings (graphics+audio) | M (UI lives in main.gd) | extract settings UI into its own script (debt that unblocks #30) [M·M] · remember per-monitor fullscreen bounds [S·L] |
-| 5 | Test harnesses (61 suites + probe) | S | single runner script w/ per-suite timeout + summary line [S·M] · capture-harness registry doc [S·S] |
+| 5 | Test harnesses (63 suites + probe) | S | single runner script w/ per-suite timeout + summary line [S·M] · capture-harness registry doc [S·S] |
 
 ### Tier 1 — Player & core combat
 | # | System | Cx | Enhancements [E·I] |
@@ -114,7 +114,7 @@ Enhancements are tagged **[E = effort S/M/L · I = impact H/M/L]**; ★ = quick 
 | 15 | Enemy archetypes ×10 | **S each** (70–135 L scripts, proven G4.1 pattern) | new archetypes: zigzagger / miner (lays mines) / shield-bearer [S·H]★ each · elite tinted variants w/ affix [M·H] |
 | 16 | Bosses ×8 | M each (boss_base 311 + ~120/script) | NG+ boss affixes [M·H]★ · death cinematic beat (0.3 s slow-mo + shard burst) [S·M] · name-card on entrance [S·M] |
 | 17 | Wave director | M (spawn_director 201 + main glue) | soft dynamic difficulty band (rubber-banding) [M·M] · pacing debug overlay [S·L] |
-| 18 | Set pieces ×7 | S–M (table-driven rows) | new pieces: ambush-warp / mini-rush / cache-vault [S·M–H]★ each |
+| 18 | Set pieces ×10 | S–M (table-driven rows) | ~~new pieces: ambush-warp / mini-rush / cache-vault~~ **DONE (2026-12-16)**: `ambush_warp` (L2+, interior warp rings + violet flash), `mini_rush` (L2+, short fast stream), `cache_vault` (L4+, guaranteed drops from bulwark doors + golem core); `_test_setpieces.gd` |
 | 19 | Enemy bullets | S | reflectable bullets (pairs #8 parry) [M·H] · Hyper density patterns [M·M] |
 
 ### Tier 3 — Economy & progression
@@ -159,7 +159,7 @@ Enhancements are tagged **[E = effort S/M/L · I = impact H/M/L]**; ★ = quick 
 4. ~~**#12 level-up choice card**~~ — **DONE v1** (2026-12-15): pause + pick 1 of 3 run buffs (power/swift/aegis/chrono/stamina/vital; stack, per-run, rides saves; `_test_levelup.gd`, sweep 61/61) [M·H]
 5. ~~**#24 overclock sink**~~ — **DONE** (2026-12-16): Overclock tokens bought in ARSENAL, armed + spent at next run start, stacking difficulty mults for +essence gain (closes the open-economy loop); `_test_overclock.gd`, sweep 62/62 [M·H]
 6. **#37 tutorial polish batch** — toggle row **DONE** (first-card question + title row, deb8eb9/6d8fbb4); remaining: slide/fade anims, hint counter, re-read screen, re-trigger, pacing, keycap glyphs [S·M each]
-7. **#18 set pieces ×3** — table-driven, S each [S·M–H]
+7. ~~**#18 set pieces ×3**~~ — **DONE** (2026-12-16): `ambush_warp`, `mini_rush`, `cache_vault` added to `spawn_director.gd` tables/pool + `main._setpiece_spawn` hooks (warp ring flash, guaranteed vault drops); `_test_setpieces.gd`, sweep 63/63 [S·M–H]
 8. **#3+#6 gamepad** — one pass through Controls unlocks pad play [M·H]
 9. **#16 boss affixes (NG+)** — replayability, rides B6 [M·H]
 10. **#2 backup save slot** — cheap insurance for the save system [S·M]
@@ -223,13 +223,14 @@ answer them at implementation time, not now.
   dialogs — `_test_lint` enforces); `diff_name()` is UPPERCASE (never loop-compare against a
   lowercase literal — infinite silent hang); untyped array elements break `var d :=`.
 - **Still owed to the user:** N1(b) region-0 score A/B listen + windowed look at the new #12
-  level-up choice card and the #24 ARSENAL OVERCLOCK TOKEN row / in-flight OC×N tag.
+  level-up choice card, the #24 ARSENAL OVERCLOCK TOKEN row / in-flight OC×N tag, and the #18
+  set pieces in flight (banners, warp flash, vault drops that are guaranteed).
 - **Windowed visual pass — DONE 2026-12-15 (user signed off):** parry window, B15 kinds, N10
   rings, N5 deaths, N4 deck slide + skins, N2 crowns, N9 hulls in flight, N8b sigil cores,
   nuke white-flash feel, tutorial question-card sizing.
 - **Open backlog after that:** deferred N-item v2s (per-hull stats, N2 feeding
   trigger/crown rig, N3 crystal+ion sky families, N4 new texture families); §3 walk items
-  #18/#gamepad/#16-affixes/#2-backup-slot; #37 tutorial polish remainder; D2 playtest
+  #gamepad/#16-affixes/#2-backup-slot; #37 tutorial polish remainder; D2 playtest
   sign-off; G4 full 3-D conversion (parked-long).
 
 ## 4. Verify — how testing is done (read before writing any test)
