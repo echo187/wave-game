@@ -312,4 +312,3 @@ func _draw_stars(t: float) -> void:
 			draw_circle(Vector2(px, py), size * 3.2, glow)
 			# (G2.0: sparkle cross-lines removed - halo only)
 		draw_circle(Vector2(px, py), size, col)
-
