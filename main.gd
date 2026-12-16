@@ -157,6 +157,7 @@ var autosave_t := 0.0
 # for R1's shield projection (R2 removed the old chrono mirror) ---
 var mouse_screen := Vector2.ZERO   # cursor in window coordinates (for the HUD crosshair)
 var mouse_aim := false             # engaged once the mouse moves during a run
+var joy_axes := {}                 # gamepad pass: axis -> -1/0/1 edge latch
 var mouse_seen := false            # any mouse motion at all (enables cursor hiding)
 var mouse_idle := 99.0             # seconds since last mouse activity
 var mouse_mode_cur := Input.MOUSE_MODE_VISIBLE  # cached Input.mouse_mode (R6)
@@ -1263,7 +1264,9 @@ func _open_levelup() -> void:
 	play_sound("pickup")
 
 func _handle_levelup_input(kc: int) -> void:
-	var acts := Controls.actions_for_key(kc)
+	_handle_levelup_acts(Controls.actions_for_key(kc))
+
+func _handle_levelup_acts(acts: Array) -> void:
 	var n := maxi(1, levelup_choices.size())
 	if acts.has("move_left") or acts.has("move_up"):
 		levelup_index = (levelup_index + n - 1) % n
@@ -1395,11 +1398,37 @@ func _unhandled_input(event: InputEvent) -> void:
 				var mb := event as InputEventMouseButton
 				if mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT:
 					_tut_ask(mb.position.x < float(Game.WIDTH) / 2.0)
+			elif event is InputEventJoypadButton:
+				var jb := event as InputEventJoypadButton
+				if jb.pressed:
+					var jacts := Controls.actions_for_joy_button(jb.button_index)
+					if jacts.has("move_left") or jacts.has("back"):
+						_tut_ask(false)
+					elif jacts.has("move_right") or jacts.has("confirm"):
+						_tut_ask(true)
+			elif event is InputEventJoypadMotion:
+				var jm := event as InputEventJoypadMotion
+				var jp := _joy_axis_update(jm.axis, jm.axis_value)
+				if jp[1] != 0 and jp[1] != jp[0]:
+					var jacts2 := Controls.actions_for_axis(jm.axis, jp[1])
+					if jacts2.has("move_left") or jacts2.has("back"):
+						_tut_ask(false)
+					elif jacts2.has("move_right") or jacts2.has("confirm"):
+						_tut_ask(true)
 			get_viewport().set_input_as_handled()
 			return
 		if event is InputEventKey:
 			var k := event as InputEventKey
 			if k.pressed and not k.echo and Time.get_ticks_msec() - tut_at > 800:
+				tut_show = ""
+		elif event is InputEventJoypadButton:
+			var jb2 := event as InputEventJoypadButton
+			if jb2.pressed and Time.get_ticks_msec() - tut_at > 800:
+				tut_show = ""
+		elif event is InputEventJoypadMotion:
+			var jm2 := event as InputEventJoypadMotion
+			var jp2 := _joy_axis_update(jm2.axis, jm2.axis_value)
+			if jp2[1] != 0 and jp2[1] != jp2[0] and Time.get_ticks_msec() - tut_at > 800:
 				tut_show = ""
 		get_viewport().set_input_as_handled()
 		return
@@ -1441,14 +1470,41 @@ func _unhandled_input(event: InputEvent) -> void:
 			return
 		_mouse_button(event as InputEventMouseButton)
 		return
+	# gamepad pass (#3+#6): pad buttons and stick/trigger axes enter the same
+	# acts dispatch the keys use. CONTROLS capture takes them as new binds.
+	if event is InputEventJoypadButton:
+		var jb := event as InputEventJoypadButton
+		if state == "settings" and ctrl_capture:
+			if jb.pressed:
+				_capture_binding({"kind": Controls.K_PAD, "code": jb.button_index})
+			return
+		_dispatch_acts(Controls.actions_for_joy_button(jb.button_index), jb.pressed, not jb.pressed)
+		return
+	if event is InputEventJoypadMotion:
+		var jm := event as InputEventJoypadMotion
+		var jp := _joy_axis_update(jm.axis, jm.axis_value)
+		var prev_dir: int = jp[0]
+		var ndir: int = jp[1]
+		if ndir == prev_dir:
+			return
+		if state == "settings" and ctrl_capture:
+			if ndir != 0:
+				_capture_binding({"kind": Controls.K_AXIS, "code": jm.axis, "dir": ndir})
+			return
+		if prev_dir != 0:
+			var rel := Controls.actions_for_axis(jm.axis, prev_dir)
+			if not rel.is_empty():
+				_dispatch_acts(rel, false, true)
+		if ndir != 0:
+			var prs := Controls.actions_for_axis(jm.axis, ndir)
+			if not prs.is_empty():
+				_dispatch_acts(prs, true, false)
+		return
 	if not (event is InputEventKey):
 		return
 	var kc: int = (event as InputEventKey).keycode
 	var pressed: bool = event.pressed and not event.echo
 	var released: bool = not event.pressed and not event.echo
-	if pressed and Controls.actions_for_key(kc).has("fullscreen"):
-		toggle_fullscreen()
-		return
 	# R7: while the CONTROLS page is capturing, raw key presses are binds
 	# (presses only - a release must not re-run the capture)
 	if state == "settings" and ctrl_capture:
@@ -1459,22 +1515,29 @@ func _unhandled_input(event: InputEvent) -> void:
 			else:
 				_capture_key(kc)
 		return
-	var acts := Controls.actions_for_key(kc)
+	_dispatch_acts(Controls.actions_for_key(kc), pressed, released)
+
+# Shared input dispatch: keys, mouse-mirrored acts and gamepad acts all land
+# here. `pressed` / `released` are edge flags for the hold-to-charge actions.
+func _dispatch_acts(acts: Array, pressed: bool, released: bool) -> void:
+	if pressed and acts.has("fullscreen"):
+		toggle_fullscreen()
+		return
 	if state == "levelup":
 		if pressed and Time.get_ticks_msec() - levelup_at > LEVELUP_GRACE_MS:
-			_handle_levelup_input(kc)
+			_handle_levelup_acts(acts)
 		return
 	if state == "settings":
 		if pressed:
-			_handle_settings_input(kc)
+			_handle_settings_acts(acts)
 		return
 	if state == "paused":
 		if pressed:
-			_handle_pause_input(kc)
+			_handle_pause_acts(acts)
 		return
 	if state == "menu" or state == "hangar":
 		if pressed:
-			_handle_hangar_input(kc)
+			_handle_hangar_acts(acts)
 		return
 	if state == "gameover":
 		if pressed:
@@ -1564,6 +1627,18 @@ func _unhandled_input(event: InputEvent) -> void:
 # hangar sub-window, not here.
 func pause_options() -> Array:
 	return ["resume", "save", "load", "new_game", "ascend", "options"]
+
+# Gamepad axis edge latch: returns [previous_dir, new_dir], each -1/0/1.
+func _joy_axis_update(axis: int, value: float) -> Array:
+	var dir := 0
+	if value >= Controls.PAD_DEADZONE:
+		dir = 1
+	elif value <= -Controls.PAD_DEADZONE:
+		dir = -1
+	var prev: int = int(joy_axes.get(axis, 0))
+	if prev != dir:
+		joy_axes[axis] = dir
+	return [prev, dir]
 
 func _handle_pause_input(kc: int) -> void:
 	_handle_pause_acts(Controls.actions_for_key(kc))
@@ -1840,15 +1915,7 @@ func _capture_key(kc: int) -> void:
 		ctrl_msg = ""
 		play_sound("pickup")
 		return
-	var action: String = Controls.PAGE[ctrl_index][0]
-	if Controls.rebind_at(action, ctrl_slot, {"kind": Controls.K_KEY, "code": kc}):
-		ctrl_capture = false
-		ctrl_slot = 0
-		ctrl_msg = ""
-		play_sound("buy")
-	else:
-		ctrl_msg = "ALREADY BOUND ELSEWHERE - PICK ANOTHER KEY"
-		play_sound("denied")
+	_capture_binding({"kind": Controls.K_KEY, "code": kc})
 
 func _capture_button(btn: int) -> void:
 	var action: String = Controls.PAGE[ctrl_index][0]
@@ -1865,13 +1932,19 @@ func _capture_button(btn: int) -> void:
 			ctrl_msg = "NOTHING IN THAT SLOT"
 			play_sound("denied")
 		return
-	if Controls.rebind_at(action, ctrl_slot, {"kind": Controls.K_MOUSE, "code": btn}):
+	_capture_binding({"kind": Controls.K_MOUSE, "code": btn})
+
+# Shared bind tail for keys, mouse buttons and gamepad inputs (pad buttons +
+# axis directions). ESC cancels a capture, RMB clears a slot.
+func _capture_binding(binding: Dictionary) -> void:
+	var action: String = Controls.PAGE[ctrl_index][0]
+	if Controls.rebind_at(action, ctrl_slot, binding):
 		ctrl_capture = false
 		ctrl_slot = 0
 		ctrl_msg = ""
 		play_sound("buy")
 	else:
-		ctrl_msg = "ALREADY BOUND ELSEWHERE - PICK ANOTHER BUTTON"
+		ctrl_msg = "ALREADY BOUND ELSEWHERE - PICK ANOTHER INPUT"
 		play_sound("denied")
 
 # R6: cycle the capture target slot: 0..binds_count, where binds_count
@@ -2251,6 +2324,8 @@ func _handle_slot_acts(acts: Array) -> void:
 				if ok:
 					play_sound("level_up")
 					sync_region(true)
+					if Meta.last_load_used_backup:
+						show_toast("SAVE WAS CORRUPTED - RESTORED THE LAST-GOOD BACKUP", Color(1.0, 0.85, 0.35), 3.0)
 				else:
 					play_sound("denied")
 					# B7: say WHY (newer-version refusal, corrupt file, ...) if Meta has a line for it
@@ -2668,6 +2743,7 @@ func start_game() -> void:
 	tut_at = Time.get_ticks_msec()
 	mouse_aim = false
 	mouse_idle = MOUSE_AIM_IDLE
+	joy_axes.clear()
 	lmb_held = false
 	rmb_held = false
 	# R5c: a fresh run never inherits a wound secondary charge or a regen tick
@@ -2945,6 +3021,13 @@ func _make_boss(idx: int) -> Node2D:
 			return BOSS_CHOIR.new()
 		_:
 			return BOSS_MONOLITH.new()
+
+# #16: boss name with its NG+ affix tag: "HYDRA [FRENZY · ARMORED]".
+func _boss_title(b) -> String:
+	var s: String = str(b.boss_name)
+	if b.affixes.size() > 0:
+		s += " [" + b.affix_names() + "]"
+	return s
 
 func _shoot_default(a: float) -> void:
 	var lvl: int = player.weapon_level
@@ -4173,6 +4256,12 @@ func step_game() -> void:
 			boss2.setup(player.level)
 			boss2.hp = int(ceil(float(boss2.hp) * Game.total_mult("enemy_hp")))
 			boss2.max_hp = boss2.hp
+		# #16 NG+ boss affixes: rolled after setup + hp scaling (VITAL folds in
+		# on top of the NG+ hp mult). NG+0 rolls nothing.
+		if Game.ng_plus > 0:
+			boss.apply_affixes(Game.roll_boss_affixes(Game.ng_plus))
+			if boss2 != null:
+				boss2.apply_affixes(Game.roll_boss_affixes(Game.ng_plus))
 		# The field empties smoothly: everything on screen is handed to the
 		# dispersing list (glide right + fade) instead of vanishing on the frame
 		# the banner hits. They leave the enemies list now, so nothing targets
@@ -4183,9 +4272,9 @@ func step_game() -> void:
 		play_sound("level_up")
 		start_boss_music(lead_idx + 1)
 		# boss entrance: warning + screen darkens + shake
-		var boss_title: String = boss.boss_name + " APPROACHING"
+		var boss_title: String = _boss_title(boss) + " APPROACHING"
 		if boss2 != null:
-			boss_title = boss.boss_name + " & " + boss2.boss_name + " APPROACHING"
+			boss_title = _boss_title(boss) + " & " + _boss_title(boss2) + " APPROACHING"
 		show_banner("WARNING", boss_title, Color(1.0, 0.3, 0.35), 2.4, true)
 		if world3d != null:
 			world3d.pulse_stars(0.6)

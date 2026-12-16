@@ -33,7 +33,7 @@ func _snapshot_all() -> void:
 	if d == null:
 		return
 	for fn in d.get_files():
-		if fn.ends_with(".save"):
+		if fn.ends_with(".save") or fn.ends_with(".bak"):
 			var fr := FileAccess.open("user://" + fn, FileAccess.READ)
 			backups.append(["user://" + fn, fr.get_as_text()])
 			fr.close()
@@ -45,7 +45,7 @@ func restore_all() -> void:
 	var d := DirAccess.open("user://")
 	if d:
 		for fn in d.get_files():
-			if fn.ends_with(".save"):
+			if fn.ends_with(".save") or fn.ends_with(".bak"):
 				d.remove(fn)
 	for pair in backups:
 		_write(pair[0], pair[1])

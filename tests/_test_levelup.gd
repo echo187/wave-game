@@ -16,7 +16,10 @@ var frozen_tick := -1
 var frozen_warp := 0.0
 const SAVE_FILES := ["save_1.save", "save_2.save", "save_3.save",
 	"autosave_1.save", "autosave_2.save", "autosave_3.save", "autosave_4.save",
-	"highscore.save"]
+	"highscore.save",
+	"save_1.save.bak", "save_2.save.bak", "save_3.save.bak",
+	"autosave_1.save.bak", "autosave_2.save.bak", "autosave_3.save.bak", "autosave_4.save.bak",
+	"highscore.save.bak"]
 
 func check(label: String, got, want) -> void:
 	var ok := str(got) == str(want)

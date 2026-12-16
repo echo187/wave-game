@@ -112,6 +112,15 @@ func striker() -> void:
 
 func skitter() -> void:
 	clear_enemies()
+	# clear the striker test's leftover shots: an enemy shot sitting on the lane
+	# can pop the dodging bullet (player bolts destroy enemy shots) or collide
+	# with it, which made this check flaky ~2/5 runs.
+	for eb in main.enemy_bullets.duplicate():
+		eb.queue_free()
+	main.enemy_bullets.clear()
+	for bb in main.bullets.duplicate():
+		bb.queue_free()
+	main.bullets.clear()
 	main._spawn_of("skitter")
 	var hk = last_of("hex_skitter.gd")
 	check("skitter spawned", hk != null, true)

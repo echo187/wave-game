@@ -33,8 +33,10 @@ func _initialize() -> void:
 	var names := []
 	for slot in range(1, 4):
 		names.append("save_%d.save" % slot)
+		names.append("save_%d.save.bak" % slot)
 	for lane in range(1, 5):
 		names.append("autosave_%d.save" % lane)
+		names.append("autosave_%d.save.bak" % lane)
 	var d := DirAccess.open("user://")
 	for n in names:
 		var pth: String = "user://" + n
@@ -62,12 +64,9 @@ func restore_all() -> void:
 	var d := DirAccess.open("user://")
 	if d == null:
 		return
-	for slot in range(1, 4):
-		if d.file_exists("save_%d.save" % slot):
-			d.remove("save_%d.save" % slot)
-	for lane in range(1, 5):
-		if d.file_exists("autosave_%d.save" % lane):
-			d.remove("autosave_%d.save" % lane)
+	for fn in d.get_files():
+		if fn.ends_with(".save") or fn.ends_with(".bak"):
+			d.remove(fn)
 	for e in backup:
 		var fw := FileAccess.open(e[0], FileAccess.WRITE)
 		if fw:

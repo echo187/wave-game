@@ -1132,7 +1132,7 @@ func _draw_menu_slots(is_load: bool) -> void:
 		elif empty:
 			detail = "(empty)"
 		else:
-			detail = "LV %d   SCORE %d   -   %s" % [summary["level"], summary["score"], _time_ago(summary["timestamp"])]
+			detail = "LV %d   SCORE %d   -   %s%s" % [summary["level"], summary["score"], _time_ago(summary["timestamp"]), "   (BACKUP)" if summary.get("backup", false) else ""]
 		draw_string(f, Vector2(560.0 + indent, y - 2.0), detail, HORIZONTAL_ALIGNMENT_LEFT, 380, 13, Color(0.6, 0.7, 0.85))
 		y += row_h
 	var c := Color(1.0, 1.0, 1.0)
@@ -1346,7 +1346,10 @@ func _draw_game() -> void:
 	# --- boss bar (top centre, gold treatment) ---
 	if game.boss:
 		var bf := clampf(float(game.boss.hp) / float(game.boss.max_hp), 0.0, 1.0)
-		_gc(f, w / 2.0, 44.0, game.boss.boss_name, 18, Color(1.0, 0.55, 0.4), gold)
+		var bname: String = str(game.boss.boss_name)
+		if game.boss.affixes.size() > 0:
+			bname += "  [" + game.boss.affix_names() + "]"   # #16 NG+ affix tag
+		_gc(f, w / 2.0, 44.0, bname, 18, Color(1.0, 0.55, 0.4), gold)
 		var bcol := Color(1.0, 0.0, 1.0).lerp(Color(1, 1, 0), 1.0 - bf)
 		_bar(w / 2.0 - 250.0, 54.0, 500.0, 6.0, bf, bcol)
 		_diamond(w / 2.0 - 258.0, 57.0, 4.0, bcol)
@@ -1354,7 +1357,10 @@ func _draw_game() -> void:
 	# duo fights: a second bar stacked under the primary one
 	if game.boss2:
 		var b2f := clampf(float(game.boss2.hp) / float(game.boss2.max_hp), 0.0, 1.0)
-		_gc(f, w / 2.0, 70.0, game.boss2.boss_name, 18, Color(1.0, 0.55, 0.4), gold)
+		var bname2: String = str(game.boss2.boss_name)
+		if game.boss2.affixes.size() > 0:
+			bname2 += "  [" + game.boss2.affix_names() + "]"
+		_gc(f, w / 2.0, 70.0, bname2, 18, Color(1.0, 0.55, 0.4), gold)
 		var b2col := Color(1.0, 0.0, 1.0).lerp(Color(1, 1, 0), 1.0 - b2f)
 		_bar(w / 2.0 - 250.0, 80.0, 500.0, 6.0, b2f, b2col)
 		_diamond(w / 2.0 - 258.0, 83.0, 4.0, b2col)
@@ -1421,7 +1427,7 @@ func _draw_settings() -> void:
 		["MUSIC VOLUME", "music bus level  -  +10% per press, wraps to mute"],
 		["SFX VOLUME", "sound-effects bus level  -  +10% per press, wraps to mute"],
 		["MASTER VOLUME", "everything, post-mix  -  +10% per press, wraps to mute"],
-		["CONTROLS", "rebind keys + mouse buttons  -  saved automatically"],
+		["CONTROLS", "rebind keys, mouse buttons + gamepad  -  saved automatically"],
 	]
 	var y := 232.0
 	# 10 rows no longer fit at 72px (would push the footer off the 720px screen),
@@ -1464,7 +1470,7 @@ func _draw_controls() -> void:
 	var title := Color(0.0, 1.0, 1.0)
 	title.a = pulse
 	_center(f, cx, 104.0, "C O N T R O L S", 36, title)
-	_center(f, cx, 134.0, "select an action to rebind  -  TAB / WHEEL cycles the binding slot  -  ESC cancels  -  RMB clears the slot", 14, Color(0.7, 0.75, 1.0))
+	_center(f, cx, 134.0, "select an action to rebind  -  keys, mouse buttons and gamepad inputs all bind  -  TAB / WHEEL cycles the slot  -  ESC cancels  -  RMB clears the slot", 14, Color(0.7, 0.75, 1.0))
 	var n := Controls.PAGE.size() + 1   # last row = RESTORE DEFAULTS
 	var col_x: Array[float] = [110.0, 670.0]
 	var y0 := 180.0

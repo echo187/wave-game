@@ -83,7 +83,8 @@ func run_tests() -> void:
 	# 2. defaults = today's bindings
 	check("move_up primary W", C.primary("move_up").get("code", -1), KEY_W)
 	check("boost SHIFT", C.primary("boost").get("code", -1), KEY_SHIFT)
-	check("chrono F only (R2)", str(C.binds["chrono"]), str([{"kind": "key", "code": KEY_F}]))
+	var chrono_mouse: Array = C.binds["chrono"].filter(func(b): return b.get("kind", "") == "mouse")
+	check("chrono F primary, no mouse (R2)", C.primary("chrono").get("code", -1) == KEY_F and chrono_mouse.is_empty(), true)
 	check("shield defaults to RMB (R1)", C.primary("shield").get("code", -1), MOUSE_BUTTON_RIGHT)
 	check("pause ESC primary", C.primary("pause").get("code", -1), KEY_ESCAPE)
 	# R5b: the equipped boss weapon fires on its own key — default E, and it
@@ -147,7 +148,8 @@ func run_tests() -> void:
 	fw1.close()
 	C2._load()
 	check("v1 migrate: chrono F kept", C2.primary("chrono").get("code", -1), KEY_F)
-	check("v1 migrate: RMB mirror dropped", C2.binds["chrono"].size(), 1)
+	var v1_mouse: Array = C2.binds["chrono"].filter(func(b): return b.get("kind", "") == "mouse")
+	check("v1 migrate: RMB mirror dropped", v1_mouse.size(), 0)
 	check("v1 migrate: other binds kept", C2.primary("move_up").get("code", -1), KEY_I)
 	# 8c. v2 -> v3 migration (R1): pre-RMB-claim files carry an empty shield;
 	#     it now takes the RMB default while everything else survives
@@ -182,9 +184,16 @@ func run_tests() -> void:
 	check("RMB clears targeted slot", C2.actions_for_key(KEY_I).has("move_up"), false)
 	check("slot clear keeps alternates", C2.primary("move_up").get("code", -1), KEY_UP)
 	check("capture cleared after clear", main.ctrl_capture, false)
+	# move_up keeps its gamepad alternates now; clear an action with one slot
+	var i_music := 0
+	for r in C.PAGE.size():
+		if C.PAGE[r][0] == "music":
+			i_music = r
+	main.ctrl_index = i_music
 	main.ctrl_capture = true
-	main._capture_button(MOUSE_BUTTON_RIGHT) # clear the last slot -> fully unbound
-	check("repeated clear reaches unbound", C2.is_bound("move_up"), false)
+	main.ctrl_slot = 0
+	main._capture_button(MOUSE_BUTTON_RIGHT) # clear the only slot -> fully unbound
+	check("repeated clear reaches unbound", C2.is_bound("music"), false)
 	check("capture cleared after second clear", main.ctrl_capture, false)
 	C2.restore_defaults()
 	# 10. the real input path honours remapped keys: feed actual key events

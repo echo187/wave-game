@@ -236,6 +236,39 @@ func ng_mult(ng: int, key: String) -> float:
 func can_ascend(level: int) -> bool:
 	return level >= NG_FROM_LEVEL and ng_plus < NG_MAX
 
+# --- #16 NG+ boss affixes: from NG+1 on every boss spawns with 1-3 affixes ---
+# Data-driven id -> {name, desc}; the effects live in the BossBase hooks
+# (attack_cd / telegraph wind-up / damage taken / max hp).
+const BOSS_AFFIXES := {
+	"frenzy":  {"name": "FRENZY",  "desc": "attacks come faster"},
+	"armored": {"name": "ARMORED", "desc": "takes 30% less damage"},
+	"vital":   {"name": "VITAL",   "desc": "more hp"},
+	"haste":   {"name": "HASTE",   "desc": "shorter wind-up"},
+}
+const BOSS_AFFIX_MAX := 3
+const AFFIX_FRENZY_CD := 0.78      # attack-pause multiplier
+const AFFIX_ARMORED_TAKEN := 0.7   # incoming-damage multiplier
+const AFFIX_VITAL_HP := 1.35       # max-hp multiplier
+const AFFIX_HASTE_WINDUP := 0.8    # telegraph-frames multiplier
+
+# Affix count per NG+ level: 0 at NG+0, 1 at NG+1..3, 2 at NG+4..6, 3 at NG+7+.
+func boss_affix_count(ng: int) -> int:
+	if ng <= 0:
+		return 0
+	return clampi(1 + (mini(ng, NG_MAX) - 1) / 3, 0, BOSS_AFFIX_MAX)
+
+# Pick `boss_affix_count(ng)` distinct affix ids. Pass a seeded RNG for a
+# deterministic roll; the default uses the global RNG.
+func roll_boss_affixes(ng: int, rng: RandomNumberGenerator = null) -> Array:
+	var n := boss_affix_count(ng)
+	var pool: Array = BOSS_AFFIXES.keys()
+	var out: Array = []
+	while out.size() < n and pool.size() > 0:
+		var i: int = (rng.randi() % pool.size()) if rng != null else (randi() % pool.size())
+		out.append(pool[i])
+		pool.remove_at(i)
+	return out
+
 # --- B6 (v7 T10): endless escalation. From ELITE_FROM_LEVEL on, ordinary
 # spawns may roll as an ELITE variant: ARMORED (2x hp) or CHAMPION (1.3x hp,
 # 25% faster). The chance climbs by ELITE_P_STEP per level

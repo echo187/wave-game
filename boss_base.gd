@@ -37,6 +37,7 @@ var current_pattern := ""
 var hit_flash := 0.0
 var dying_timer := 0   # counts DOWN from DEATH_FRAMES (all bosses, unified)
 var weapon_id := ""    # the weapon this boss drops (data-only hookup, R5b)
+var affixes: Array = []   # #16: NG+ affix ids (keys of Game.BOSS_AFFIXES)
 
 const DEATH_FRAMES := 60
 
@@ -91,6 +92,37 @@ func patterns_for(p: int) -> Array:
 # Frames between attacks once the boss is back in "fight".
 func post_attack_cd() -> int:
 	return maxi(40, 100 - phase * 15)
+
+# --- #16 NG+ affixes ----------------------------------------------------------
+func has_affix(id: String) -> bool:
+	return affixes.has(id)
+
+# Applied attack pause (post_attack_cd with the FRENZY affix folded in).
+func attack_cd() -> int:
+	var cd := post_attack_cd()
+	if affixes.has("frenzy"):
+		cd = int(ceil(float(cd) * Game.AFFIX_FRENZY_CD))
+	return cd
+
+# "FRENZY · ARMORED" (empty string when the boss has no affixes).
+func affix_names() -> String:
+	var parts: PackedStringArray = PackedStringArray()
+	for id in affixes:
+		if Game.BOSS_AFFIXES.has(id):
+			parts.append(str(Game.BOSS_AFFIXES[id]["name"]))
+	return " \u00b7 ".join(parts)
+
+# Apply an NG+ affix set (ids from Game.BOSS_AFFIXES; unknown ids and repeats
+# are dropped). VITAL multiplies the CURRENT max hp, so call this AFTER setup()
+# and the difficulty hp scaling. Each call replaces the previous set.
+func apply_affixes(ids: Array) -> void:
+	affixes = []
+	for id in ids:
+		if Game.BOSS_AFFIXES.has(id) and not affixes.has(id):
+			affixes.append(id)
+	if affixes.has("vital"):
+		hp = int(ceil(float(max_hp) * Game.AFFIX_VITAL_HP))
+		max_hp = hp
 
 # Behaviour: dispatch current_pattern to this boss's own _fire_* functions.
 func _execute_pattern(_target: Vector2) -> void:
@@ -164,7 +196,7 @@ func _enter_phase(p: int) -> void:
 	if enter_delay_fixed >= 0:
 		attack_timer = enter_delay_fixed
 	else:
-		attack_timer = post_attack_cd()
+		attack_timer = attack_cd()
 	var banner: Dictionary = phase_banner(p)
 	var g = game
 	if g:
@@ -206,19 +238,21 @@ func _update_fight(_target: Vector2) -> void:
 func _schedule_attack() -> void:
 	state = "telegraph"
 	telegraph_timer = 25 - phase * 3
+	if affixes.has("haste"):
+		telegraph_timer = int(ceil(float(telegraph_timer) * Game.AFFIX_HASTE_WINDUP))
 	var patterns: Array = patterns_for(phase)
 	if patterns.is_empty():
 		patterns = patterns_for(1)
 	if patterns.is_empty():
 		# nothing to fire — skip the wind-up instead of dead-locking
 		state = "fight"
-		attack_timer = post_attack_cd()
+		attack_timer = attack_cd()
 		return
 	current_pattern = str(patterns[randi() % patterns.size()])
 
 func _execute_attack(target: Vector2) -> void:
 	_execute_pattern(target)
-	attack_timer = post_attack_cd()
+	attack_timer = attack_cd()
 	var g = game
 	if g and g.has_method("play_sound"):
 		g.play_sound("shoot")
@@ -228,6 +262,8 @@ func _execute_attack(target: Vector2) -> void:
 func check_hit(b: Vector2, dmg: int = 1, wid: String = "") -> bool:
 	if b.distance_to(position) < radius:
 		var mult := 2.0 if wid == weapon_id else 1.0
+		if affixes.has("armored"):
+			mult *= Game.AFFIX_ARMORED_TAKEN
 		hp -= int(ceil(float(dmg) * mult))
 		hit_flash = 1.0
 		_check_phase()

@@ -22,11 +22,13 @@ func wipe_saves() -> void:
 	var d := DirAccess.open("user://")
 	if d == null:
 		return
-	var names := ["highscore.save"]
+	var names := ["highscore.save", "highscore.save.bak"]
 	for slot in range(1, 4):
 		names.append("save_%d.save" % slot)
+		names.append("save_%d.save.bak" % slot)
 	for lane in range(1, 5):
 		names.append("autosave_%d.save" % lane)
+		names.append("autosave_%d.save.bak" % lane)
 	for n in names:
 		if FileAccess.file_exists("user://" + n):
 			d.remove(n)
@@ -35,9 +37,12 @@ func snapshot_saves() -> void:
 	backup.clear()
 	for slot in range(1, 4):
 		_backup_one("user://save_%d.save" % slot)
+		_backup_one("user://save_%d.save.bak" % slot)
 	for lane in range(1, 5):
 		_backup_one("user://autosave_%d.save" % lane)
+		_backup_one("user://autosave_%d.save.bak" % lane)
 	_backup_one("user://highscore.save")
+	_backup_one("user://highscore.save.bak")
 
 func _backup_one(p: String) -> void:
 	if FileAccess.file_exists(p):

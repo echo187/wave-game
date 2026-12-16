@@ -16,15 +16,15 @@ handoffs and earlier roadmap versions live in `docs/HISTORY.md` (history digs on
 | # | System | Files | State | Notes |
 |---|---|---|---|---|
 | 1 | Autoloads (Game, Meta, Controls) | `project.godot` | 🟢 | R7 added Controls |
-| 2 | Save/load/autosave (3 slots + autosave) | `meta.gd` | 🟢 | **B7**: `SAVE_VER` stamping, `_migrate()` chain, too-new refusal (no half-loads), corruption messaging |
-| 3 | Key/mouse remapping | `controls.gd`, `keybinds.json` | 🟢 | R7: 17-action table, capture mode, conflict auto-swap, slot-based secondary binds (TAB/wheel/ADD NEW/RMB-clear) |
+| 2 | Save/load/autosave (3 slots + autosave) | `meta.gd` | 🟢 | **B7**: `SAVE_VER` stamping, `_migrate()` chain, too-new refusal (no half-loads), corruption messaging. **#2 (2026-12-16)**: last-good backup copy (`<file>.bak`, kept before overwriting a readable save); a corrupt main falls back to the backup (toast + `(BACKUP)` slot tag), too-new stays refused, delete removes both (`_test_savebackup.gd`) |
+| 3 | Key/mouse remapping | `controls.gd`, `keybinds.json` | 🟢 | R7: 17-action table, capture mode, conflict auto-swap, slot-based secondary binds (TAB/wheel/ADD NEW/RMB-clear). **#3+#6 (2026-12-16)**: gamepad bindings — `K_PAD` buttons + `K_AXIS` stick/trigger directions, pad defaults appended as alternates (stick move, RT fire, LT shield, A confirm/thruster, B back, START pause...), pad events in menus/cards/capture, keybinds v5 migration (`_test_gamepad.gd`) |
 | 4 | Settings (graphics + audio) | `main.gd`, settings.json | 🟢 | bloom/shake/particles/nebula/FPS-limit/fullscreen + **B2 volume sliders** (master/music/sfx, quadratic taper `_vol_db()`, wraps to mute, persisted) |
-| 5 | Headless test harnesses | `tests/` | 🟢 | 64 `-s` suites + `_test_driver.gd` probe (65 files) + windowed capture scripts; full sweep ~2 min; known rare flake: `_test_shield` deflect |
+| 5 | Headless test harnesses | `tests/` | 🟢 | 67 `-s` suites + `_test_driver.gd` probe (68 files) + windowed capture scripts; full sweep ~2 min; known rare flake: `_test_shield` deflect |
 
 ### Tier 1 — Player & core combat (9)
 | # | System | Files | State | Notes |
 |---|---|---|---|---|
-| 6 | Movement, dash, facing, afterimages | `player.gd` | 🟢 | remapped via Controls; sprint nearly free (backlog) |
+| 6 | Movement, dash, facing, afterimages | `player.gd` | 🟢 | remapped via Controls; gamepad left stick + d-pad move (#3+#6); sprint nearly free (backlog) |
 | 7 | Weapons: 4 fire modes + charge shot | `main.gd`, `projectile.gd` | 🟢 | R5a selector fix + fuel per weapon (R5b), 8 boss weapons, R6.5 charge FX |
 | 8 | Dual shields: AEGIS pips + DEFLECTOR | `player.gd`, `main.gd` | 🟢 | R1: aegis 3 / deflector 6, ±75° arc, hold-drain 0.45/s + burn-out |
 | 9 | Stamina / boost (SHIFT) | `player.gd` | 🟢 | — |
@@ -38,7 +38,7 @@ handoffs and earlier roadmap versions live in `docs/HISTORY.md` (history digs on
 | # | System | Files | State | Notes |
 |---|---|---|---|---|
 | 15 | Enemy archetypes ×10 | legacy kind scripts + `orbiter.gd`/`sniper.gd`/`splitter.gd`/`splinter.gd`/`decoy.gd` | 🟢 | **B3 (2026-12-13)**: orbiter (orbit/spiral, L3+ w2.0), sniper (telegraph shots, L4+ w1.5), splitter→3 splinter fragments (L5+ w1.0), decoy (3 fake shards, L4+ w1.5); level gates + weights in `ambient_pool()` |
-| 16 | Bosses ×8 (3 phases × 4 patterns) | `boss_base.gd`, `boss_*.gd` | 🟢 | R8: 3 legacy + hydra/titan/prism/choir/monolith; fuel drops; `_test_r8_bosses.gd` |
+| 16 | Bosses ×8 (3 phases × 4 patterns) | `boss_base.gd`, `boss_*.gd` | 🟢 | R8: 3 legacy + hydra/titan/prism/choir/monolith; fuel drops; `_test_r8_bosses.gd`. **#16 (2026-12-16)**: NG+ boss affixes — from NG+1 every spawned boss rolls 1–3 affixes (`Game.BOSS_AFFIXES`: FRENZY faster attacks, ARMORED −30% damage taken, VITAL +35% hp, HASTE shorter wind-up), shown in the entrance banner + boss bar (`_test_bossaffixes.gd`) |
 | 17 | Wave/spawn director + boss cadence | `main.gd`, `background.gd` | 🟢 | escort rule, double-boss ~stage 10; **L1**: `REGION_BIAS` 0.7–1.45× ambient-pool multipliers per region (locked kinds unaffected); `_sync_region()` shared by primary+duo boss paths |
 | 18 | Set-piece vocabulary ×10 | `spawn_director.gd`, `main.gd` | 🟢 | **B4+B4b**: pincer, clockwork (L4+ gated), essence rain (2× shards), duel (solo elite challenger); tempo: post-piece cooldown shrinks 60 steps/level past L2 (floor ≈13 s). **#18 (2026-12-16)**: +`ambush_warp` (two interior warp rings + chaser pincer, violet landing flash), +`mini_rush` (19 fast ships in 136 frames), +`cache_vault` (L4+; bulwark doors + golem core always drop) |
 | 19 | Enemy bullets | `enemy_bullet.gd` | 🟢 | **2026-12-16**: enemy shots are shootable — a player bolt that sweeps into one pops it (charge/pierce bolts keep flying; `_test_shootbullets.gd`) |
@@ -90,15 +90,15 @@ Enhancements are tagged **[E = effort S/M/L · I = impact H/M/L]**; ★ = quick 
 | # | System | Cx | Enhancements [E·I] |
 |---|---|---|---|
 | 1 | Autoloads | S (global) | save-watchdog / crash-safe restore [M·M] · autoload config validation at boot [S·S] |
-| 2 | Save/load + migration | M | rotating backup slot (last-good copy) [S·M]★ · corruption diff report on load [M·L] |
-| 3 | Remapping / controls | M | gamepad bind pass [M·H]★ · input-profile presets (kbd / mouse+kb / pad) [M·M] |
+| 2 | Save/load + migration | M | ~~rotating backup slot (last-good copy)~~ **DONE (2026-12-16)**: `.bak` copy before overwrite, corrupt-main fallback with toast + `(BACKUP)` tag, delete removes both (`_test_savebackup.gd`) · corruption diff report on load [M·L] |
+| 3 | Remapping / controls | M | ~~gamepad bind pass~~ **DONE v1 (2026-12-16)**: pad buttons + axis directions in Controls, default pad map, capture accepts pad, v5 migration (`_test_gamepad.gd`) · input-profile presets (kbd / mouse+kb / pad) [M·M] |
 | 4 | Settings (graphics+audio) | M (UI lives in main.gd) | extract settings UI into its own script (debt that unblocks #30) [M·M] · remember per-monitor fullscreen bounds [S·L] |
-| 5 | Test harnesses (63 suites + probe) | S | single runner script w/ per-suite timeout + summary line [S·M] · capture-harness registry doc [S·S] |
+| 5 | Test harnesses (67 suites + probe) | S | single runner script w/ per-suite timeout + summary line [S·M] · capture-harness registry doc [S·S] |
 
 ### Tier 1 — Player & core combat
 | # | System | Cx | Enhancements [E·I] |
 |---|---|---|---|
-| 6 | Movement / dash | M–H (core feel) | input buffering + coyote-time polish [S·M] · gamepad move (pairs #3) [M·H]★ · 8-way dash aim indicator [S·L] |
+| 6 | Movement / dash | M–H (core feel) | input buffering + coyote-time polish [S·M] · ~~gamepad move (pairs #3)~~ **DONE v1 (2026-12-16)**: left stick + d-pad on the existing Controls actions · 8-way dash aim indicator [S·L] |
 | 7 | Weapons (4 modes + charge) | H | weapon mastery XP per run [M·M] · alt-fire variants (burst/charge mods) [M·H] · per-weapon muzzle FX pass [S·M] |
 | 8 | Dual shields | M | **perfect-deflect parry**: deflect inside the flash window reflects enemy bullets [M·H]★ · shield-break slow-mo beat [S·M] |
 | 9 | Stamina | S | regen-rank meta upgrade (ties #22) [S·M] |
@@ -112,7 +112,7 @@ Enhancements are tagged **[E = effort S/M/L · I = impact H/M/L]**; ★ = quick 
 | # | System | Cx | Enhancements [E·I] |
 |---|---|---|---|
 | 15 | Enemy archetypes ×10 | **S each** (70–135 L scripts, proven G4.1 pattern) | new archetypes: zigzagger / miner (lays mines) / shield-bearer [S·H]★ each · elite tinted variants w/ affix [M·H] |
-| 16 | Bosses ×8 | M each (boss_base 311 + ~120/script) | NG+ boss affixes [M·H]★ · death cinematic beat (0.3 s slow-mo + shard burst) [S·M] · name-card on entrance [S·M] |
+| 16 | Bosses ×8 | M each (boss_base 311 + ~120/script) | ~~NG+ boss affixes~~ **DONE v1 (2026-12-16)**: 4 affixes in `Game.BOSS_AFFIXES` + `BossBase` hooks (frenzy/armored/vital/haste), count 1/2/3 by NG+ tier, banner + boss bar tags, `_test_bossaffixes.gd` · death cinematic beat (0.3 s slow-mo + shard burst) [S·M] · name-card on entrance [S·M] |
 | 17 | Wave director | M (spawn_director 201 + main glue) | soft dynamic difficulty band (rubber-banding) [M·M] · pacing debug overlay [S·L] |
 | 18 | Set pieces ×10 | S–M (table-driven rows) | ~~new pieces: ambush-warp / mini-rush / cache-vault~~ **DONE (2026-12-16)**: `ambush_warp` (L2+, interior warp rings + violet flash), `mini_rush` (L2+, short fast stream), `cache_vault` (L4+, guaranteed drops from bulwark doors + golem core); `_test_setpieces.gd` |
 | 19 | Enemy bullets | S | reflectable bullets (pairs #8 parry) [M·H] · Hyper density patterns [M·M] |
@@ -160,9 +160,9 @@ Enhancements are tagged **[E = effort S/M/L · I = impact H/M/L]**; ★ = quick 
 5. ~~**#24 overclock sink**~~ — **DONE** (2026-12-16): Overclock tokens bought in ARSENAL, armed + spent at next run start, stacking difficulty mults for +essence gain (closes the open-economy loop); `_test_overclock.gd`, sweep 62/62 [M·H]
 6. **#37 tutorial polish batch** — toggle row **DONE** (first-card question + title row, deb8eb9/6d8fbb4); remaining: slide/fade anims, hint counter, re-read screen, re-trigger, pacing, keycap glyphs [S·M each]
 7. ~~**#18 set pieces ×3**~~ — **DONE** (2026-12-16): `ambush_warp`, `mini_rush`, `cache_vault` added to `spawn_director.gd` tables/pool + `main._setpiece_spawn` hooks (warp ring flash, guaranteed vault drops); `_test_setpieces.gd`, sweep 63/63 [S·M–H]
-8. **#3+#6 gamepad** — one pass through Controls unlocks pad play [M·H]
-9. **#16 boss affixes (NG+)** — replayability, rides B6 [M·H]
-10. **#2 backup save slot** — cheap insurance for the save system [S·M]
+8. ~~**#3+#6 gamepad**~~ — **DONE v1** (2026-12-16): pad bindings in Controls (`K_PAD`/`K_AXIS`), pad defaults (stick/d-pad move, RT fire, LT shield, RB secondary, LB boost, A thruster/confirm, B back, START pause, Y chrono, X phase, L3 nuke, SELECT options), pad events route through the shared `_dispatch_acts` (menus, pause, levelup, tutorial cards, capture), keybinds v5 migration; `_test_gamepad.gd`, sweep 65/65 [M·H]
+9. ~~**#16 boss affixes (NG+)**~~ — **DONE v1** (2026-12-16): every NG+ boss rolls 1–3 affixes (NG+1–3: 1, NG+4–6: 2, NG+7+: 3) from FRENZY / ARMORED / VITAL / HASTE; tags in the entrance banner and boss bar; `_test_bossaffixes.gd`, sweep 66/66 [M·H]
+10. ~~**#2 backup save slot**~~ — **DONE** (2026-12-16): every overwrite keeps the previous good save as `<file>.bak`; a corrupt main file loads the backup (toast + `(BACKUP)` slot tag), too-new saves stay refused, delete removes both; `_test_savebackup.gd`, sweep 67/67 [S·M]
 11. ~~**N10 shield polish**~~ — **DONE** (translucent bubble + 2 rotating outline rings + hit pulse, `shield_pulse_t`)
 12. ~~**N5 death FX**~~ — **DONE** (region-rolled: hull burst / singularity collapse rig + `Sfx.ship_death()`)
 13. ~~**ALT+ENTER**~~ — **DONE** (fullscreen/windowed toggle before tutorial-card swallow, dd37c94)

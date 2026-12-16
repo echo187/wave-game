@@ -140,7 +140,8 @@ func ambush_warp() -> void:
 	var inside := 0
 	for e in main.enemies:
 		if is_kind(e, "hex_skitter.gd"):
-			if e.position.x > 380.0 and e.position.x < 900.0 and e.position.y > 180.0 and e.position.y < 540.0:
+			# y band includes the skitter's +-24 sine weave around its landing row
+			if e.position.x > 380.0 and e.position.x < 900.0 and e.position.y > 140.0 and e.position.y < 580.0:
 				inside += 1
 	check("skitters warp inside arena", inside, 4)
 	step(24)
@@ -148,7 +149,8 @@ func ambush_warp() -> void:
 	var darts_in := 0
 	for e in main.enemies:
 		if is_kind(e, "octa_dart.gd"):
-			if e.position.x > 240.0 and e.position.x < 1040.0 and e.position.y > 80.0 and e.position.y < 650.0:
+			# y band includes the dart's +-70 sine weave around its landing row
+			if e.position.x > 240.0 and e.position.x < 1040.0 and e.position.y > 40.0 and e.position.y < 700.0:
 				darts_in += 1
 	check("darts warp inside arena", darts_in, 4)
 	step(72)

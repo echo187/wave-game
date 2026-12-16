@@ -28,14 +28,21 @@ extends Node
 # THRUSTER (2026-12-14): the thruster jump claims SPACE. FIRE loses its SPACE
 #   primary (LMB remains) so the two actions can never fire together; ver-3
 #   files are migrated on load (the SPACE entry is stripped from fire).
+# GAMEPAD (2026-12-16, #3+#6): bindings may also be a pad button (K_PAD) or a
+#   stick/trigger axis direction (K_AXIS + "dir" -1/1). Keys/mouse stay the
+#   primary; pad entries are appended as built-in alternates. ver-4 files get
+#   the pad defaults appended once on load (VER 5).
 # ============================================================================
 
 const BIND_PATH := "user://keybinds.json"
-const VER := 4   # v4: thruster claims SPACE; fire drops its SPACE primary.
-                 # ver-1/2/3 files are migrated on load.
+const VER := 5   # v5: gamepad bindings (pad buttons + axis directions).
+                 # ver-1..4 files are migrated on load.
 
 const K_KEY := "key"
 const K_MOUSE := "mouse"
+const K_PAD := "pad"
+const K_AXIS := "axis"
+const PAD_DEADZONE := 0.4   # stick/trigger travel needed to count as held
 
 # Ordered action list for the CONTROLS settings page: [action, label, blurb].
 const PAGE := [
@@ -65,32 +72,36 @@ const PAGE := [
 # Defaults. shield (the R1 deflector) holds RMB; chrono is F-only since R2
 # (the RMB mirror was removed so R1 could claim RMB).
 const DEFAULTS := {
-	"move_up":    [{"kind": K_KEY, "code": KEY_W}, {"kind": K_KEY, "code": KEY_UP}],
-	"move_down":  [{"kind": K_KEY, "code": KEY_S}, {"kind": K_KEY, "code": KEY_DOWN}],
-	"move_left":  [{"kind": K_KEY, "code": KEY_A}, {"kind": K_KEY, "code": KEY_LEFT}],
-	"move_right": [{"kind": K_KEY, "code": KEY_D}, {"kind": K_KEY, "code": KEY_RIGHT}],
-	"boost":      [{"kind": K_KEY, "code": KEY_SHIFT}],
+	"move_up":    [{"kind": K_KEY, "code": KEY_W}, {"kind": K_KEY, "code": KEY_UP},
+	               {"kind": K_AXIS, "code": JOY_AXIS_LEFT_Y, "dir": -1}, {"kind": K_PAD, "code": JOY_BUTTON_DPAD_UP}],
+	"move_down":  [{"kind": K_KEY, "code": KEY_S}, {"kind": K_KEY, "code": KEY_DOWN},
+	               {"kind": K_AXIS, "code": JOY_AXIS_LEFT_Y, "dir": 1}, {"kind": K_PAD, "code": JOY_BUTTON_DPAD_DOWN}],
+	"move_left":  [{"kind": K_KEY, "code": KEY_A}, {"kind": K_KEY, "code": KEY_LEFT},
+	               {"kind": K_AXIS, "code": JOY_AXIS_LEFT_X, "dir": -1}, {"kind": K_PAD, "code": JOY_BUTTON_DPAD_LEFT}],
+	"move_right": [{"kind": K_KEY, "code": KEY_D}, {"kind": K_KEY, "code": KEY_RIGHT},
+	               {"kind": K_AXIS, "code": JOY_AXIS_LEFT_X, "dir": 1}, {"kind": K_PAD, "code": JOY_BUTTON_DPAD_RIGHT}],
+	"boost":      [{"kind": K_KEY, "code": KEY_SHIFT}, {"kind": K_PAD, "code": JOY_BUTTON_LEFT_SHOULDER}],
 	# THRUSTER owns SPACE now; fire is LMB-only so a hop can never also shoot.
-	"thruster":   [{"kind": K_KEY, "code": KEY_SPACE}],
-	"fire":       [{"kind": K_MOUSE, "code": MOUSE_BUTTON_LEFT}],
+	"thruster":   [{"kind": K_KEY, "code": KEY_SPACE}, {"kind": K_PAD, "code": JOY_BUTTON_A}],
+	"fire":       [{"kind": K_MOUSE, "code": MOUSE_BUTTON_LEFT}, {"kind": K_AXIS, "code": JOY_AXIS_TRIGGER_RIGHT, "dir": 1}],
 	# R5b: the equipped boss weapon fires here — LMB/SPACE stay the PRIMARY
 	# blaster. _load() starts from DEFAULTS, so existing keybinds.json files
 	# simply pick this up on next launch (no version bump needed).
-	"secondary":  [{"kind": K_KEY, "code": KEY_E}],
-	"chrono":     [{"kind": K_KEY, "code": KEY_F}],
+	"secondary":  [{"kind": K_KEY, "code": KEY_E}, {"kind": K_PAD, "code": JOY_BUTTON_RIGHT_SHOULDER}],
+	"chrono":     [{"kind": K_KEY, "code": KEY_F}, {"kind": K_PAD, "code": JOY_BUTTON_Y}],
 	# R6: phase shift activation (Q). Added like "secondary" — _load() starts
 	# from DEFAULTS, so existing keybinds.json files pick this up automatically.
-	"phase":      [{"kind": K_KEY, "code": KEY_Q}],
+	"phase":      [{"kind": K_KEY, "code": KEY_Q}, {"kind": K_PAD, "code": JOY_BUTTON_X}],
 	# NUKE (2026-12-14): key-activated screen wipe (default N). Like "phase",
 	# added straight to DEFAULTS — _load() starts from DEFAULTS, so existing
 	# keybinds.json files pick this up automatically (no VER bump needed).
-	"nuke":       [{"kind": K_KEY, "code": KEY_N}],
-	"shield":     [{"kind": K_MOUSE, "code": MOUSE_BUTTON_RIGHT}],
-	"pause":      [{"kind": K_KEY, "code": KEY_ESCAPE}, {"kind": K_KEY, "code": KEY_P}],
-	"confirm":    [{"kind": K_KEY, "code": KEY_SPACE}, {"kind": K_KEY, "code": KEY_ENTER}],
+	"nuke":       [{"kind": K_KEY, "code": KEY_N}, {"kind": K_PAD, "code": JOY_BUTTON_LEFT_STICK}],
+	"shield":     [{"kind": K_MOUSE, "code": MOUSE_BUTTON_RIGHT}, {"kind": K_AXIS, "code": JOY_AXIS_TRIGGER_LEFT, "dir": 1}],
+	"pause":      [{"kind": K_KEY, "code": KEY_ESCAPE}, {"kind": K_KEY, "code": KEY_P}, {"kind": K_PAD, "code": JOY_BUTTON_START}],
+	"confirm":    [{"kind": K_KEY, "code": KEY_SPACE}, {"kind": K_KEY, "code": KEY_ENTER}, {"kind": K_PAD, "code": JOY_BUTTON_A}],
 	"back":       [{"kind": K_KEY, "code": KEY_H}, {"kind": K_KEY, "code": KEY_ESCAPE},
-	               {"kind": K_KEY, "code": KEY_P}, {"kind": K_KEY, "code": KEY_BACKSPACE}],
-	"options":    [{"kind": K_KEY, "code": KEY_O}],
+	               {"kind": K_KEY, "code": KEY_P}, {"kind": K_KEY, "code": KEY_BACKSPACE}, {"kind": K_PAD, "code": JOY_BUTTON_B}],
+	"options":    [{"kind": K_KEY, "code": KEY_O}, {"kind": K_PAD, "code": JOY_BUTTON_BACK}],
 	"music":      [{"kind": K_KEY, "code": KEY_M}],
 	"hangar":     [{"kind": K_KEY, "code": KEY_H}],
 	"retry":      [{"kind": K_KEY, "code": KEY_ENTER}],
@@ -111,11 +122,29 @@ func _ready() -> void:
 
 # --- polling helpers ----------------------------------------------------------
 
+func _pad_held(btn: int) -> bool:
+	for dev in Input.get_connected_joypads():
+		if Input.is_joy_button_pressed(dev, btn):
+			return true
+	return false
+
+func _axis_held(axis: int, dir: int) -> bool:
+	for dev in Input.get_connected_joypads():
+		var v := Input.get_joy_axis(dev, axis)
+		if (dir < 0 and v <= -PAD_DEADZONE) or (dir >= 0 and v >= PAD_DEADZONE):
+			return true
+	return false
+
 func _held(b: Dictionary) -> bool:
 	if b.is_empty():
 		return false
-	if b.get("kind", "") == K_MOUSE:
-		return Input.is_mouse_button_pressed(int(b.get("code", -1)))
+	match str(b.get("kind", "")):
+		K_MOUSE:
+			return Input.is_mouse_button_pressed(int(b.get("code", -1)))
+		K_PAD:
+			return _pad_held(int(b.get("code", -1)))
+		K_AXIS:
+			return _axis_held(int(b.get("code", -1)), int(b.get("dir", 1)))
 	return Input.is_key_pressed(int(b.get("code", -1)))
 
 func pressed(action: String) -> bool:
@@ -164,6 +193,19 @@ func actions_for_key(kc: int) -> Array:
 func actions_for_button(btn: int) -> Array:
 	return actions_for_code(K_MOUSE, btn)
 
+func actions_for_joy_button(btn: int) -> Array:
+	return actions_for_code(K_PAD, btn)
+
+# Axis bindings carry a direction: -1 = negative travel, 1 = positive travel.
+func actions_for_axis(axis: int, dir: int) -> Array:
+	var out: Array = []
+	for a in binds:
+		for b in binds[a]:
+			if str(b.get("kind", "")) == K_AXIS and int(b.get("code", -1)) == axis and int(b.get("dir", 1)) == dir:
+				out.append(a)
+				break
+	return out
+
 func actions_for_code(kind: String, code: int) -> Array:
 	var out: Array = []
 	for a in binds:
@@ -183,7 +225,11 @@ func primary(action: String) -> Dictionary:
 # --- editing ------------------------------------------------------------------
 
 static func _same(a: Dictionary, b: Dictionary) -> bool:
-	return a.get("kind", "") == b.get("kind", "") and int(a.get("code", -1)) == int(b.get("code", -1))
+	if a.get("kind", "") != b.get("kind", "") or int(a.get("code", -1)) != int(b.get("code", -1)):
+		return false
+	if str(a.get("kind", "")) == K_AXIS:
+		return int(a.get("dir", 1)) == int(b.get("dir", 1))
+	return true
 
 # Replace an action's PRIMARY binding. Returns false (and changes nothing) if
 # the binding is already primary, or if it collides with another action's
@@ -280,8 +326,16 @@ func _deep_copy(src: Dictionary) -> Dictionary:
 	for k in src:
 		var arr: Array = []
 		for b in src[k]:
-			arr.append({"kind": str(b.get("kind", "key")), "code": int(b.get("code", -1))})
+			arr.append(_clean_binding(b))
 		out[k] = arr
+	return out
+
+# Normal shape for a binding: always kind+code; axis bindings also keep dir.
+func _clean_binding(b) -> Dictionary:
+	var kind := str(b.get("kind", K_KEY))
+	var out := {"kind": kind, "code": int(b.get("code", -1))}
+	if kind == K_AXIS:
+		out["dir"] = -1 if int(b.get("dir", 1)) < 0 else 1
 	return out
 
 # --- pretty names (HUD footer hints + the CONTROLS page) ----------------------
@@ -294,12 +348,36 @@ const MOUSE_NAMES := {
 	MOUSE_BUTTON_WHEEL_DOWN: "WHEEL v",
 }
 
+const PAD_NAMES := {
+	JOY_BUTTON_A: "A", JOY_BUTTON_B: "B", JOY_BUTTON_X: "X", JOY_BUTTON_Y: "Y",
+	JOY_BUTTON_BACK: "SELECT", JOY_BUTTON_GUIDE: "GUIDE", JOY_BUTTON_START: "START",
+	JOY_BUTTON_LEFT_STICK: "L3", JOY_BUTTON_RIGHT_STICK: "R3",
+	JOY_BUTTON_LEFT_SHOULDER: "LB", JOY_BUTTON_RIGHT_SHOULDER: "RB",
+	JOY_BUTTON_DPAD_UP: "D-PAD \u2191", JOY_BUTTON_DPAD_DOWN: "D-PAD \u2193",
+	JOY_BUTTON_DPAD_LEFT: "D-PAD \u2190", JOY_BUTTON_DPAD_RIGHT: "D-PAD \u2192",
+}
+
+func axis_name(code: int, dir: int) -> String:
+	match code:
+		JOY_AXIS_LEFT_X: return "LSTICK \u2190" if dir < 0 else "LSTICK \u2192"
+		JOY_AXIS_LEFT_Y: return "LSTICK \u2191" if dir < 0 else "LSTICK \u2193"
+		JOY_AXIS_RIGHT_X: return "RSTICK \u2190" if dir < 0 else "RSTICK \u2192"
+		JOY_AXIS_RIGHT_Y: return "RSTICK \u2191" if dir < 0 else "RSTICK \u2193"
+		JOY_AXIS_TRIGGER_LEFT: return "LT"
+		JOY_AXIS_TRIGGER_RIGHT: return "RT"
+	return "AXIS %d%s" % [code, "+" if dir > 0 else "-"]
+
 func binding_name(b: Dictionary) -> String:
 	if b.is_empty():
 		return "\u2014"
 	var code := int(b.get("code", -1))
-	if str(b.get("kind", "")) == "mouse":
+	var kind := str(b.get("kind", ""))
+	if kind == K_MOUSE:
 		return str(MOUSE_NAMES.get(code, "BTN %d" % code))
+	if kind == K_PAD:
+		return str(PAD_NAMES.get(code, "PAD %d" % code))
+	if kind == K_AXIS:
+		return axis_name(code, int(b.get("dir", 1)))
 	if KEY_NAMES.has(code):
 		return str(KEY_NAMES[code])
 	if code >= 65 and code <= 90:   # A-Z (ASCII-aligned in Godot)
@@ -343,7 +421,7 @@ func _save() -> void:
 	for a in binds:
 		var arr: Array = []
 		for b in binds[a]:
-			arr.append({"kind": str(b.get("kind", "key")), "code": int(b.get("code", -1))})
+			arr.append(_clean_binding(b))
 		out["binds"][a] = arr
 	var f := FileAccess.open(BIND_PATH, FileAccess.WRITE)
 	if f:
@@ -352,14 +430,19 @@ func _save() -> void:
 func _valid_binding(b) -> bool:
 	if not (b is Dictionary):
 		return false
-	if str(b.get("kind", "")) == K_KEY:
-		var c := int(b.get("code", -1))
+	var kind := str(b.get("kind", ""))
+	var c := int(b.get("code", -1))
+	if kind == K_KEY:
 		# plain keys are ASCII (65-90 etc); special keys (ESC, ENTER, SHIFT,
 		# arrows, F11, BKSP) live at 1<<22+ - anything positive is a real keycode
 		return c > 0
-	if str(b.get("kind", "")) == K_MOUSE:
-		var c := int(b.get("code", -1))
+	if kind == K_MOUSE:
 		return c >= MOUSE_BUTTON_LEFT and c <= MOUSE_BUTTON_WHEEL_DOWN
+	if kind == K_PAD:
+		return c >= 0 and c < JOY_BUTTON_MAX
+	if kind == K_AXIS:
+		var d := int(b.get("dir", 0))
+		return c >= 0 and c < JOY_AXIS_MAX and (d == -1 or d == 1)
 	return false
 
 func _load() -> void:
@@ -374,7 +457,7 @@ func _load() -> void:
 	if not (parsed is Dictionary):
 		return
 	var ver := int(parsed.get("ver", 0))
-	if ver != VER and ver != 1 and ver != 2 and ver != 3:
+	if ver != VER and ver != 1 and ver != 2 and ver != 3 and ver != 4:
 		return   # unknown / future version: keep defaults
 	var src = parsed.get("binds", {})
 	if not (src is Dictionary):
@@ -388,7 +471,7 @@ func _load() -> void:
 		var clean: Array = []
 		for b in arr:
 			if _valid_binding(b):
-				clean.append({"kind": str(b.get("kind", "key")), "code": int(b.get("code", -1))})
+				clean.append(_clean_binding(b))
 		binds[a] = clean
 	# v1 -> v2 migration (R2): chrono became an F-only toggle and the old RMB
 	# mirror would collide with R1's shield binding. Everything else survives.
@@ -412,4 +495,21 @@ func _load() -> void:
 			if not (str(b.get("kind", "")) == K_KEY and int(b.get("code", -1)) == KEY_SPACE):
 				fs.append(b)
 		binds["fire"] = fs
+	# v4 -> v5 (gamepad pass): pre-pad files hold key/mouse bindings only, so
+	# the default pad bindings are appended once for every action. Anything the
+	# file already has (including pad binds) is left alone.
+	if ver < 5:
+		for a in DEFAULTS:
+			for d in DEFAULTS[a]:
+				if str(d.get("kind", "")) != K_PAD and str(d.get("kind", "")) != K_AXIS:
+					continue
+				var have := false
+				for b in binds.get(a, []):
+					if _same(b, d):
+						have = true
+						break
+				if not have:
+					if not binds.has(a):
+						binds[a] = []
+					binds[a].append(_clean_binding(d))
 	_save()   # persist the migrated file so it isn't re-migrated every load

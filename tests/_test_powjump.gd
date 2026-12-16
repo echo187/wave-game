@@ -179,5 +179,5 @@ func run_checks() -> void:
 	check("migration: thruster defaults SPACE",
 		not thr.is_empty() and int(thr[0].get("code", -1)) == 32, true)
 	var rf := FileAccess.open("user://keybinds.json", FileAccess.READ)
-	check("saved file is ver 4", int(JSON.parse_string(rf.get_as_text()).get("ver", 0)), 4)
+	check("saved file is ver 5", int(JSON.parse_string(rf.get_as_text()).get("ver", 0)), 5)
 	rf.close()

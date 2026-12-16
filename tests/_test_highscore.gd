@@ -38,20 +38,22 @@ func _initialize() -> void:
 			hs_backup = fr.get_as_text()
 			fr.close()
 	for slot in range(1, 4):
-		var p := "user://save_%d.save" % slot
-		if FileAccess.file_exists(p):
-			var fr := FileAccess.open(p, FileAccess.READ)
-			if fr:
-				slots_backup.append([p, fr.get_as_text()])
-				fr.close()
+		for suf in ["", ".bak"]:
+			var p := "user://save_%d.save%s" % [slot, suf]
+			if FileAccess.file_exists(p):
+				var fr := FileAccess.open(p, FileAccess.READ)
+				if fr:
+					slots_backup.append([p, fr.get_as_text()])
+					fr.close()
 	# lanes 1..3 are slot lanes, lane 4 is the GENERAL lane (unsaved games)
 	for lane in range(1, 5):
-		var ap := "user://autosave_%d.save" % lane
-		if FileAccess.file_exists(ap):
-			var fr := FileAccess.open(ap, FileAccess.READ)
-			if fr:
-				slots_backup.append([ap, fr.get_as_text()])
-				fr.close()
+		for suf in ["", ".bak"]:
+			var ap := "user://autosave_%d.save%s" % [lane, suf]
+			if FileAccess.file_exists(ap):
+				var fr := FileAccess.open(ap, FileAccess.READ)
+				if fr:
+					slots_backup.append([ap, fr.get_as_text()])
+					fr.close()
 	# remove everything so we start from a true fresh state
 	var d := DirAccess.open("user://")
 	if d:
@@ -63,13 +65,15 @@ func _initialize() -> void:
 		# deleted or backed up. Guard via the DirAccess itself (its cwd IS
 		# user://), which is also what remove() resolves against.
 		for slot in range(1, 4):
-			var p := "save_%d.save" % slot
-			if d.file_exists(p):
-				d.remove(p)
+			for suf in ["", ".bak"]:
+				var p := "save_%d.save%s" % [slot, suf]
+				if d.file_exists(p):
+					d.remove(p)
 		for lane in range(1, 5):
-			var ap := "autosave_%d.save" % lane
-			if d.file_exists(ap):
-				d.remove(ap)
+			for suf in ["", ".bak"]:
+				var ap := "autosave_%d.save%s" % [lane, suf]
+				if d.file_exists(ap):
+					d.remove(ap)
 	var scene = load("res://main.tscn")
 	if scene == null:
 		print("could not load main.tscn"); quit(1); return

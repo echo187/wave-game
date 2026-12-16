@@ -80,6 +80,10 @@ var ng_plus := 0  # B6 part 2: ascension level. Rides the save (schema v2); mirr
 # before B7 carry no ver field and are read as ver 0.
 const SAVE_VER := 2  # v2 (B6 part 2): adds "ng_plus"; old saves migrate to it
 var last_load_error := ""  # set by the load path when a save can't be used
+# #2 (2026-12-16): last-good backup copy. If the main file is unreadable, load
+# falls back to `<path>.bak` and sets this flag (main shows a toast).
+var last_load_used_backup := false
+const BACKUP_SUFFIX := ".bak"
 
 func _ready() -> void:
 	# Fresh canvas on launch: a new game always starts at zero. Previous games
@@ -389,10 +393,35 @@ func _capture(game) -> Dictionary:
 		"ver": SAVE_VER,
 	}
 
+# --- #2 last-good backup copy ------------------------------------------------
+func backup_path(path: String) -> String:
+	return path + BACKUP_SUFFIX
+
+# Before a write replaces an existing file, keep that file as the backup -
+# but only when it is readable and not from a newer game (a corrupt or too-new
+# file must never clobber a good backup).
+func _backup_before_write(path: String) -> void:
+	if not FileAccess.file_exists(path):
+		return
+	var parsed := _read(path)
+	if parsed.is_empty() or _ver_of(parsed) > SAVE_VER:
+		return
+	var src := FileAccess.open(path, FileAccess.READ)
+	if not src:
+		return
+	var txt := src.get_as_text()
+	src.close()
+	var dst := FileAccess.open(backup_path(path), FileAccess.WRITE)
+	if dst:
+		dst.store_string(txt)
+		dst.close()
+
 func save_slot(slot: int, game) -> void:
 	active_slot = maxi(1, mini(SLOT_COUNT, slot))
 	autosave_lane = 0  # the run now belongs to the slot: its lane becomes autosave_<slot>
-	var f := FileAccess.open(slot_path(slot), FileAccess.WRITE)
+	var path := slot_path(slot)
+	_backup_before_write(path)
+	var f := FileAccess.open(path, FileAccess.WRITE)
 	if f:
 		f.store_string(JSON.stringify(_capture(game)))
 		f.close()
@@ -408,7 +437,9 @@ func save_autosave(game, slot: int = 0, force := false) -> bool:
 	# continue buy) must not let the score-guard silently drop the write
 	if not force and not can_overwrite_autosave(lane, s):
 		return false
-	var f := FileAccess.open(autosave_path(lane), FileAccess.WRITE)
+	var path := autosave_path(lane)
+	_backup_before_write(path)
+	var f := FileAccess.open(path, FileAccess.WRITE)
 	if not f:
 		return false
 	f.store_string(JSON.stringify(cap))
@@ -615,9 +646,28 @@ func _apply(parsed: Dictionary, game) -> void:
 				fb.append(int(v))
 	game.fallen_bosses = fb
 
+# #2: shared main-or-backup parse for the load paths. Only a PRESENT but
+# corrupt/unreadable main file falls back to its backup; a newer-version main
+# file is still refused (no silent load of an older backup). Missing main =
+# empty slot, never a backup load.
+func _load_parse(path: String) -> Dictionary:
+	last_load_used_backup = false
+	var main_present := FileAccess.file_exists(path)
+	var raw := _read(path)
+	var parsed := _usable(raw)
+	if not parsed.is_empty():
+		return parsed
+	if main_present and _ver_of(raw) <= SAVE_VER:
+		last_load_error = ""
+		parsed = _usable(_read(backup_path(path)))
+		if not parsed.is_empty():
+			last_load_used_backup = true
+			return parsed
+	return {}
+
 func load_slot(slot: int, game) -> bool:
 	var path := slot_path(slot)
-	var parsed := _usable(_read(path))
+	var parsed := _load_parse(path)
 	if parsed.is_empty():
 		if last_load_error == "" and FileAccess.file_exists(path):
 			last_load_error = "SAVE FILE IS CORRUPTED - CANNOT BE READ"
@@ -629,7 +679,7 @@ func load_slot(slot: int, game) -> bool:
 
 func load_autosave(game, slot: int = 0) -> bool:
 	var path := autosave_path(slot if slot > 0 else current_autosave_lane())
-	var parsed := _usable(_read(path))
+	var parsed := _load_parse(path)
 	if parsed.is_empty():
 		if last_load_error == "" and FileAccess.file_exists(path):
 			last_load_error = "AUTOSAVE IS CORRUPTED - CANNOT BE READ"
@@ -642,24 +692,35 @@ func load_autosave(game, slot: int = 0) -> bool:
 	return true
 
 func slot_summary(slot: int) -> Dictionary:
-	var parsed := _read(slot_path(slot))
-	if parsed.is_empty():
-		return {"empty": true}
-	return _summarize(parsed)
+	return _summary_of(slot_path(slot))
 
 func autosave_summary(slot: int = 0) -> Dictionary:
-	var parsed := _read(autosave_path(slot))
+	return _summary_of(autosave_path(slot))
+
+# #2: a corrupt main file falls back to the backup summary (flagged "backup":
+# true) so a recoverable slot never looks empty.
+func _summary_of(path: String) -> Dictionary:
+	var parsed := _read(path)
 	if parsed.is_empty():
+		var b := _read(backup_path(path))
+		if not b.is_empty() and _ver_of(b) <= SAVE_VER:
+			var sb := _summarize(b)
+			sb["backup"] = true
+			return sb
 		return {"empty": true}
 	return _summarize(parsed)
 
 func delete_slot(slot: int) -> void:
-	DirAccess.remove_absolute(ProjectSettings.globalize_path(slot_path(slot)))
+	var path := slot_path(slot)
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(backup_path(path)))
 
 # Autosave lanes CAN be deleted (same as save slots, behind a confirm). Pass
 # the lane number; 0 maps to the general lane.
 func delete_autosave(slot: int = 0) -> void:
-	DirAccess.remove_absolute(ProjectSettings.globalize_path(autosave_path(slot)))
+	var path := autosave_path(slot)
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(backup_path(path)))
 
 # --- Stat application (unchanged behavior) ---
 # Value of one shard, scaled by wave level (deeper waves pay more) and Attunement.
