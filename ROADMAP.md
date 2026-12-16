@@ -19,7 +19,7 @@ handoffs and earlier roadmap versions live in `docs/HISTORY.md` (history digs on
 | 2 | Save/load/autosave (3 slots + autosave) | `meta.gd` | 🟢 | **B7**: `SAVE_VER` stamping, `_migrate()` chain, too-new refusal (no half-loads), corruption messaging. **#2 (2026-12-16)**: last-good backup copy (`<file>.bak`, kept before overwriting a readable save); a corrupt main falls back to the backup (toast + `(BACKUP)` slot tag), too-new stays refused, delete removes both (`_test_savebackup.gd`) |
 | 3 | Key/mouse remapping | `controls.gd`, `keybinds.json` | 🟢 | R7: 17-action table, capture mode, conflict auto-swap, slot-based secondary binds (TAB/wheel/ADD NEW/RMB-clear). **#3+#6 (2026-12-16)**: gamepad bindings — `K_PAD` buttons + `K_AXIS` stick/trigger directions, pad defaults appended as alternates (stick move, RT fire, LT shield, A confirm/thruster, B back, START pause...), pad events in menus/cards/capture, keybinds v5 migration (`_test_gamepad.gd`) |
 | 4 | Settings (graphics + audio) | `main.gd`, settings.json | 🟢 | bloom/shake/particles/nebula/FPS-limit/fullscreen + **B2 volume sliders** (master/music/sfx, quadratic taper `_vol_db()`, wraps to mute, persisted) |
-| 5 | Headless test harnesses | `tests/` | 🟢 | 67 `-s` suites + `_test_driver.gd` probe (68 files) + windowed capture scripts; full sweep ~2 min; known rare flake: `_test_shield` deflect |
+| 5 | Headless test harnesses | `tests/` | 🟢 | 68 `-s` suites + `_test_driver.gd` probe (69 files) + windowed capture scripts; full sweep ~2 min; known rare flake: `_test_shield` deflect |
 
 ### Tier 1 — Player & core combat (9)
 | # | System | Files | State | Notes |
@@ -75,7 +75,7 @@ handoffs and earlier roadmap versions live in `docs/HISTORY.md` (history digs on
 |---|---|---|---|---|
 | 35 | Thruster chain (hover / boost / SPACE jump) | `player.gd`, `main.gd` | 🟢 | keybind scheme v4; hover fuel drain; jump = burst impulse |
 | 36 | Singularity black hole powerup | `blackhole.gd` (84 L, self-driven) | 🟢 | "hole" drop, pull r=300, collapses ~2.2 s, consumes ships+bullets; **unfolds AT THE SHIP** on grab (was at the drop point — died unused); flee-AI + hole/hole_collapse sfx |
-| 37 | Tutorial hint system | `main.gd` TUT_CARDS, `hud.gd`, `meta.tut_seen` | 🟢 | one-time cards (thruster/weapon/energy/fuel/nuke/hole), world freezes while up, key-only dismiss + 0.8 s grace; **on/off is a first-card question at game start** (first new game) + title-menu row; compact cards below the banner zone |
+| 37 | Tutorial hint system | `main.gd` TUT_CARDS, `hud.gd`, `meta.tut_seen` | 🟢 | one-time cards (thruster/weapon/energy/fuel/nuke/hole), world freezes while up, key-only dismiss + 0.8 s grace; **on/off is a first-card question at game start** + SETTINGS row; compact cards below the banner zone. **#37 polish v1 (2026-12-16)**: slide/fade in + fade out (`tut_anim`), `HINT n OF m` counter, keycap glyphs for `{action}` tokens, HINTS re-read screen on the title (`menu_mode "hints"`), queued cards wait for no boss/warp, re-trigger after 2 wipes on the same wave (`_test_tutorial.gd`) |
 
 Superseded: the pre-2026-12-13 29-row census (kept in git history); ghost replay parked (needs deterministic sim, B9); parked ideas: level-completion transition, boss-weapon sigil drops; D2 live playtest sign-off open.
 
@@ -93,7 +93,7 @@ Enhancements are tagged **[E = effort S/M/L · I = impact H/M/L]**; ★ = quick 
 | 2 | Save/load + migration | M | ~~rotating backup slot (last-good copy)~~ **DONE (2026-12-16)**: `.bak` copy before overwrite, corrupt-main fallback with toast + `(BACKUP)` tag, delete removes both (`_test_savebackup.gd`) · corruption diff report on load [M·L] |
 | 3 | Remapping / controls | M | ~~gamepad bind pass~~ **DONE v1 (2026-12-16)**: pad buttons + axis directions in Controls, default pad map, capture accepts pad, v5 migration (`_test_gamepad.gd`) · input-profile presets (kbd / mouse+kb / pad) [M·M] |
 | 4 | Settings (graphics+audio) | M (UI lives in main.gd) | extract settings UI into its own script (debt that unblocks #30) [M·M] · remember per-monitor fullscreen bounds [S·L] |
-| 5 | Test harnesses (67 suites + probe) | S | single runner script w/ per-suite timeout + summary line [S·M] · capture-harness registry doc [S·S] |
+| 5 | Test harnesses (68 suites + probe) | S | single runner script w/ per-suite timeout + summary line [S·M] · capture-harness registry doc [S·S] |
 
 ### Tier 1 — Player & core combat
 | # | System | Cx | Enhancements [E·I] |
@@ -149,7 +149,7 @@ Enhancements are tagged **[E = effort S/M/L · I = impact H/M/L]**; ★ = quick 
 |---|---|---|---|
 | 35 | Thruster chain | M (recent, player+main) | air-control tuning pass [S·M] · plume FX region-tinted [S·M] · fuel-saver mastery rank [M·M] |
 | 36 | Singularity black hole | **S** (84 L, self-driven — ideal sandbox) | infall audio + entity stretch FX [S·M] · **enemy flee-the-hole AI** [S·H]★ · meta: pull-radius/rank upgrades [S·M] |
-| 37 | Tutorial hints | M (hud draw + save) | polish batch: slide/fade anims [S·M] · "hint n of m" counter [S·M] · re-read screen for seen cards [S·M] · always-visible toggle row on NEW GAME [S·M]★ · re-trigger after 2 wipes on a wave [S·M] · card pacing (never mid-boss) [S·M] · keycap glyphs [S·M] |
+| 37 | Tutorial hints | M (hud draw + save) | ~~polish batch~~ **DONE v1 (2026-12-16)**: slide/fade in + fade out, `HINT n OF m` counter, keycap glyphs, HINTS re-read screen, queued cards wait out bosses/warps, re-trigger after 2 wipes on the same wave; toggle = first-card question + SETTINGS row (`_test_tutorial.gd`) |
 
 ## 3. Quick-win shortlist (cheap × high impact) — suggested walk order
 
@@ -158,7 +158,7 @@ Enhancements are tagged **[E = effort S/M/L · I = impact H/M/L]**; ★ = quick 
 3. ~~**#8 parry**~~ — **DONE** (RMB raise-flash 12-step window catches free + reflects, 6683064)
 4. ~~**#12 level-up choice card**~~ — **DONE v1** (2026-12-15): pause + pick 1 of 3 run buffs (power/swift/aegis/chrono/stamina/vital; stack, per-run, rides saves; `_test_levelup.gd`, sweep 61/61) [M·H]
 5. ~~**#24 overclock sink**~~ — **DONE** (2026-12-16): Overclock tokens bought in ARSENAL, armed + spent at next run start, stacking difficulty mults for +essence gain (closes the open-economy loop); `_test_overclock.gd`, sweep 62/62 [M·H]
-6. **#37 tutorial polish batch** — toggle row **DONE** (first-card question + title row, deb8eb9/6d8fbb4); remaining: slide/fade anims, hint counter, re-read screen, re-trigger, pacing, keycap glyphs [S·M each]
+6. ~~**#37 tutorial polish batch**~~ — **DONE v1** (2026-12-16): toggle = first-card question (deb8eb9/6d8fbb4); + slide/fade anims, `HINT n OF m` counter, keycap glyphs, HINTS re-read screen on the title, card pacing (waits out boss/warp), re-trigger after 2 wipes on the same wave; `_test_tutorial.gd`, sweep 68/68
 7. ~~**#18 set pieces ×3**~~ — **DONE** (2026-12-16): `ambush_warp`, `mini_rush`, `cache_vault` added to `spawn_director.gd` tables/pool + `main._setpiece_spawn` hooks (warp ring flash, guaranteed vault drops); `_test_setpieces.gd`, sweep 63/63 [S·M–H]
 8. ~~**#3+#6 gamepad**~~ — **DONE v1** (2026-12-16): pad bindings in Controls (`K_PAD`/`K_AXIS`), pad defaults (stick/d-pad move, RT fire, LT shield, RB secondary, LB boost, A thruster/confirm, B back, START pause, Y chrono, X phase, L3 nuke, SELECT options), pad events route through the shared `_dispatch_acts` (menus, pause, levelup, tutorial cards, capture), keybinds v5 migration; `_test_gamepad.gd`, sweep 65/65 [M·H]
 9. ~~**#16 boss affixes (NG+)**~~ — **DONE v1** (2026-12-16): every NG+ boss rolls 1–3 affixes (NG+1–3: 1, NG+4–6: 2, NG+7+: 3) from FRENZY / ARMORED / VITAL / HASTE; tags in the entrance banner and boss bar; `_test_bossaffixes.gd`, sweep 66/66 [M·H]

@@ -1,5 +1,5 @@
 # Wave Game — Session State
-Last updated: 2026-12-16 — #2 backup save slot shipped (SESSION LOG 2026-12-16, entry 0; sweep 67/67); #16 NG+ boss affixes (entry 1; sweep 66/66); #3+#6 gamepad pass v1 (entry 2; sweep 65/65); shootable enemy bullets + #18 set pieces (entries 3–4); #24 overclock essence sink (entry 5; sweep 62/62). Prior: 2026-12-15 — #12 level-up choice card v1 shipped (SESSION LOG 2026-12-15, entry 0); visual pass signed off, `_test_controls` isolation fix, root cleanup (entry 1); full test-suite green sweep earlier same day (entry 2); 2026-12-14 SESSION CLOSE / INVENTORY. ~49 commits shipped today:
+Last updated: 2026-12-16 — #37 tutorial polish batch v1 (SESSION LOG 2026-12-16, entry 0; sweep 68/68); #2 backup save slot (entry 1; sweep 67/67); #16 NG+ boss affixes (entry 2; sweep 66/66); #3+#6 gamepad pass v1 (entry 3; sweep 65/65); shootable enemy bullets + #18 set pieces (entries 4–5); #24 overclock essence sink (entry 6; sweep 62/62). Prior: 2026-12-15 — #12 level-up choice card v1 shipped (SESSION LOG 2026-12-15, entry 0); visual pass signed off, `_test_controls` isolation fix, root cleanup (entry 1); full test-suite green sweep earlier same day (entry 2); 2026-12-14 SESSION CLOSE / INVENTORY. ~49 commits shipped today:
 ROADMAP v18 planning -> Phase A (N5/N10/N8a) -> section-3 walk (#8 parry, #15 archetypes,
 #36 hardening) -> Phase B all done (N1a/N1b, N2, N3, N4, N8b, N9) -> N6 weapon
 balance v1 -> M1b ceremony+lobby music -> user playtest-fix wave (nuke-key,
@@ -13,7 +13,42 @@ scratch Node tools live in `tools/scratch/`; `diff_name()` returns UPPERCASE.
 
 
 ## SESSION LOG — 2026-12-16 (newest first)
-0. **#2 last-good backup save copy** (2026-12-16, shipped):
+0. **#37 tutorial polish batch v1** (2026-12-16, shipped):
+   - `main.gd`: `TUT_ORDER` (6 hint cards, ask excluded) drives a new
+     `tut_counter(id)` -> [n, m]; `tut_anim(now_ms)` -> [alpha, slide_y]
+     (180 ms ease-out 22 px rise + fade in, last 350 ms fade out before the
+     9 s / 20 s timeout); `hint_rows()` + `_handle_hints_acts()` + title row
+     `"hints"` (HINT CARDS re-read screen: UP/DOWN or click selects, seen
+     cards show their body, unseen cards say NOT MET YET, BACK/CONFIRM leaves);
+     mouse list registry handles `"hints"`.
+   - Card bodies now use `{action}` keycap tokens (`{thruster}`, `{nuke}` +
+     the appended `DETONATE KEY: {nuke}` line; HUD footer `PRESS {!ANY KEY}`);
+     the HINTS screen resolves tokens via `_tut_plain()` to `[KEY]`. NUKE body
+     trimmed to 3 lines so the re-read row fits without touching the next row.
+   - Card pacing: `_tut_can_pop()` = no `boss` / `boss2` and `warp_t <= 0`,
+     checked before popping `tut_queue` in `step_game()` so a queued hint
+     waits out a boss fight or wormhole.
+   - Re-trigger after 2 wipes on the same wave: `_note_wipe()` called from
+     `_game_over(true)` (give-up never counts) counts wipes per wave and at 2
+     re-arms the first seen card in `TUT_ORDER` (`tut_retrigger`, erased from
+     `Meta.tut_seen`); `_do_continue()` queues it after respawn, and the next
+     run's ask card queues it on YES / drops it on NO. `start_game()` resets
+     the wipe counters but keeps a pending re-trigger.
+   - `hud.gd`: `_draw_tut_card` now slides/fades with `tut_anim`, shows
+     `HINT n OF m` top-right, draws keycaps via `_tut_line`; new `_draw_hints`
+     screen (title dispatch `menu_mode == "hints"`); title menu rows compacted
+     to 214 / 42 so the 9 rows (incl. HINT CARDS) fit above the hint line;
+     HINT CARDS desc shows `n of 6 hint cards read`.
+   - Tests: NEW `tests/_test_tutorial.gd` (ALL PASS): TUT_ORDER covers every
+     hint card, counter values, anim alpha/slide/timeout incl. ask card,
+     keycap tokens all bound, warp + boss pacing, wipe counter / new-wave
+     reset / give-up / crash wiring / continue queue / ask YES-NO, hints
+     screen open/rows/seen flags/nav wrap/mouse select/back-confirm. Backs
+     up and restores saves, settings.json and records.save.
+   - Live windowed check via MCP (2026-12-16): title 9-row layout fits; NUKE
+     card shows `// NUKE //`, `HINT 5 OF 6`, N keycaps, `PRESS [ANY KEY]`;
+     HINTS screen shows READ/NOT MET YET rows. User saves restored after.
+1. **#2 last-good backup save copy** (2026-12-16, shipped):
    - `meta.gd`: every save write to an existing, readable slot/autosave file
      first copies that file to `<path>.bak` (`_backup_before_write`; corrupt or
      newer-version files are never copied over a good backup). Loading uses
@@ -45,7 +80,7 @@ scratch Node tools live in `tools/scratch/`; `diff_name()` returns UPPERCASE.
      82 one boss, 104 duo) so it clears the run track / boss bars (checked
      live via MCP with boss, no boss, and second bar). User saves were backed
      up before and restored byte-for-byte after.
-1. **#16 NG+ boss affixes v1** (2026-12-16, shipped):
+2. **#16 NG+ boss affixes v1** (2026-12-16, shipped):
    - `game_constants.gd`: `BOSS_AFFIXES` table (FRENZY / ARMORED / VITAL /
      HASTE, each with name + desc), effect constants (`AFFIX_FRENZY_CD` 0.78,
      `AFFIX_ARMORED_TAKEN` 0.7, `AFFIX_VITAL_HP` 1.35, `AFFIX_HASTE_WINDUP`
@@ -69,7 +104,7 @@ scratch Node tools live in `tools/scratch/`; `diff_name()` returns UPPERCASE.
      still green.
    - Windowed look DONE via MCP (2026-12-16): banner `SOLSTICE [HASTE]
      APPROACHING` and boss bar `SOLSTICE [HASTE]` both correct on NG+2.
-2. **#3+#6 gamepad pass v1** (2026-12-16, shipped):
+3. **#3+#6 gamepad pass v1** (2026-12-16, shipped):
    - `controls.gd`: binding kinds now include `K_PAD` (joypad button) and
      `K_AXIS` (stick/trigger axis + `dir` -1/1, deadzone `PAD_DEADZONE` 0.4);
      `_held` polls every connected joypad, so `pressed()`/`just_pressed()`/
@@ -97,7 +132,7 @@ scratch Node tools live in `tools/scratch/`; `diff_name()` returns UPPERCASE.
      alternates (chrono check, v1 migration, single-slot music clear).
    - Owed to user: real-controller test in a window (no physical pad here;
      headless only injects pad events).
-3. **Shootable enemy bullets** (2026-12-16, shipped):
+4. **Shootable enemy bullets** (2026-12-16, shipped):
    - `main.gd` bullet loop: player bolts swept-test hostile shots (`enemy_bullets`)
      with radius 16; a hit pops the shot (sparks + small ring + hit sfx). Charge
      and piercing bolts keep flying; normal bolts are spent (one shot per bolt).
@@ -106,7 +141,7 @@ scratch Node tools live in `tools/scratch/`; `diff_name()` returns UPPERCASE.
      miss leaves both, charge pops + keeps flying, one normal bolt pops only
      the first of two shots, head-on moving shot destroyed. Touches no saves.
    - Owed to user: windowed look at the bullet-pop FX in flight.
-4. **#18 set pieces +3** (2026-12-16, shipped):
+5. **#18 set pieces +3** (2026-12-16, shipped):
    - `spawn_director.gd`: `SETPIECES` now 10. New tables + banners:
      - `ambush_warp` (L2+): two warp rings land INSIDE the arena around the core
        (4 skitters frame 0 at ±170/±120, 4 darts frame 24 at ±330/±230), then 3
@@ -133,7 +168,7 @@ scratch Node tools live in `tools/scratch/`; `diff_name()` returns UPPERCASE.
      to the bounds check; widened to include the weave (6/6 clean).
    - Owed to user: windowed look at the three new pieces (banners, warp flash,
      vault drops).
-5. **#24 overclock essence sink** (2026-12-16, shipped):
+6. **#24 overclock essence sink** (2026-12-16, shipped):
    - New essence sink: **Overclock tokens** bought in the hangar ARSENAL row
      (250 essence each, cap 3, `Meta.buy_overclock_token()`), stock rides the
      save (`overclock_tokens`, junk-tolerant clamp 0..3, old saves read 0; no
@@ -474,17 +509,18 @@ skins, N2 crowns, N9 hull picker + merkaba/thorn ships in flight, **N8b boss sig
 Next build work: **N7 enemy AI (Phase C last item)** — N6 v1 shipped same day.
 
 ## RESUME HERE
-- **State: all systems solid, all test suites green** (full sweep 67/67 headless,
-  2026-12-16; 67 suites + `_test_driver` probe; includes `_test_levelup.gd`,
+- **State: all systems solid, all test suites green** (full sweep 68/68 headless,
+  2026-12-16; 68 suites + `_test_driver` probe; includes `_test_levelup.gd`,
   `_test_overclock.gd`, `_test_setpieces.gd`, `_test_shootbullets.gd`,
-  `_test_gamepad.gd`, `_test_bossaffixes.gd` and `_test_savebackup.gd`). #2
-  backup save slot (entry 0, shipped), #16 NG+ boss affixes (entry 1,
-  shipped), #3+#6 gamepad pass v1 (entry 2, shipped), shootable enemy
-  bullets (entry 3), #18 set pieces (entry 4), #24 overclock (entry 5).
-- **Next build item (user's pick): #37 tutorial polish remainder** (slide/fade
-  anims, hint counter, re-read screen, re-trigger, pacing, keycap glyphs).
-  §3 walk items are all done except that batch. Open longer items: D2 playtest
-  sign-off, G4 full 3-D conversion (parked), deferred v2 ideas.
+  `_test_gamepad.gd`, `_test_bossaffixes.gd`, `_test_savebackup.gd` and
+  `_test_tutorial.gd`). #37 tutorial polish batch v1 (entry 0, shipped), #2
+  backup save slot (entry 1, shipped), #16 NG+ boss affixes (entry 2,
+  shipped), #3+#6 gamepad pass v1 (entry 3, shipped), shootable enemy
+  bullets (entry 4), #18 set pieces (entry 5), #24 overclock (entry 6).
+- **Next build item (user's pick): none queued** — the §3 walk is complete
+  (all quick-win items done, last was #37 v1). Open longer items: D2 playtest
+  sign-off, G4 full 3-D conversion (parked), deferred v2 ideas. Pick one at
+  the start of the next session.
 - **Owed to the user (needs eyes/ears, not code):**
   1. N1(b) region-0 score A/B listen (installed; old handmade track archived).
   2. ~~One windowed visual pass~~ **DONE 2026-12-15 — user signed off** (parry window,
@@ -502,10 +538,14 @@ Next build work: **N7 enemy AI (Phase C last item)** — N6 v1 shipped same day.
   6. ~~Windowed look at the **#2** backup toast + `(BACKUP)` tag~~ DONE via
      MCP (2026-12-16): slot tag and amber toast both show; toast overlap
      fixed in `hud.gd` (toast steps below the run track / boss bars).
-- **Backlog after that (user's pick):** #37 tutorial polish remainder; deferred
-  v2s (per-hull stats, N2 feeding trigger,
-  N3 crystal/ion skies, N4 texture families); D2 playtest sign-off. G4 full 3-D
-  conversion parked.
+  7. ~~Windowed look at the **#37** polish batch~~ DONE via MCP (2026-12-16):
+     title 9-row layout (HINT CARDS row), NUKE card with `HINT 5 OF 6` and
+     keycap glyphs, HINTS re-read screen (READ / NOT MET YET rows). In-flight
+     slide/fade feel and the 2-wipe re-trigger popup were headless-checked
+     only; glance at them on the next play session.
+- **Backlog after that (user's pick):** deferred v2s (per-hull stats, N2
+  feeding trigger, N3 crystal/ion skies, N4 texture families); D2 playtest
+  sign-off. G4 full 3-D conversion parked.
 - **Hyper vs overclock (answer given 2026-12-14):** hyper = game mode with a permanent
   speed/difficulty multiplier; overclock = stackable modifier multiplying on top. The
   splinter bug (e5cd166) was exactly this: the multiplier compounded every frame on
@@ -539,7 +579,7 @@ Next build work: **N7 enemy AI (Phase C last item)** — N6 v1 shipped same day.
 - ~~`_test_nebulae.gd` `save_png` SCRIPT ERRORs under `--headless`~~ DONE 2026-12-15:
   `_snap()` guards on headless + null texture; sweep is marker-clean (see log entry 2).
 - Sweep judge = pass-markers OR (exit 0 ∧ no `**FAIL`/SCRIPT ERROR/Parse Error); skip
-  `_test_driver.gd` (probe). Warm sweep ≈ 2 min for 67 suites.
+  `_test_driver.gd` (probe). Warm sweep ≈ 2 min for 68 suites.
 - `.uid` discipline: every new `.gd` ships with its `.gd.uid` — include both in the same
   commit (this commit closes the `_cap_fx`/`_test_blackhole` uid gap).
 - ~~Visual capture of miner/bearer/zigzagger never done~~ covered by the visual pass
@@ -549,7 +589,7 @@ Next build work: **N7 enemy AI (Phase C last item)** — N6 v1 shipped same day.
 - One suite: `Godot_v4.7.2-stable_win64_console.exe --headless --path . -s tests/_test_X.gd`
   (`run_test.bat <name>` also runs a suite but windowed, and defaults to a capture script).
 - Full sweep: run every `tests/_test_*.gd` headless, skip `_test_driver.gd` (probe) —
-  67 suites + `_test_driver` probe (68 files), ~2 min total; verify docs: ROADMAP §4.
+  68 suites + `_test_driver` probe (69 files), ~2 min total; verify docs: ROADMAP §4.
 - **Sweep script rules (learned the hard way, 2026-12-14):** always pass `--headless` AND
   skip `tests/_test_driver.gd` (a probe with no pass/fail checks). Non-headless runs open
   windowed Vulkan games whose real frame pacing breaks timing-sensitive checks (e.g.

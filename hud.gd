@@ -180,6 +180,10 @@ func _draw() -> void:
 			elif game.menu_mode == "record":
 				# B8: the RECORD screen hangs off the title's menu_mode dispatch
 				_draw_record()
+			elif game.menu_mode == "hints":
+				# #37: re-read screen for the one-time hint cards
+				_draw_title_bg()
+				_draw_hints()
 			else:
 				_draw_title_screen()
 		"hangar":
@@ -312,35 +316,111 @@ func _draw_tut_card(f: Font) -> void:
 	# wave-banner zone (banner text is at 0.40h) and the dim is lighter. The
 	# "ask" card is the start-of-game question (answer LEFT/RIGHT or click a
 	# half); its auto-dismiss timeout is longer and counts as a silent skip.
+	# #37: slide + fade in (180 ms ease-out), fade out near the timeout,
+	# keycap glyphs for bound keys, and a HINT n OF m counter top-right.
 	var is_ask: bool = String(game.tut_show) == String(game.TUT_ASK)
 	if Time.get_ticks_msec() - game.tut_at > (20000 if is_ask else 9000):
 		game.tut_show = ""
 		return
 	var w := float(Game.WIDTH)
 	var h := float(Game.HEIGHT)
-	draw_rect(Rect2(0.0, 0.0, w, h), Color(0.0, 0.0, 0.05, 0.30))
-	var card := Rect2(w / 2.0 - 270.0, h * 0.40 + 95.0, 540.0, 158.0)
-	draw_rect(card, Color(0.02, 0.04, 0.11, 0.96))
-	draw_rect(card, Color(0.0, 1.0, 1.0, 0.8), false, 2.0)
+	var an: Array = game.tut_anim(Time.get_ticks_msec())
+	var alpha := float(an[0])
+	var slide := float(an[1])
+	draw_rect(Rect2(0.0, 0.0, w, h), Color(0.0, 0.0, 0.05, 0.30 * alpha))
+	var card := Rect2(w / 2.0 - 270.0, h * 0.40 + 95.0 + slide, 540.0, 158.0)
+	draw_rect(card, Color(0.02, 0.04, 0.11, 0.96 * alpha))
+	draw_rect(card, Color(0.0, 1.0, 1.0, 0.8 * alpha), false, 2.0)
 	var data: Dictionary = game.TUT_CARDS[game.tut_show]
-	_center(f, w / 2.0, card.position.y + 28.0, "//  " + String(data["title"]) + "  //", 20, Color(0.0, 1.0, 1.0))
+	_center(f, w / 2.0, card.position.y + 28.0, "//  " + String(data["title"]) + "  //", 20, Color(0.0, 1.0, 1.0, alpha))
+	if not is_ask:
+		var cnt: Array = game.tut_counter(game.tut_show)
+		if int(cnt[0]) > 0:
+			_right(f, card.end.x - 14.0, card.position.y + 24.0, "HINT %d OF %d" % [int(cnt[0]), int(cnt[1])], 10, Color(0.55, 0.7, 0.9, alpha))
 	# 2026-12-14: the nuke card names the LIVE binding (rebindable in CONTROLS)
 	# as its last line - user ask: "show what button activates the nuke".
+	# #37: {action} tokens render as keycap glyphs (see _tut_line).
 	var tut_body := String(data["body"])
 	if game.tut_show == "pu_pow":
-		tut_body += "\nDETONATE KEY:  [%s]" % Controls.key_label("nuke")
+		tut_body += "\nDETONATE KEY:  {nuke}"
 	var y := card.position.y + 52.0
 	for ln in tut_body.split("\n"):
-		_center(f, w / 2.0, y, ln, 13, Color(0.85, 0.9, 1.0))
+		_tut_line(f, w / 2.0, y, ln, 13, Color(0.85, 0.9, 1.0, alpha), alpha)
 		y += 18.0
 	var py := card.position.y + 142.0
 	if is_ask:
-		_center(f, w / 2.0 - 140.0, py, "\u2190  NO - SKIP", 14, Color(0.55, 0.6, 0.7))
-		_center(f, w / 2.0 + 140.0, py, "YES - SHOW  \u2192", 14, Color(0.35, 1.0, 0.55))
+		_center(f, w / 2.0 - 140.0, py, "\u2190  NO - SKIP", 14, Color(0.55, 0.6, 0.7, alpha))
+		_center(f, w / 2.0 + 140.0, py, "YES - SHOW  \u2192", 14, Color(0.35, 1.0, 0.55, alpha))
 		return
-	var pc := Color(1.0, 1.0, 1.0)
-	pc.a = 0.45 + 0.3 * sin(Time.get_ticks_msec() / 300.0)
-	_center(f, w / 2.0, py, "PRESS ANY KEY", 11, pc)
+	var pc := Color(1.0, 1.0, 1.0, 0.45 + 0.3 * sin(Time.get_ticks_msec() / 300.0))
+	_tut_line(f, w / 2.0, py, "PRESS {!ANY KEY}", 11, pc, alpha)
+
+# #37: centered tutorial text line with keycap glyphs. {action} tokens draw
+# the LIVE binding name (Controls.key_label) inside a keycap box; {!TEXT}
+# draws the literal text in a keycap.
+func _tut_line(f: Font, cx: float, y: float, text: String, size: int, col: Color, alpha: float) -> void:
+	var c := col
+	c.a *= alpha
+	var parts := []   # [text, is_keycap, width]
+	var i := 0
+	while i < text.length():
+		var o := text.find("{", i)
+		if o < 0:
+			parts.append([text.substr(i), false, 0.0])
+			break
+		if o > i:
+			parts.append([text.substr(i, o - i), false, 0.0])
+		var e := text.find("}", o)
+		if e < 0:
+			parts.append([text.substr(o), false, 0.0])
+			break
+		var tok := text.substr(o + 1, e - o - 1)
+		var lbl := tok.substr(1) if tok.begins_with("!") else Controls.key_label(tok)
+		parts.append([lbl, true, 0.0])
+		i = e + 1
+	var total := 0.0
+	for pi in parts.size():
+		var p: Array = parts[pi]
+		if bool(p[1]):
+			p[2] = f.get_string_size(String(p[0]), HORIZONTAL_ALIGNMENT_LEFT, -1, size - 1).x + 12.0
+		else:
+			p[2] = f.get_string_size(String(p[0]), HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
+		total += float(p[2])
+	var x := cx - total / 2.0
+	for pi in parts.size():
+		var p: Array = parts[pi]
+		if bool(p[1]):
+			var kw := float(p[2])
+			var kr := Rect2(x, y - float(size), kw, float(size) + 7.0)
+			draw_rect(kr, Color(0.10, 0.17, 0.30, 0.95 * alpha))
+			draw_rect(kr, Color(0.5, 0.88, 1.0, c.a), false, 1.3)
+			draw_string(f, Vector2(x, y + 1.0), String(p[0]), HORIZONTAL_ALIGNMENT_CENTER, kw, size - 1, c)
+		else:
+			draw_string(f, Vector2(x, y), String(p[0]), HORIZONTAL_ALIGNMENT_LEFT, -1, size, c)
+		x += float(p[2])
+
+# #37: plain text version of a card body (keycap tokens resolved to [KEY])
+# for the HINTS re-read screen, which draws left-aligned card text.
+func _tut_plain(text: String) -> String:
+	var out := ""
+	var i := 0
+	while i < text.length():
+		var o := text.find("{", i)
+		if o < 0:
+			out += text.substr(i)
+			break
+		out += text.substr(i, o - i)
+		var e := text.find("}", o)
+		if e < 0:
+			out += text.substr(o)
+			break
+		var tok := text.substr(o + 1, e - o - 1)
+		if tok.begins_with("!"):
+			out += tok.substr(1)
+		else:
+			out += "[" + Controls.key_label(tok) + "]"
+		i = e + 1
+	return out
 
 # #12: level-up choice card - 3 run-buff cards side by side. LEFT/RIGHT (or
 # UP/DOWN) wraps the selection, CONFIRM picks; mouse hover + click mirror the
@@ -588,12 +668,13 @@ func _draw_title_screen() -> void:
 		"load": ["LOAD GAME", "restore a saved run"],
 		"hangar": ["HANGAR", "ship bay: equipment / weapons / upgrades"],
 		"record": ["RECORD", "achievements + lifetime service record"],
+		"hints": ["HINT CARDS", "re-read the one-time hints you have met"],
 		"difficulty": ["DIFFICULTY", "cycle: easy / normal / hard"],
 		"mode": ["MODE", "cycle: standard / hyper"],
 		"overclock": ["OVERCLOCK", "hyper only: push the speed further"],
 		"settings": ["SETTINGS", "graphics: bloom / nebulae / shake / particles / fps"],
 	}
-	_draw_option_rows(opts, labels, 232.0, 46.0, "main")
+	_draw_option_rows(opts, labels, 214.0, 42.0, "main")   # #37: 9 rows incl. HINT CARDS
 	var c := Color(1.0, 1.0, 1.0)
 	c.a = pulse
 	_center(f, cx, 592.0, "%s/%s  select      %s  confirm" % [Controls.key_label("move_up"), Controls.key_label("move_down"), Controls.key_label("confirm")], 18, c)
@@ -640,6 +721,12 @@ func _draw_option_rows(opts: Array, labels: Dictionary, y0: float, row_h: float,
 				("on" if game.fullscreen_on else "off")]
 		elif opt == "refund":
 			desc = "essence on hand: %d" % Meta.essence
+		elif opt == "hints":
+			var hs := 0
+			for id in game.TUT_ORDER:
+				if Meta.tut_seen.has(id):
+					hs += 1
+			desc = "%d of %d hint cards read" % [hs, game.TUT_ORDER.size()]
 		if confirm:
 			desc = "PRESS AGAIN TO CONFIRM"
 		draw_string(f, Vector2(192.0, y + 15.0), desc, HORIZONTAL_ALIGNMENT_LEFT, 320, 13, Color(0.6, 0.7, 0.85))
@@ -650,6 +737,50 @@ func _fmt_prog(cur: int, goal: int) -> String:
 	if goal >= 10000:
 		return "%dk/%dk" % [cur / 1000, goal / 1000]
 	return "%d/%d" % [cur, goal]
+
+# #37: HINTS re-read screen (title -> HINT CARDS). Every hint card in
+# TUT_ORDER: seen cards show their body, unseen ones stay locked until met.
+# Read-only; UP/DOWN (or click) selects, BACK/CONFIRM returns to the title.
+func _draw_hints() -> void:
+	var f := ThemeDB.fallback_font
+	var w := float(Game.WIDTH)
+	var cx := w / 2.0
+	var pulse := 0.6 + 0.4 * sin(Time.get_ticks_msec() * 0.003)
+	var tc := Color(1.0, 1.0, 1.0)
+	tc.a = pulse
+	_center(f, cx, 76.0, "H I N T   C A R D S", 34, tc)
+	var rows: Array = game.hint_rows()
+	var seen_n := 0
+	for r in rows:
+		if bool(r["seen"]):
+			seen_n += 1
+	_center(f, cx, 104.0, "%d / %d read  -  one-time hints from your runs" % [seen_n, rows.size()], 14, Color(0.7, 0.75, 1.0))
+	var y0 := 136.0
+	var row_h := 76.0
+	for i in rows.size():
+		var r: Dictionary = rows[i]
+		var sel: bool = i == int(game.hint_index)
+		var rect := Rect2(190.0, y0 + float(i) * row_h, w - 380.0, row_h - 8.0)
+		_hot_add(rect, {"list": "hints", "index": i})
+		if sel:
+			draw_rect(rect, Color(0.0, 0.0, 0.09, 0.55))
+			_diamond(178.0, rect.position.y + 24.0, 5.0, Color(0.0, 1.0, 1.0))
+		var seen: bool = bool(r["seen"])
+		var ncol := Color(1.0, 0.85, 0.35) if seen else Color(0.6, 0.66, 0.78)
+		if not sel and seen:
+			ncol = Color(0.88, 0.92, 1.0)
+		draw_string(f, Vector2(212.0, rect.position.y + 22.0), "%d.  " % (i + 1) + str(r["title"]), HORIZONTAL_ALIGNMENT_LEFT, 400, 17, ncol)
+		_right(f, rect.end.x - 16.0, rect.position.y + 22.0, "READ" if seen else "NOT MET YET", 11, Color(0.4, 0.95, 0.6) if seen else Color(0.5, 0.55, 0.68))
+		if seen:
+			var by := rect.position.y + 40.0
+			for ln in _tut_plain(str(r["body"])).split("\n"):
+				draw_string(f, Vector2(228.0, by), ln, HORIZONTAL_ALIGNMENT_LEFT, w - 440.0, 11, Color(0.62, 0.7, 0.85))
+				by += 13.0
+		else:
+			draw_string(f, Vector2(228.0, rect.position.y + 42.0), "keep playing - this card opens the first time you meet it", HORIZONTAL_ALIGNMENT_LEFT, w - 440.0, 11, Color(0.45, 0.5, 0.62))
+	var hc := Color(1.0, 1.0, 1.0)
+	hc.a = pulse
+	_center(f, cx, 640.0, "%s/%s  select      %s / ESC  back" % [Controls.key_label("move_up"), Controls.key_label("move_down"), Controls.key_label("confirm")], 16, hc)
 
 func _draw_record() -> void:
 	# B8: ACHIEVEMENTS + SERVICE RECORD (title -> RECORD). Read-only; BACK

@@ -37,6 +37,10 @@ var warp_pos_done := true   # ship reset fires once, during the blackout (see st
 var tut_show := ""          # one-time tutorial card currently on screen
 var tut_queue: Array = []   # tutorial ids waiting to be shown
 var tut_at := 0             # wall-clock ms the current card opened
+var hint_index := 0         # #37: selected row on the HINTS re-read screen
+var tut_wipe_level := 0     # #37: wave of the last wipe (game over)
+var tut_wipe_count := 0     # #37: wipes on that wave in a row
+var tut_retrigger := ""     # #37: hint re-armed by 2 wipes, shown on resume
 # #12 level-up choice card: owed picks, current 3-buff offer, selected index,
 # and a deterministic test hook that pins the offer (like elite_force).
 const LEVELUP_GRACE_MS := 450  # card ignores input right after it opens
@@ -1200,6 +1204,10 @@ func _do_continue() -> void:
 		player.invincible = 150
 		player.visible = true
 		spawn_ring(player.position, Color(0.4, 1.0, 1.0), 16.0)
+	# #37: a hint re-armed by 2 wipes on this wave shows right after the respawn
+	if tut_retrigger != "" and set_tutorial:
+		tut_queue.append(tut_retrigger)
+		tut_retrigger = ""
 	state = "game"
 	play_sound("level_up")
 	add_flash(Color(0.4, 1.0, 1.0), 0.5)
@@ -1207,6 +1215,8 @@ func _do_continue() -> void:
 	add_hit_stop(4)
 
 func _game_over(play_crash: bool) -> void:
+	if play_crash:
+		_note_wipe()
 	state = "gameover"
 	levelup_pending = 0
 	levelup_choices = []
@@ -1979,7 +1989,7 @@ func _apply_loadout_stats() -> void:
 # Title-screen options: entering a run + global settings. The hangar (ship
 # systems) is reached via the HANGAR entry, not mixed in here.
 func title_options() -> Array:
-	return ["new_game", "load", "hangar", "record", "difficulty", "mode", "overclock", "settings"]
+	return ["new_game", "load", "hangar", "record", "hints", "difficulty", "mode", "overclock", "settings"]
 
 # Hangar options: ship-side management only. Mid-run (state "hangar") you can
 # also resume + save the live run; EQUIPMENT only exists while a run is live
@@ -2010,6 +2020,9 @@ func _handle_hangar_acts(acts: Array) -> void:
 			menu_mode = "main"
 			confirm_opt = ""
 			play_sound("pickup")
+		return
+	if menu_mode == "hints":
+		_handle_hints_acts(acts)
 		return
 	if menu_mode == "shop":
 		_handle_shop_acts(acts)
@@ -2130,6 +2143,12 @@ func _select_option(opt: String) -> void:
 			# B8: the RECORD screen rides the title's menu_mode dispatch
 			confirm_opt = ""
 			menu_mode = "record"
+			play_sound("pickup")
+		"hints":
+			# #37: re-read screen for the one-time hint cards
+			confirm_opt = ""
+			menu_mode = "hints"
+			hint_index = 0
 			play_sound("pickup")
 		"save":
 			confirm_opt = ""
@@ -2464,6 +2483,8 @@ func _list_index(list: String) -> int:
 			return equip_index
 		"levelup":
 			return levelup_index
+		"hints":
+			return hint_index
 	return -1
 
 func _list_select(list: String, idx: int) -> void:
@@ -2484,6 +2505,8 @@ func _list_select(list: String, idx: int) -> void:
 			equip_index = idx
 		"levelup":
 			levelup_index = idx
+		"hints":
+			hint_index = idx
 	confirm_opt = ""
 
 func _list_confirm(list: String) -> void:
@@ -2508,6 +2531,8 @@ func _list_confirm(list: String) -> void:
 			_handle_loadout_acts(["move_down"])
 		"levelup":
 			choose_levelup(levelup_index)
+		"hints":
+			pass
 
 # Snap the backdrop to the region for the current wave (new run / loaded save).
 func sync_region(instant: bool) -> void:
@@ -2736,6 +2761,10 @@ func start_game() -> void:
 	warp_banner_done = true
 	warp_pos_done = true
 	tut_queue.clear()
+	tut_wipe_level = 0
+	tut_wipe_count = 0
+	# tut_retrigger is NOT cleared here: a hint re-armed by 2 wipes survives
+	# into the next run and is queued when the ask card is answered YES.
 	_tac().reset()   # N7: squadrons/states never leak between runs
 	# 2026-12-14: every new game opens with the tutorial question card (the
 	# world stays frozen until it is answered - it IS the first card).
@@ -3653,17 +3682,20 @@ func _spawn_drop(type: String, pos: Vector2, tier: int = 0) -> PowerUp:
 # explosion is the whole message: no on-screen text anywhere.
 # --- One-shot tutorial cards + singularity spawner (2026-12-14) --------------
 const TUT_CARDS := {
-	"thruster": {"title": "THRUSTER", "body": "TAP SPACE to hop - nothing can touch\nyou mid-air. Quick double-tap mid-hop:\nSLAM - it smashes walls and enemies."},
+	"thruster": {"title": "THRUSTER", "body": "TAP {thruster} to hop - nothing can touch\nyou mid-air. Quick double-tap mid-hop:\nSLAM - it smashes walls and enemies."},
 	"pu_weapon": {"title": "WEAPON CELLS", "body": "W cells raise your weapon's rank.\nHigher ranks fire wider, faster, meaner."},
 	"pu_energy": {"title": "CHRONO ENERGY", "body": "EN cells charge the Chrono - spend it\nto slow the world while you fly as fast."},
 	"fuel": {"title": "FUEL CELLS", "body": "Coloured cells bank into your hangar\nforever and feed your boss weapons."},
-	"pu_pow": {"title": "NUKE", "body": "A stocked NUKE wipes the screen:\nevery enemy ship and bullet detonates.\nDetonate with your NUKE key\n(rebind under CONTROLS)."},
+	"pu_pow": {"title": "NUKE", "body": "A stocked NUKE wipes the screen:\nevery enemy ship and bullet detonates.\nDetonate with your {nuke} key."},
 	"pu_hole": {"title": "SINGULARITY", "body": "A pocket black hole unfolds at your ship -\nit drags nearby ships and their fire\ninto the dark. Enjoy the view."},
 	# 2026-12-14: the question every new game opens with - LEFT = skip hints,
 	# RIGHT = show them. Answer persists to settings.json via _tut_ask().
 	"ask": {"title": "TUTORIAL HINTS", "body": "Show one-time hint cards while\nyou play? They appear once each,\nthe first time you meet a mechanic."},
 }
 const TUT_ASK := "ask"
+# #37: display order of the hint cards (the ask card is not a hint). Drives
+# the "HINT n OF m" counter, the HINTS re-read screen and the wipe re-trigger.
+const TUT_ORDER := ["thruster", "pu_weapon", "pu_energy", "fuel", "pu_pow", "pu_hole"]
 
 # Queue a one-time hint: only when hints are on, only once per profile
 # (Meta.tut_seen), only for ids that actually have a card.
@@ -3674,14 +3706,88 @@ func _tut(id: String) -> void:
 		Meta.tut_seen[id] = true
 		tut_queue.append(id)
 
+# #37: hint counter [n, m] for a hint id (1-based in TUT_ORDER; ask = 0).
+func tut_counter(id: String) -> Array:
+	var i := TUT_ORDER.find(id)
+	return [i + 1 if i >= 0 else 0, TUT_ORDER.size()]
+
+# #37: card slide/fade animation from wall-clock ms: [alpha, y_offset].
+# 180 ms ease-out slide (22 px rise) + fade in; the last 350 ms before the
+# auto-dismiss timeout fade out. Pure math so the headless test can check it.
+func tut_anim(now_ms: int) -> Array:
+	var age := float(now_ms - tut_at)
+	var t_in := clampf(age / 180.0, 0.0, 1.0)
+	var ease := 1.0 - pow(1.0 - t_in, 3.0)
+	var a := ease
+	var timeout := 20000.0 if tut_show == TUT_ASK else 9000.0
+	var remain := timeout - age
+	if remain < 350.0:
+		a = minf(a, clampf(remain / 350.0, 0.0, 1.0))
+	return [a, 22.0 * (1.0 - ease)]
+
+# #37: rows for the HINTS re-read screen: every hint card in TUT_ORDER with
+# its seen state from Meta.tut_seen (unseen cards stay hidden until met).
+func hint_rows() -> Array:
+	var rows := []
+	for id in TUT_ORDER:
+		if not TUT_CARDS.has(id):
+			continue
+		var d: Dictionary = TUT_CARDS[id]
+		rows.append({"id": id, "title": str(d["title"]), "body": str(d["body"]), "seen": Meta.tut_seen.has(id)})
+	return rows
+
+# #37: HINTS re-read screen (title menu): read-only browser, BACK/CONFIRM
+# returns to the title, LEFT/RIGHT not used, UP/DOWN walks the cards.
+func _handle_hints_acts(acts: Array) -> void:
+	var n := TUT_ORDER.size()
+	if n <= 0:
+		return
+	if acts.has("move_up"):
+		hint_index = (hint_index + n - 1) % n
+		play_sound("pickup")
+	elif acts.has("move_down"):
+		hint_index = (hint_index + 1) % n
+		play_sound("pickup")
+	elif acts.has("back") or acts.has("confirm"):
+		confirm_opt = ""
+		menu_mode = "main"
+		play_sound("pickup")
+
+# #37: re-trigger after 2 wipes on the same wave. The first seen hint card in
+# TUT_ORDER is re-armed (removed from Meta.tut_seen) and queued on the next
+# resume: _do_continue() directly, or after the next run's ask card says YES.
+func _note_wipe() -> void:
+	if level == tut_wipe_level:
+		tut_wipe_count += 1
+	else:
+		tut_wipe_level = level
+		tut_wipe_count = 1
+	if tut_wipe_count >= 2 and set_tutorial and tut_retrigger == "":
+		for id in TUT_ORDER:
+			if Meta.tut_seen.has(id):
+				tut_retrigger = id
+				Meta.tut_seen.erase(id)
+				break
+		tut_wipe_count = 0
+
+# #37: card pacing - a queued hint waits until no boss bar is up and the
+# wormhole transition is over, so cards never open mid-boss or mid-warp.
+func _tut_can_pop() -> bool:
+	return boss == null and boss2 == null and warp_t <= 0.0
+
 # Answer to the start-of-game tutorial question card (2026-12-14 user ask:
 # "the first card should ask if you want tutorials on or off"). Persists the
 # choice to settings.json; cards stay one-time-per-profile either way.
+# #37: YES also queues a hint re-armed by 2 wipes on the last wave.
 func _tut_ask(yes: bool) -> void:
 	set_tutorial = yes
 	_save_settings()
 	tut_show = ""
 	tut_queue.clear()
+	if yes and tut_retrigger != "":
+		Meta.tut_seen[tut_retrigger] = true
+		tut_queue.append(tut_retrigger)
+	tut_retrigger = ""
 	play_sound("pickup" if yes else "denied")
 
 # Singularity: unfold a self-driven black hole at pos (blackhole.gd).
@@ -4104,7 +4210,7 @@ func step_game() -> void:
 				play_sound("level_up")
 	if tut_show != "":
 		return
-	if not tut_queue.is_empty():
+	if not tut_queue.is_empty() and _tut_can_pop():
 		tut_show = tut_queue.pop_front()
 		tut_at = Time.get_ticks_msec()
 		play_sound("level_up")
