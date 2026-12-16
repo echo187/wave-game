@@ -224,12 +224,19 @@ func _draw() -> void:
 		_draw_warp(ThemeDB.fallback_font)
 	# banner always on top
 	_draw_banner()
-	# small autosave toast: top of screen, fades out, never a giant banner
+	# small autosave toast: top of screen, fades out, never a giant banner.
+	# Sits BELOW the run track (ends ~y46) and any boss bars (60 / 86) so it
+	# never covers them: 66 no boss, 82 one boss, 104 duo.
 	if game.toast_t > 0.0:
 		var tf := ThemeDB.fallback_font
 		var tc: Color = game.toast_col
 		tc.a = clampf(game.toast_t / 0.5, 0.0, 1.0)  # fade over the last 0.5s
-		_center(tf, float(Game.WIDTH) / 2.0, 26.0, game.toast_text, 13, tc)
+		var ty := 66.0
+		if game.boss != null:
+			ty = 82.0
+		if game.boss2 != null:
+			ty = 104.0
+		_center(tf, float(Game.WIDTH) / 2.0, ty, game.toast_text, 13, tc)
 	# one-time tutorial card: over everything
 	if game.tut_show != "":
 		_draw_tut_card(ThemeDB.fallback_font)

@@ -37,7 +37,14 @@ scratch Node tools live in `tools/scratch/`; `diff_name()` returns UPPERCASE.
      check now clears leftover striker shots first (an enemy shot on the lane
      could pop the dodging bolt; 8/8 clean); `_test_setpieces` y bounds cover
      the dart/skitter sine weave (6/6 clean).
-   - Owed to user: windowed look at the backup toast + `(BACKUP)` slot tag.
+   - Windowed check DONE via Godot MCP runtime probe (2026-12-16): corrupt
+     `save_1.save` + valid `save_1.save.bak` -> LOAD screen slot 1 shows
+     `LV 1 SCORE 2400 - ... (BACKUP)`; second confirm loads from backup and
+     the amber toast `SAVE WAS CORRUPTED - RESTORED THE LAST-GOOD BACKUP`
+     shows at top center. Toast y now steps below the top bars (66 no boss,
+     82 one boss, 104 duo) so it clears the run track / boss bars (checked
+     live via MCP with boss, no boss, and second bar). User saves were backed
+     up before and restored byte-for-byte after.
 1. **#16 NG+ boss affixes v1** (2026-12-16, shipped):
    - `game_constants.gd`: `BOSS_AFFIXES` table (FRENZY / ARMORED / VITAL /
      HASTE, each with name + desc), effect constants (`AFFIX_FRENZY_CD` 0.78,
@@ -60,7 +67,8 @@ scratch Node tools live in `tools/scratch/`; `diff_name()` returns UPPERCASE.
      hooks, title tags, and the live boss trigger (NG+2 rolls 1 affix, NG+0
      rolls none). `_test_r8_bosses` / `_test_ceremony` / `_test_playtest3`
      still green.
-   - Owed to user: windowed look at the boss bar / entrance banner affix tag.
+   - Windowed look DONE via MCP (2026-12-16): banner `SOLSTICE [HASTE]
+     APPROACHING` and boss bar `SOLSTICE [HASTE]` both correct on NG+2.
 2. **#3+#6 gamepad pass v1** (2026-12-16, shipped):
    - `controls.gd`: binding kinds now include `K_PAD` (joypad button) and
      `K_AXIS` (stick/trigger axis + `dir` -1/1, deadzone `PAD_DEADZONE` 0.4);
@@ -488,10 +496,12 @@ Next build work: **N7 enemy AI (Phase C last item)** — N6 v1 shipped same day.
   4. Real-controller test of the **#3+#6 gamepad** map in a window (menus, fire
      charge/release, shield, stick move, capture page); headless only injects
      pad events, so no physical pad was exercised.
-  5. Windowed look at the **#16** NG+ boss affix tag in the entrance banner
-     and boss bar (start a run with NG+ set, e.g. via an ascended profile).
-  6. Windowed look at the **#2** backup toast + `(BACKUP)` tag on a save slot
-     (corrupt a save file by hand to trigger it).
+  5. ~~Windowed look at the **#16** NG+ boss affix tag~~ DONE via MCP
+     (2026-12-16): NG+2 run, boss fired -> banner `SOLSTICE [HASTE]
+     APPROACHING` + boss bar `SOLSTICE [HASTE]` both looked right.
+  6. ~~Windowed look at the **#2** backup toast + `(BACKUP)` tag~~ DONE via
+     MCP (2026-12-16): slot tag and amber toast both show; toast overlap
+     fixed in `hud.gd` (toast steps below the run track / boss bars).
 - **Backlog after that (user's pick):** #37 tutorial polish remainder; deferred
   v2s (per-hull stats, N2 feeding trigger,
   N3 crystal/ion skies, N4 texture families); D2 playtest sign-off. G4 full 3-D
