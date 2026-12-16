@@ -50,7 +50,7 @@ const PAGE := [
 	["move_down",  "MOVE DOWN",      "thrust / menu down"],
 	["move_left",  "MOVE LEFT",      "strafe / menu left"],
 	["move_right", "MOVE RIGHT",     "strafe / menu right"],
-	["boost",      "BOOST",          "hold while moving (SHIFT)"],
+	["boost",      "BOOST",          "hold while moving (SHIFT) - shows the 8-way dash arrow"],
 	["thruster",   "THRUSTER",      "tap: hop - 2nd tap: hover - 3rd tap: SLAM"],
 	["fire",       "FIRE / CHARGE",  "hold to charge, release to fire"],
 	["secondary",  "SECONDARY FIRE", "tap: volley · hold: charge shot (boss weapon)"],
@@ -110,6 +110,17 @@ const DEFAULTS := {
 }
 
 var binds := {}          # action -> Array[Dictionary]; live, read by every poll
+# #3 (2026-12-16): input-profile presets. A profile only changes the ORDER of
+# each action's bindings (which device is primary) - it never drops a binding.
+#   mouse_kb = keys/mouse first (default order)
+#   keyboard = keys before mouse, pad alternates last
+#   pad      = gamepad buttons/axes promoted to primary where present
+const PROFILES := [
+	{"id": "mouse_kb", "name": "MOUSE + KB"},
+	{"id": "keyboard", "name": "KEYBOARD"},
+	{"id": "pad", "name": "GAMEPAD"},
+]
+var profile := "mouse_kb"
 
 # per-frame snapshots for edge helpers (just_pressed / released)
 var _prev := {}
@@ -317,8 +328,58 @@ func unbind(action: String) -> void:
 		binds[action] = []
 		_save()
 
+# --- #3 input-profile presets ---------------------------------------------------
+func profile_valid(id: String) -> bool:
+	for p in PROFILES:
+		if str(p["id"]) == id:
+			return true
+	return false
+
+func profile_name() -> String:
+	for p in PROFILES:
+		if str(p["id"]) == profile:
+			return str(p["name"])
+	return str(PROFILES[0]["name"])
+
+func _profile_rank(kind: String) -> int:
+	match profile:
+		"pad":
+			if kind == K_PAD or kind == K_AXIS:
+				return 0
+			return 1 if kind == K_KEY else 2
+		"keyboard":
+			if kind == K_KEY:
+				return 0
+			return 1 if kind == K_MOUSE else 2
+	return 0 if (kind == K_KEY or kind == K_MOUSE) else 1
+
+# Reorder every action's bindings by the profile's device priority (stable:
+# bindings of the same rank keep their relative order). Nothing is removed.
+func apply_preset(id: String) -> bool:
+	if not profile_valid(id):
+		return false
+	profile = id
+	for a in binds:
+		var arr: Array = binds[a]
+		var out: Array = []
+		for rank in 3:
+			for b in arr:
+				if _profile_rank(str(b.get("kind", ""))) == rank:
+					out.append(b)
+		binds[a] = out
+	_save()
+	return true
+
+func next_profile() -> String:
+	var idx := 0
+	for i in PROFILES.size():
+		if str(PROFILES[i]["id"]) == profile:
+			idx = i
+	return str(PROFILES[(idx + 1) % PROFILES.size()]["id"])
+
 func restore_defaults() -> void:
 	binds = _deep_copy(DEFAULTS)
+	profile = "mouse_kb"
 	_save()
 
 func _deep_copy(src: Dictionary) -> Dictionary:
@@ -417,7 +478,7 @@ const KEY_NAMES := {
 # --- persistence: user://keybinds.json ----------------------------------------
 
 func _save() -> void:
-	var out := {"ver": VER, "binds": {}}
+	var out := {"ver": VER, "profile": profile, "binds": {}}
 	for a in binds:
 		var arr: Array = []
 		for b in binds[a]:
@@ -459,6 +520,8 @@ func _load() -> void:
 	var ver := int(parsed.get("ver", 0))
 	if ver != VER and ver != 1 and ver != 2 and ver != 3 and ver != 4:
 		return   # unknown / future version: keep defaults
+	var prof := str(parsed.get("profile", "mouse_kb"))
+	profile = prof if profile_valid(prof) else "mouse_kb"
 	var src = parsed.get("binds", {})
 	if not (src is Dictionary):
 		return

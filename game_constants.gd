@@ -108,6 +108,11 @@ const LEVEL_BUFFS := {
 	"chrono":  {"name": "CHRONO +25", "desc": "+25 max chrono meter", "color": Color(0.75, 0.55, 1.0)},
 	"stamina": {"name": "ENDURANCE",  "desc": "+20 max stamina",     "color": Color(1.0, 0.85, 0.35)},
 	"vital":   {"name": "VITALITY",   "desc": "+1 life",             "color": Color(1.0, 0.5, 0.75)},
+	# #7 alt-fire variants (2026-12-16): run-buff mods that change HOW a
+	# weapon fires. burst: every 3rd primary tap fires a fan of (3 + stacks)
+	# bolts. charge_mod: +25% charge speed per stack (primary + secondary).
+	"burst":   {"name": "BURST MOD",  "desc": "every 3rd tap fires a fan of 3+ bolts", "color": Color(1.0, 0.7, 0.35)},
+	"charge_mod": {"name": "CHARGE MOD", "desc": "+25% charge speed per stack",     "color": Color(0.5, 0.9, 1.0)},
 }
 
 # N9: ship hull table — the fractal frames selectable in the title hangar.
@@ -398,6 +403,60 @@ const BOSS_WPN_DMG := {
 
 func boss_wpn_dmg(id: String) -> float:
 	return float(BOSS_WPN_DMG.get(id, 1.0))
+
+# --- #7 (2026-12-16): per-weapon muzzle FX -------------------------------------
+# Every weapon has its own muzzle profile: color (the sigil hue for the boss
+# weapons), stray spark count, forward spark-cone count, shockwave ring radii,
+# floor flash strength and camera-shake punch. Presentational only - consumed
+# by main._muzzle_fx().
+const MUZZLE_FX := {
+	"blaster":      {"color": Color(1.0, 0.95, 0.6),  "sparks": 2, "cone": 0, "rings": [],           "flash": 0.0,  "shake": 0.0},
+	"twin_fang":    {"color": Color(0.3, 0.8, 1.0),   "sparks": 4, "cone": 4, "rings": [8.0],        "flash": 0.25, "shake": 1.5},
+	"nova_burst":   {"color": Color(0.7, 0.3, 1.0),   "sparks": 6, "cone": 0, "rings": [10.0],       "flash": 0.30, "shake": 2.0},
+	"homing_lance": {"color": Color(0.2, 0.95, 0.6),  "sparks": 3, "cone": 5, "rings": [7.0],        "flash": 0.20, "shake": 1.5},
+	"hydra_volley": {"color": Color(0.7, 0.95, 0.25), "sparks": 5, "cone": 5, "rings": [9.0],        "flash": 0.30, "shake": 2.0},
+	"lattice_beam": {"color": Color(0.6, 0.78, 1.0),  "sparks": 4, "cone": 0, "rings": [6.0, 11.0],  "flash": 0.35, "shake": 3.0},
+	"prism_spiral": {"color": Color(1.0, 0.35, 0.85), "sparks": 6, "cone": 0, "rings": [8.0, 12.0],  "flash": 0.30, "shake": 2.0},
+	"shard_chorus": {"color": Color(0.8, 0.7, 1.0),   "sparks": 5, "cone": 0, "rings": [9.0],        "flash": 0.25, "shake": 2.0},
+	"null_void":    {"color": Color(0.55, 0.3, 0.9),  "sparks": 4, "cone": 0, "rings": [7.0, 12.0],  "flash": 0.25, "shake": 1.5},
+}
+const MUZZLE_FX_DEFAULT := {"color": Color(1.0, 0.95, 0.6), "sparks": 2, "cone": 0, "rings": [], "flash": 0.0, "shake": 0.0}
+
+func muzzle_fx(id: String) -> Dictionary:
+	if MUZZLE_FX.has(id):
+		return MUZZLE_FX[id]
+	return MUZZLE_FX_DEFAULT
+
+# --- #8 (2026-12-16): shield-break slow-mo beat --------------------------------
+# A hit that empties the last shield layer (AEGIS/overshield) - or a deflector
+# that burns out to empty - gets a short automatic slow-motion beat:
+# BREAK_SLOWMO_DUR real seconds at BREAK_SLOWMO_SCALE world speed. Free: it
+# never touches the chrono meter or the chrono toggle.
+const BREAK_SLOWMO_DUR := 0.45
+const BREAK_SLOWMO_SCALE := 0.35
+
+# --- #7 (2026-12-16): weapon mastery (per run) ---------------------------------
+# Using a weapon builds mastery xp for THAT weapon during a run: damage dealt
+# converts to xp (MASTERY_XP_PER_DMG), ranks up at the MASTERY_XP thresholds
+# and each rank adds +8% damage for that weapon. "blaster" = the primary
+# (normal / hyper / spread / charge bolts).
+const MASTERY_BLASTER := "blaster"
+const MASTERY_XP := [0, 50, 150, 350]   # cumulative xp for rank 0 / 1 / 2 / 3
+const MASTERY_MAX_RANK := 3
+const MASTERY_DMG_PER_RANK := 0.08
+const MASTERY_XP_PER_DMG := 0.5
+const MASTERY_XP_CAP := 999999
+
+func mastery_valid(id: String) -> bool:
+	return id == MASTERY_BLASTER or BOSS_WEAPONS.has(id)
+
+# Which mastery track a bullet type belongs to ("" = untracked, e.g. parry).
+func mastery_weapon_key(type: String) -> String:
+	if BOSS_WEAPONS.has(type):
+		return type
+	if type == "normal" or type == "hyper" or type == "spread" or type == "charge":
+		return MASTERY_BLASTER
+	return ""
 
 # R5b: boss-weapon fuel is table-driven, one row per cell — the same shape as
 # Meta.UPGRADES, so R8's new bosses are data rows: add the row + the drop

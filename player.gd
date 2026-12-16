@@ -35,6 +35,11 @@ func shield_absorb() -> bool:
 		return true
 	return false
 
+# #8 (2026-12-16): true when every shield layer is empty - the hit that just
+# landed was a true shield break (main plays the slow-mo beat for it).
+func shield_is_broken() -> bool:
+	return shield_hp <= 0 and overshield <= 0
+
 # B11 (T14): LAST STAND — survive one lethal hit per wave at 1 shield pip.
 func try_laststand() -> bool:
 	if has_mod("laststand") and not laststand_used:
@@ -120,6 +125,16 @@ var slam_falling := false    # slam dive in progress
 var air_h := 0.0             # current visual lift in px (entity_visual reads this)
 var hop_age := 0.0           # seconds since takeoff (FX bookkeeping)
 var slam_landed := false     # one-step flag: main applies the impact + damage
+# --- #6 (2026-12-16): input buffering + coyote-time polish -------------------
+# BUFFER: a thruster press that cannot act yet (hop cooldown still running,
+#   gauge too low mid-air) is remembered for BUFFER_FRAMES fixed steps and
+#   fires as soon as the action becomes legal. main re-tries it each step via
+#   take_buffered_thrust(). COYOTE: the SLAM stays legal for COYOTE_FRAMES
+#   after the hull touches down, so a press a hair late still dives.
+const BUFFER_FRAMES := 9      # 0.15 s at the 1/60 fixed step
+const COYOTE_FRAMES := 6      # 0.10 s grace after touchdown
+var thrust_buf := 0           # frames left on a buffered press (0 = none)
+var coyote_t := 0             # frames left on the post-touchdown coyote window
 # thrust_press() return codes (main routes FX from these)
 const TEV_NONE := 0
 const TEV_HOP := 1
@@ -152,6 +167,7 @@ var mouse_aim := false         # set by main while the cursor is the aiming sour
 var aim_point := Vector2.ZERO  # world-space point the ship faces while mouse_aim
 var damage_mult := 1.0   # set from Meta upgrades at run start
 var run_buffs := {}      # #12: level-up buff picks (id -> stacks), per-run
+var weapon_mastery := {}  # #7: weapon key ("blaster" / boss wid) -> mastery xp this run
 var revives_left := 0    # set from Meta upgrades at run start
 var weapon_powerup := 0  # W-pickup count (feeds Meta.recompute so tiers aren't clobbered)
 var equipped_weapon := ""  # set from Meta at run start (apply_to_player) AND pushed live on every menu equip (R5a)
@@ -162,6 +178,7 @@ var chrono_recharge := 16.0  # per second (real time) — scaled with the pool s
 var chrono_drain := 20.0     # per second (real time) — R2/D2: full bar ≈ 9s
 var chrono_boost := 1.0      # movement boost while slow-mo active (set by main)
 var is_boosting := false     # SHIFT sprint active + moving (drives atmosphere warp streaks)
+var move_dir := Vector2.ZERO  # #6: normalized 8-way move input this step (dash aim indicator)
 
 # Equipment: 3 loadout slots + the mods you've unlocked by leveling
 var loadout: Array = ["", "", ""]
@@ -271,12 +288,107 @@ func speed_mult() -> float:
 	m *= pow(1.10, float(int(run_buffs.get("swift", 0))))    # #12 SWIFT buff
 	return m
 
+# --- #6 (2026-12-16): 8-way dash aim indicator (visual only) ------------------
+# While the boost is live, 8 ticks ring the hull and the octant the move keys
+# point at is lit amber with an arrowhead - the direction a dash/boost carries
+# the ship. Pure presentation: reads move_dir/is_boosting, changes no sim state.
+const OCTANTS := 8
+
+# Compass octant 0..7 for a direction (0 = +x, then clockwise on screen where
+# +y is down); -1 for a zero vector. Diagonals snap to 1/3/5/7.
+static func octant_index(dir: Vector2) -> int:
+	if dir.length_squared() < 0.000001:
+		return -1
+	var a := fposmod(dir.angle(), TAU)
+	return int(round(a / (TAU / float(OCTANTS)))) % OCTANTS
+
+func dash_indicator() -> Dictionary:
+	var idx := octant_index(move_dir)
+	if not is_boosting or idx < 0:
+		return {"on": false, "index": -1, "dir": Vector2.ZERO}
+	var a := float(idx) * TAU / float(OCTANTS)
+	return {"on": true, "index": idx, "dir": Vector2(cos(a), sin(a))}
+
+func _draw_dash_indicator(off: Vector2, t: float) -> void:
+	var ind := dash_indicator()
+	if not ind["on"]:
+		return
+	var active: int = int(ind["index"])
+	for i in OCTANTS:
+		var a := float(i) * TAU / float(OCTANTS)
+		var dir := Vector2(cos(a), sin(a))
+		if i == active:
+			var col := Color(1.0, 0.85, 0.35, 0.80 + 0.20 * sin(t * 14.0))
+			draw_line(off + dir * 66.0, off + dir * 82.0, col, 5.0)
+			var perp := dir.orthogonal()
+			var tip := off + dir * 98.0
+			draw_colored_polygon(PackedVector2Array([
+				tip,
+				tip - dir * 11.0 + perp * 6.5,
+				tip - dir * 11.0 - perp * 6.5,
+			]), col)
+			draw_arc(off, 62.0, a - PI / float(OCTANTS), a + PI / float(OCTANTS), 10, Color(1.0, 0.85, 0.35, 0.35), 2.0)
+		else:
+			draw_line(off + dir * 66.0, off + dir * 74.0, Color(0.45, 0.65, 0.85, 0.35), 2.0)
+
 # Scavenger: economy over immediate power.
 func essence_mult() -> float:
 	return 1.5 if has_mod("scavenger") else 1.0
 
 func drop_mult() -> float:
 	return 0.6 if has_mod("scavenger") else 1.0
+
+# --- #7 (2026-12-16): weapon mastery xp (per run) -----------------------------
+func mastery_xp(wid: String) -> int:
+	return int(weapon_mastery.get(wid, 0))
+
+# Rank 0..3 from the cumulative xp thresholds in Game.MASTERY_XP.
+func mastery_rank(wid: String) -> int:
+	var xp := mastery_xp(wid)
+	var r := 0
+	for i in Game.MASTERY_XP.size():
+		if xp >= int(Game.MASTERY_XP[i]):
+			r = i
+	return mini(r, Game.MASTERY_MAX_RANK)
+
+# Award xp to one weapon track; true when the rank went up.
+func add_weapon_mastery(wid: String, xp: int) -> bool:
+	if not Game.mastery_valid(wid) or xp <= 0:
+		return false
+	var before := mastery_rank(wid)
+	weapon_mastery[wid] = mini(mastery_xp(wid) + xp, Game.MASTERY_XP_CAP)
+	return mastery_rank(wid) > before
+
+# Damage multiplier from that weapon's mastery rank (+8% per rank).
+func mastery_mult(wid: String) -> float:
+	return 1.0 + Game.MASTERY_DMG_PER_RANK * float(mastery_rank(wid))
+
+# --- #7 (2026-12-16): alt-fire variant mods (level-up run buffs) --------------
+# burst: every BURST_EVERY-th primary tap fires a fan of (3 + stacks) bolts.
+# charge_mod: +25% charge speed per stack for the primary AND secondary charge.
+const BURST_EVERY := 3
+const BURST_SPREAD := 0.14
+var burst_tap := 0   # primary taps counted toward the next burst
+
+func burst_stacks() -> int:
+	return int(run_buffs.get("burst", 0))
+
+func charge_stacks() -> int:
+	return int(run_buffs.get("charge_mod", 0))
+
+func burst_bolts() -> int:
+	return 3 + burst_stacks()
+
+# Count one primary tap; true when this tap is the burst fan.
+func roll_burst_tap() -> bool:
+	if burst_stacks() <= 0:
+		burst_tap = 0
+		return false
+	burst_tap += 1
+	return burst_tap % BURST_EVERY == 0
+
+func charge_speed_mult() -> float:
+	return 1.0 + 0.25 * float(charge_stacks())
 
 func _process(_delta: float) -> void:
 	is_boosting = Controls.pressed("boost") and stamina > 1.0 and vel.length() > 3.0
@@ -339,6 +451,7 @@ func update() -> void:
 			air_h = 0.0
 			cutting = false
 			air_landed = true
+			coyote_t = COYOTE_FRAMES   # #6: coyote window opens on touchdown
 	elif air_t > 0.0:
 		air_t -= 1.0 / 60.0
 		hop_age += 1.0 / 60.0
@@ -347,6 +460,12 @@ func update() -> void:
 			air_t = 0.0
 			air_h = 0.0
 			air_landed = true
+			coyote_t = COYOTE_FRAMES   # #6: ditto on a hop landing
+	# #6: input buffer countdown + coyote-window decay (fixed step)
+	if thrust_buf > 0:
+		thrust_buf -= 1
+	if air_h <= 0.0 and not slam_falling and coyote_t > 0:
+		coyote_t -= 1
 	# gauge refills whenever the hull is on the deck
 	if not thrusting and not slam_falling and air_h <= 0.0:
 		thrust_gauge = minf(THRUST_MAX, thrust_gauge + THRUST_REGEN / 60.0)
@@ -405,7 +524,7 @@ func update() -> void:
 	# --- charge shot (Mega Man style): hold SPACE to charge, release to fire ---
 	if charging:
 		var was_full := charge >= 1.0
-		charge = minf(1.0, charge + 1.0 / 54.0)
+		charge = minf(1.0, charge + (1.0 / 54.0) * charge_speed_mult())   # #7 CHARGE MOD
 		if charge >= 1.0 and not was_full:
 			var g = game
 			if g and g.has_method("play_sound"):
@@ -438,6 +557,8 @@ func update() -> void:
 		input_dir.y -= 1.0
 	if Controls.pressed("move_down"):
 		input_dir.y += 1.0
+	# #6: record the 8-way move direction (drives the dash aim indicator)
+	move_dir = input_dir.normalized() if input_dir != Vector2.ZERO else Vector2.ZERO
 	if input_dir != Vector2.ZERO:
 		input_dir = input_dir.normalized()
 		var boosting := Controls.pressed("boost") and stamina > 1.0
@@ -541,6 +662,8 @@ func _draw() -> void:
 				Fx3d.stellated(self, off, ship_size, spin, facing, spin * 0.5, hcol, 1.2, 0.06, 3.2, 0.30, 1.0)
 			_:
 				Fx3d.sierp(self, off, ship_size, spin, facing, hue, sat, val, 1.2, 0.06, 1.0, 0.25, 2)
+	# #6: 8-way dash aim indicator ring (lit octant = dash/boost direction)
+	_draw_dash_indicator(off, t)
 	# nose = the apex (points along facing); cockpit dot at the tip
 	var ndir := Vector2.from_angle(facing)
 	var nose := off + ndir * (ship_size * 0.92)
@@ -645,7 +768,9 @@ func try_jump() -> bool:
 # One SPACE press. Routes by state, deterministic chain: on the deck it
 # hops; airborne it ignites the thruster; while hovering (or easing back
 # down after fuel-out) it slams. Returns TEV_* so main can pick FX.
-func thrust_press() -> int:
+# #6: a press that cannot act yet (NONE) is stored in thrust_buf for
+# BUFFER_FRAMES fixed steps; main re-tries it every step.
+func _thrust_route() -> int:
 	if thrusting or cutting:
 		return TEV_SLAM if try_slam() else TEV_NONE
 	if air_h > 0.0:
@@ -655,13 +780,36 @@ func thrust_press() -> int:
 			thrusting = true
 			return TEV_THRUST
 		return TEV_NONE
+	# #6 coyote: a SLAM pressed within COYOTE_FRAMES of touchdown still lands
+	if coyote_t > 0 and not slam_falling:
+		return TEV_SLAM if try_slam() else TEV_NONE
 	if air_cd > 0.0:
 		return TEV_NONE
 	return TEV_HOP if try_jump() else TEV_NONE
 
-# Cancel whatever is keeping us up and dive. Only legal off the deck.
+func thrust_press() -> int:
+	var ev := _thrust_route()
+	if ev == TEV_NONE:
+		thrust_buf = BUFFER_FRAMES   # #6: buffer an early press
+	return ev
+
+# #6: re-try a buffered press (called every fixed step by main). Fires the
+# delayed event once and clears the buffer; the buffer decays in update().
+func take_buffered_thrust() -> int:
+	if thrust_buf <= 0:
+		return TEV_NONE
+	var ev := _thrust_route()
+	if ev != TEV_NONE:
+		thrust_buf = 0
+		return ev
+	return TEV_NONE
+
+# Cancel whatever is keeping us up and dive. Legal off the deck, and during
+# the #6 coyote window just after touchdown.
 func try_slam() -> bool:
-	if air_h <= 0.0 or slam_falling:
+	if slam_falling:
+		return false
+	if air_h <= 0.0 and coyote_t <= 0:
 		return false
 	thrusting = false
 	cutting = false

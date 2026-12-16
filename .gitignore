@@ -37,3 +37,6 @@ _*.txt
 _*.out
 
 __pycache__/
+
+# Local agent scratch (not tracked)
+.agents/

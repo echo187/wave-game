@@ -19,7 +19,7 @@ handoffs and earlier roadmap versions live in `docs/HISTORY.md` (history digs on
 | 2 | Save/load/autosave (3 slots + autosave) | `meta.gd` | 🟢 | **B7**: `SAVE_VER` stamping, `_migrate()` chain, too-new refusal (no half-loads), corruption messaging. **#2 (2026-12-16)**: last-good backup copy (`<file>.bak`, kept before overwriting a readable save); a corrupt main falls back to the backup (toast + `(BACKUP)` slot tag), too-new stays refused, delete removes both (`_test_savebackup.gd`) |
 | 3 | Key/mouse remapping | `controls.gd`, `keybinds.json` | 🟢 | R7: 17-action table, capture mode, conflict auto-swap, slot-based secondary binds (TAB/wheel/ADD NEW/RMB-clear). **#3+#6 (2026-12-16)**: gamepad bindings — `K_PAD` buttons + `K_AXIS` stick/trigger directions, pad defaults appended as alternates (stick move, RT fire, LT shield, A confirm/thruster, B back, START pause...), pad events in menus/cards/capture, keybinds v5 migration (`_test_gamepad.gd`) |
 | 4 | Settings (graphics + audio) | `main.gd`, settings.json | 🟢 | bloom/shake/particles/nebula/FPS-limit/fullscreen + **B2 volume sliders** (master/music/sfx, quadratic taper `_vol_db()`, wraps to mute, persisted) |
-| 5 | Headless test harnesses | `tests/` | 🟢 | 68 `-s` suites + `_test_driver.gd` probe (69 files) + windowed capture scripts; full sweep ~2 min; known rare flake: `_test_shield` deflect |
+| 5 | Headless test harnesses | `tests/` | 🟢 | 77 `-s` suites + `_test_driver.gd` probe (78 files) + windowed capture scripts (`docs/CAPTURE_HARNESSES.md`); single sweep runner `py tools/sweep.py` (per-suite timeout + summary, ~3 min); known rare flake: `_test_shield` deflect |
 
 ### Tier 1 — Player & core combat (9)
 | # | System | Files | State | Notes |
@@ -89,18 +89,18 @@ Enhancements are tagged **[E = effort S/M/L · I = impact H/M/L]**; ★ = quick 
 ### Tier 0 — Foundation
 | # | System | Cx | Enhancements [E·I] |
 |---|---|---|---|
-| 1 | Autoloads | S (global) | save-watchdog / crash-safe restore [M·M] · autoload config validation at boot [S·S] |
-| 2 | Save/load + migration | M | ~~rotating backup slot (last-good copy)~~ **DONE (2026-12-16)**: `.bak` copy before overwrite, corrupt-main fallback with toast + `(BACKUP)` tag, delete removes both (`_test_savebackup.gd`) · corruption diff report on load [M·L] |
-| 3 | Remapping / controls | M | ~~gamepad bind pass~~ **DONE v1 (2026-12-16)**: pad buttons + axis directions in Controls, default pad map, capture accepts pad, v5 migration (`_test_gamepad.gd`) · input-profile presets (kbd / mouse+kb / pad) [M·M] |
-| 4 | Settings (graphics+audio) | M (UI lives in main.gd) | extract settings UI into its own script (debt that unblocks #30) [M·M] · remember per-monitor fullscreen bounds [S·L] |
-| 5 | Test harnesses (68 suites + probe) | S | single runner script w/ per-suite timeout + summary line [S·M] · capture-harness registry doc [S·S] |
+| 1 | Autoloads | S (global) | ~~save-watchdog / crash-safe restore~~ **DONE (2026-12-16)**: atomic saves (`.tmp` + rename, `Meta._write_atomic`), `Meta.boot_watchdog()` heals a corrupt main save from its backup + removes stale `.tmp` at launch · ~~autoload config validation at boot~~ **DONE**: `main.validate_autoloads()` checks Game/Meta/Controls tables at launch (`_test_bootcheck.gd`) |
+| 2 | Save/load + migration | M | ~~rotating backup slot (last-good copy)~~ **DONE (2026-12-16)**: `.bak` copy before overwrite, corrupt-main fallback with toast + `(BACKUP)` tag, delete removes both (`_test_savebackup.gd`) · ~~corruption diff report on load~~ **DONE (2026-12-16)**: `Meta.diagnose_save()` structural findings + `Meta.last_load_report`, load toast "N ISSUE(S) REPAIRED" (`_test_bootcheck.gd`) |
+| 3 | Remapping / controls | M | ~~gamepad bind pass~~ **DONE v1 (2026-12-16)**: pad buttons + axis directions in Controls, default pad map, capture accepts pad, v5 migration (`_test_gamepad.gd`) · ~~input-profile presets~~ **DONE (2026-12-16)**: `Controls.apply_preset()` mouse_kb / keyboard / pad (reorders bindings only, never drops one), SETTINGS row INPUT PROFILE, `profile` field in keybinds.json (`_test_profile.gd`) |
+| 4 | Settings (graphics+audio) | M (UI in `settings_ui.gd`) | ~~extract settings UI into its own script~~ **DONE (2026-12-16)**: `settings_ui.gd` owns model + persistence + overlay drawing (main forwards the old property/method names) · ~~remember per-monitor fullscreen bounds~~ **DONE**: `monitor_bounds` in settings.json, restored when leaving fullscreen (`_test_windowbounds.gd`) |
+| 5 | Test harnesses (71 suites + probe) | S | ~~single runner script w/ per-suite timeout + summary line~~ **DONE (2026-12-16)**: `tools/sweep.py` (`py tools/sweep.py [filter] [--timeout N] [--list]`) · ~~capture-harness registry doc~~ **DONE**: `docs/CAPTURE_HARNESSES.md` |
 
 ### Tier 1 — Player & core combat
 | # | System | Cx | Enhancements [E·I] |
 |---|---|---|---|
-| 6 | Movement / dash | M–H (core feel) | input buffering + coyote-time polish [S·M] · ~~gamepad move (pairs #3)~~ **DONE v1 (2026-12-16)**: left stick + d-pad on the existing Controls actions · 8-way dash aim indicator [S·L] |
-| 7 | Weapons (4 modes + charge) | H | weapon mastery XP per run [M·M] · alt-fire variants (burst/charge mods) [M·H] · per-weapon muzzle FX pass [S·M] |
-| 8 | Dual shields | M | **perfect-deflect parry**: deflect inside the flash window reflects enemy bullets [M·H]★ · shield-break slow-mo beat [S·M] |
+| 6 | Movement / dash | M–H (core feel) | ~~input buffering + coyote-time polish~~ **DONE (2026-12-16)**: thruster-chain input buffer (`thrust_buf`, `BUFFER_FRAMES` 9, main re-tries via `take_buffered_thrust()` + shared `_apply_thruster_event`) and coyote slam window (`coyote_t`, `COYOTE_FRAMES` 6 after touchdown; `try_slam` allows it); `_test_movefeel.gd` · ~~gamepad move (pairs #3)~~ **DONE v1 (2026-12-16)**: left stick + d-pad on the existing Controls actions · ~~8-way dash aim indicator~~ **DONE (2026-12-16)**: while boosting, 8 ticks ring the hull and the active move octant lights amber with an arrowhead (`player.octant_index`, `dash_indicator`, `_draw_dash_indicator`; visual only; controls PAGE boost blurb updated; `_test_dashaim.gd`) |
+| 7 | Weapons (4 modes + charge) | H | ~~weapon mastery XP per run~~ **DONE (2026-12-16)**: per-run xp per weapon track (`blaster` + 8 boss weapons) from damage dealt -> rank 0–3 at 50/150/350 xp (`Game.MASTERY_XP`), +8% damage per rank on taps, charge shots and charge volleys, rank-up toast + chime, rides saves junk-tolerantly; `_test_mastery.gd` · ~~alt-fire variants (burst/charge mods)~~ **DONE (2026-12-16)**: two new level-up run buffs in `Game.LEVEL_BUFFS` (pool 6 -> 8) — BURST MOD (`burst`: every 3rd primary tap `roll_burst_tap()` fires a fan of 3 + stacks bolts, `BURST_SPREAD` 0.14, `hyper` at weapon lvl 3) and CHARGE MOD (`charge_mod`: `charge_speed_mult()` +25%/stack on primary charge + secondary meter); stacks survive recompute + rides saves; `_test_altfire.gd` · ~~per-weapon muzzle FX pass~~ **DONE (2026-12-16)**: `Game.MUZZLE_FX` table (blaster + 8 boss weapons: hue color, sparks, forward cone, ring radii, floor flash, shake, distinct per weapon) + `Game.muzzle_fx(id)` fallback; `main._muzzle_fx(wid, a, fx_scale)` used by `shoot()` (blaster, x1), `fire_secondary()` (weapon profile, x1), `fire_secondary_charge()` (x1.6) and `fire_charge()` (blaster x1.8); `_test_muzzlefx.gd` — **#7 CLOSED** |
+| 8 | Dual shields | M | **perfect-deflect parry**: deflect inside the flash window reflects enemy bullets [M·H]★ · ~~shield-break slow-mo beat~~ **DONE (2026-12-16)**: hit that empties the last shield layer (AEGIS/overshield) or deflector burn-out to 0 -> `_shield_break_beat()` gives a free 0.45 s slow-mo beat at 0.35 world speed (`Game.BREAK_SLOWMO_DUR`/`BREAK_SLOWMO_SCALE`, `slowmo_target()`, bullet-time blend included, chrono meter untouched); `_test_shieldbreak.gd` — **#8 CLOSED** |
 | 9 | Stamina | S | regen-rank meta upgrade (ties #22) [S·M] |
 | 10 | Chrono bullet-time | M | kill-streak refunds drain [S·M] · time-trail visuals [S·L] |
 | 11 | Phantom phase shift | M–H | near-miss phase meter (graze to bank charges) [M·M] · phantom volley aim upgrade [M·M] |
@@ -169,7 +169,7 @@ Enhancements are tagged **[E = effort S/M/L · I = impact H/M/L]**; ★ = quick 
 
 ### Still-open roadmap items (pre-v17)
 - **G4** full 3-D conversion of everything · C L · W HIGH · open
-- **D2** live playtest sign-off · open
+- **D2** live playtest sign-off · open — first live windowed pass 2026-12-16, 8 findings F1–F8 logged in SESSION.md (SESSION LOG entry `D2`); fixes pending, then finish the walk (thruster hop, secondary fire, overclock buy, hull/loadout screens)
 - Ghost replay — parked (needs deterministic sim)
 
 ## 3b. Brainstorm backlog — v18 (2026-12-14 night planning session)

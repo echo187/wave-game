@@ -84,6 +84,12 @@ var last_load_error := ""  # set by the load path when a save can't be used
 # falls back to `<path>.bak` and sets this flag (main shows a toast).
 var last_load_used_backup := false
 const BACKUP_SUFFIX := ".bak"
+# #1 (2026-12-16): crash-safe writes + boot watchdog. Saves are staged to
+# `<path>.tmp` and renamed over the target, so a crash mid-write leaves the old
+# file intact. boot_watchdog() heals a corrupt main file from its backup.
+const TMP_SUFFIX := ".tmp"
+var last_load_report: Array = []   # #2: corruption diff report from the last load
+var last_watchdog_repairs: Array = []  # #1: paths repaired by boot_watchdog()
 
 func _ready() -> void:
 	# Fresh canvas on launch: a new game always starts at zero. Previous games
@@ -375,6 +381,7 @@ func _capture(game) -> Dictionary:
 		"position": [p.position.x, p.position.y] if p else [220.0, 400.0],
 		"weapon_powerup": p.weapon_powerup if p else 0,
 		"run_buffs": p.run_buffs if p else {},   # #12 level-up run buffs
+		"weapon_mastery": p.weapon_mastery if p else {},   # #7 per-run weapon mastery xp
 		"xp": p.xp if p else 0,
 		"xp_to_next": p.xp_to_next if p else 60,
 		"unlocked_weapons": unlocked_weapons,
@@ -421,10 +428,60 @@ func save_slot(slot: int, game) -> void:
 	autosave_lane = 0  # the run now belongs to the slot: its lane becomes autosave_<slot>
 	var path := slot_path(slot)
 	_backup_before_write(path)
-	var f := FileAccess.open(path, FileAccess.WRITE)
-	if f:
-		f.store_string(JSON.stringify(_capture(game)))
-		f.close()
+	_write_atomic(path, JSON.stringify(_capture(game)))
+
+# #1: crash-safe file write. Stage the text in `<path>.tmp`, check it parses
+# as a save, then rename it over the target. A crash before the rename leaves
+# the previous main file untouched (only a stale .tmp, removed by the watchdog).
+func _write_atomic(path: String, text: String) -> bool:
+	var tmp := path + TMP_SUFFIX
+	var f := FileAccess.open(tmp, FileAccess.WRITE)
+	if not f:
+		return false
+	f.store_string(text)
+	f.close()
+	var parsed = JSON.parse_string(FileAccess.get_file_as_string(tmp))
+	if not (parsed is Dictionary):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(tmp))
+		return false
+	var err := DirAccess.rename_absolute(ProjectSettings.globalize_path(tmp), ProjectSettings.globalize_path(path))
+	if err != OK:
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(tmp))
+		return false
+	return true
+
+# #1: boot watchdog. Runs at launch (main._ready): removes stale .tmp files
+# left by an interrupted write, and heals a corrupt main save from its valid
+# last-good backup. A too-new main file stays refused (never auto-replaced),
+# and a missing main is left alone (delete removes both files).
+func boot_watchdog() -> Array:
+	var repaired: Array = []
+	var paths: Array = []
+	for s in range(1, SLOT_COUNT + 1):
+		paths.append(slot_path(s))
+	for lane in range(1, SLOT_COUNT + 2):
+		paths.append(autosave_path(lane))
+	for path in paths:
+		var g := ProjectSettings.globalize_path(path)
+		if FileAccess.file_exists(g + TMP_SUFFIX):
+			DirAccess.remove_absolute(g + TMP_SUFFIX)
+		if not FileAccess.file_exists(path):
+			continue
+		var raw := _read(path)
+		if not raw.is_empty():
+			continue   # healthy main, or a too-new one (kept refused on purpose)
+		var bak := _read(backup_path(path))
+		if bak.is_empty() or _ver_of(bak) > SAVE_VER:
+			continue
+		var bf := FileAccess.open(backup_path(path), FileAccess.READ)
+		if bf == null:
+			continue
+		var txt := bf.get_as_text()
+		bf.close()
+		if _write_atomic(path, txt):
+			repaired.append(path)
+	last_watchdog_repairs = repaired
+	return repaired
 
 # Returns true when the checkpoint was written. The lane this session uses is
 # only overwritten when the new score is at least as high as what is there; a
@@ -439,11 +496,8 @@ func save_autosave(game, slot: int = 0, force := false) -> bool:
 		return false
 	var path := autosave_path(lane)
 	_backup_before_write(path)
-	var f := FileAccess.open(path, FileAccess.WRITE)
-	if not f:
+	if not _write_atomic(path, JSON.stringify(cap)):
 		return false
-	f.store_string(JSON.stringify(cap))
-	f.close()
 	if slot == 0:
 		autosave_lane = lane
 	return true
@@ -620,6 +674,15 @@ func _apply(parsed: Dictionary, game) -> void:
 				if Game.LEVEL_BUFFS.has(str(k)) and (typeof(v) == TYPE_INT or typeof(v) == TYPE_FLOAT) and int(v) > 0:
 					rb[str(k)] = mini(int(v), 99)
 		game.player.run_buffs = rb
+		# #7: weapon mastery xp (per-run): known weapon keys only, positive ints
+		var wm_raw = parsed.get("weapon_mastery", {})
+		var wm := {}
+		if typeof(wm_raw) == TYPE_DICTIONARY:
+			for k in wm_raw:
+				var v = wm_raw[k]
+				if Game.mastery_valid(str(k)) and (typeof(v) == TYPE_INT or typeof(v) == TYPE_FLOAT) and int(v) > 0:
+					wm[str(k)] = mini(int(v), Game.MASTERY_XP_CAP)
+		game.player.weapon_mastery = wm
 		recompute(game.player)
 		var pos = parsed.get("position", [220.0, 400.0])
 		if typeof(pos) == TYPE_ARRAY and pos.size() == 2:
@@ -652,18 +715,175 @@ func _apply(parsed: Dictionary, game) -> void:
 # empty slot, never a backup load.
 func _load_parse(path: String) -> Dictionary:
 	last_load_used_backup = false
+	last_load_report = []
 	var main_present := FileAccess.file_exists(path)
+	# #2: structural report on the main file (empty = clean / missing)
+	var report := diagnose_save(path)
 	var raw := _read(path)
 	var parsed := _usable(raw)
 	if not parsed.is_empty():
+		last_load_report = report
 		return parsed
 	if main_present and _ver_of(raw) <= SAVE_VER:
 		last_load_error = ""
+		last_load_report = report.duplicate()
 		parsed = _usable(_read(backup_path(path)))
 		if not parsed.is_empty():
 			last_load_used_backup = true
+			last_load_report.append("LOADED LAST-GOOD BACKUP COPY")
 			return parsed
 	return {}
+
+# --- #2 corruption diff report on load ---------------------------------------
+# Static structural check of a save file: returns human-readable findings
+# (unreadable JSON, too-new version, missing/ill-typed fields, junk entries
+# that _apply would drop, out-of-range values, unknown top-level fields).
+# It never mutates anything: the lenient _apply still decides what loads.
+func _is_num(v) -> bool:
+	return typeof(v) == TYPE_INT or typeof(v) == TYPE_FLOAT
+
+func diagnose_save(path: String) -> Array:
+	var out: Array = []
+	if not FileAccess.file_exists(path):
+		return out
+	var f := FileAccess.open(path, FileAccess.READ)
+	if f == null:
+		return ["FILE IS NOT READABLE"]
+	var txt := f.get_as_text()
+	f.close()
+	var parsed = JSON.parse_string(txt)
+	if not (parsed is Dictionary):
+		return ["FILE IS NOT VALID JSON"]
+	var p: Dictionary = parsed
+	var v := _ver_of(p)
+	if v > SAVE_VER:
+		out.append("SAVE IS FROM A NEWER GAME (v%d > v%d)" % [v, SAVE_VER])
+	elif not p.has("ver"):
+		out.append("MISSING VERSION TAG (READ AS v0)")
+	# unknown top-level fields (schema drift / hand edits)
+	var known := {"essence": true, "ranks": true, "level": true, "score": true,
+		"boss_count": true, "next_boss_score": true, "next_boss_from": true,
+		"fallen_bosses": true, "position": true, "weapon_powerup": true,
+		"run_buffs": true, "weapon_mastery": true, "xp": true, "xp_to_next": true, "unlocked_weapons": true,
+		"equipped_weapon": true, "fuel": true, "fuel_ranks": true, "nuke_stock": true,
+		"overclock_tokens": true, "ship_hull": true, "tut_seen": true, "weapon_up": true,
+		"continues_bought": true, "ng_plus": true, "best_level": true,
+		"timestamp": true, "ver": true}
+	for k in p:
+		if not known.has(str(k)):
+			out.append("UNKNOWN FIELD: %s" % str(k))
+	# scalar ranges
+	if p.has("essence") and not (_is_num(p["essence"]) and float(p["essence"]) >= 0.0):
+		out.append("ESSENCE IS NOT A NON-NEGATIVE NUMBER")
+	if p.has("level") and not (_is_num(p["level"]) and float(p["level"]) >= 1.0):
+		out.append("LEVEL IS NOT >= 1")
+	if p.has("score") and not (_is_num(p["score"]) and float(p["score"]) >= 0.0):
+		out.append("SCORE IS NOT A NON-NEGATIVE NUMBER")
+	if p.has("position"):
+		var pos = p["position"]
+		if typeof(pos) != TYPE_ARRAY or pos.size() != 2 or not _is_num(pos[0]) or not _is_num(pos[1]):
+			out.append("POSITION IS MALFORMED")
+	if p.has("nuke_stock") and not (_is_num(p["nuke_stock"]) and int(p["nuke_stock"]) >= 0 and int(p["nuke_stock"]) <= NUKE_MAX):
+		out.append("NUKE_STOCK OUT OF RANGE")
+	if p.has("overclock_tokens") and not (_is_num(p["overclock_tokens"]) and int(p["overclock_tokens"]) >= 0 and int(p["overclock_tokens"]) <= OVERCLOCK_TOKENS_MAX):
+		out.append("OVERCLOCK_TOKENS OUT OF RANGE")
+	if p.has("ng_plus") and not (_is_num(p["ng_plus"]) and int(p["ng_plus"]) >= 0 and int(p["ng_plus"]) <= Game.NG_MAX):
+		out.append("NG_PLUS OUT OF RANGE")
+	if p.has("ship_hull") and not (typeof(p["ship_hull"]) == TYPE_STRING and Game.hull_valid(str(p["ship_hull"]))):
+		out.append("SHIP_HULL IS UNKNOWN")
+	# tables with lenient restores: report how many entries _apply would drop
+	if p.has("ranks"):
+		var r = p["ranks"]
+		if typeof(r) != TYPE_DICTIONARY:
+			out.append("RANKS IS NOT A TABLE")
+		else:
+			var bad := 0
+			for id in r:
+				var rv = r[id]
+				if not _is_num(rv) or float(rv) < 0.0 or float(rv) > max_of(str(id)) or max_of(str(id)) == 0:
+					bad += 1
+			if bad > 0:
+				out.append("RANKS: %d BAD ENTRIES" % bad)
+	if p.has("fuel"):
+		var fl = p["fuel"]
+		if typeof(fl) != TYPE_DICTIONARY:
+			out.append("FUEL IS NOT A TABLE")
+		else:
+			var bad := 0
+			for id in fl:
+				if not _is_num(fl[id]) or float(fl[id]) <= 0.0 or not _is_fuel_row(str(id)):
+					bad += 1
+			if bad > 0:
+				out.append("FUEL: %d BAD ENTRIES" % bad)
+	if p.has("fuel_ranks"):
+		var fr = p["fuel_ranks"]
+		if typeof(fr) != TYPE_DICTIONARY:
+			out.append("FUEL_RANKS IS NOT A TABLE")
+		else:
+			var bad := 0
+			for id in fr:
+				if not _is_num(fr[id]) or int(fr[id]) < 0 or int(fr[id]) > fuel_max_rank(str(id)) or not _is_fuel_row(str(id)):
+					bad += 1
+			if bad > 0:
+				out.append("FUEL_RANKS: %d BAD ENTRIES" % bad)
+	if p.has("weapon_up"):
+		var wu = p["weapon_up"]
+		if typeof(wu) != TYPE_DICTIONARY:
+			out.append("WEAPON_UP IS NOT A TABLE")
+		else:
+			var bad := 0
+			for id in wu:
+				if not _is_fuel_row(str(id)) or typeof(wu[id]) != TYPE_DICTIONARY:
+					bad += 1
+			if bad > 0:
+				out.append("WEAPON_UP: %d BAD ENTRIES" % bad)
+	if p.has("unlocked_weapons"):
+		var uw = p["unlocked_weapons"]
+		if typeof(uw) != TYPE_ARRAY:
+			out.append("UNLOCKED_WEAPONS IS NOT A LIST")
+		else:
+			for w in uw:
+				if typeof(w) != TYPE_STRING:
+					out.append("UNLOCKED_WEAPONS HAS A NON-STRING ENTRY")
+					break
+	if p.has("tut_seen") and typeof(p["tut_seen"]) != TYPE_DICTIONARY:
+		out.append("TUT_SEEN IS NOT A TABLE")
+	if p.has("fallen_bosses"):
+		var fb = p["fallen_bosses"]
+		if typeof(fb) != TYPE_ARRAY:
+			out.append("FALLEN_BOSSES IS NOT A LIST")
+		else:
+			var bad := 0
+			for e in fb:
+				if not _is_num(e) or int(e) < 0 or int(e) > 7:
+					bad += 1
+			if bad > 0:
+				out.append("FALLEN_BOSSES: %d BAD ENTRIES" % bad)
+	if p.has("run_buffs"):
+		var rb = p["run_buffs"]
+		if typeof(rb) != TYPE_DICTIONARY:
+			out.append("RUN_BUFFS IS NOT A TABLE")
+		else:
+			var bad := 0
+			for id in rb:
+				var bv = rb[id]
+				if not Game.LEVEL_BUFFS.has(str(id)) or not _is_num(bv) or int(bv) <= 0:
+					bad += 1
+			if bad > 0:
+				out.append("RUN_BUFFS: %d BAD ENTRIES" % bad)
+	if p.has("weapon_mastery"):
+		var wm = p["weapon_mastery"]
+		if typeof(wm) != TYPE_DICTIONARY:
+			out.append("WEAPON_MASTERY IS NOT A TABLE")
+		else:
+			var bad := 0
+			for id in wm:
+				var mv = wm[id]
+				if not Game.mastery_valid(str(id)) or not _is_num(mv) or int(mv) <= 0:
+					bad += 1
+			if bad > 0:
+				out.append("WEAPON_MASTERY: %d BAD ENTRIES" % bad)
+	return out
 
 func load_slot(slot: int, game) -> bool:
 	var path := slot_path(slot)

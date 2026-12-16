@@ -115,7 +115,9 @@ func run() -> void:
 	var mt = root.get_node("Meta")
 	C = root.get_node("Controls")
 	# 1. buff table + roll
-	check("buff pool has 6 rows", G.LEVEL_BUFFS.size(), 6)
+	# #7 alt-fire added burst + charge_mod (6 -> 8); the row-shape loop below
+	# covers every entry including the new ones
+	check("buff pool has 8 rows", G.LEVEL_BUFFS.size(), 8)
 	var rows_ok := true
 	for id in G.LEVEL_BUFFS:
 		var r: Dictionary = G.LEVEL_BUFFS[id]

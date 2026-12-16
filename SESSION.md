@@ -1,5 +1,5 @@
 # Wave Game — Session State
-Last updated: 2026-12-16 — #37 tutorial polish batch v1 (SESSION LOG 2026-12-16, entry 0; sweep 68/68); #2 backup save slot (entry 1; sweep 67/67); #16 NG+ boss affixes (entry 2; sweep 66/66); #3+#6 gamepad pass v1 (entry 3; sweep 65/65); shootable enemy bullets + #18 set pieces (entries 4–5); #24 overclock essence sink (entry 6; sweep 62/62). Prior: 2026-12-15 — #12 level-up choice card v1 shipped (SESSION LOG 2026-12-15, entry 0); visual pass signed off, `_test_controls` isolation fix, root cleanup (entry 1); full test-suite green sweep earlier same day (entry 2); 2026-12-14 SESSION CLOSE / INVENTORY. ~49 commits shipped today:
+Last updated: 2026-12-16 — Roadmap §2 Tier 1 walk: #6 CLOSED (`T1`+`T2`), #7 CLOSED (mastery `T3`, alt-fire `T4`, muzzle FX `T5`), #8 CLOSED (shield-break slow-mo beat `T6`); sweep 77/77 via `py tools/sweep.py`; Tier 0 walk DONE (entry `T0`; 71/71); D2 live playtest first pass, findings F1–F8 open (SESSION LOG 2026-12-16, entry `D2`); #37 tutorial polish batch v1 (SESSION LOG 2026-12-16, entry 0; sweep 68/68); #2 backup save slot (entry 1; sweep 67/67); #16 NG+ boss affixes (entry 2; sweep 66/66); #3+#6 gamepad pass v1 (entry 3; sweep 65/65); shootable enemy bullets + #18 set pieces (entries 4–5); #24 overclock essence sink (entry 6; sweep 62/62). Prior: 2026-12-15 — #12 level-up choice card v1 shipped (SESSION LOG 2026-12-15, entry 0); visual pass signed off, `_test_controls` isolation fix, root cleanup (entry 1); full test-suite green sweep earlier same day (entry 2); 2026-12-14 SESSION CLOSE / INVENTORY. ~49 commits shipped today:
 ROADMAP v18 planning -> Phase A (N5/N10/N8a) -> section-3 walk (#8 parry, #15 archetypes,
 #36 hardening) -> Phase B all done (N1a/N1b, N2, N3, N4, N8b, N9) -> N6 weapon
 balance v1 -> M1b ceremony+lobby music -> user playtest-fix wave (nuke-key,
@@ -13,6 +13,247 @@ scratch Node tools live in `tools/scratch/`; `diff_name()` returns UPPERCASE.
 
 
 ## SESSION LOG — 2026-12-16 (newest first)
+T6. **Roadmap §2 Tier 1 walk — #8 shield-break slow-mo beat DONE (2026-12-16);
+   #8 CLOSED**:
+   - `game_constants.gd`: `BREAK_SLOWMO_DUR` 0.45 s, `BREAK_SLOWMO_SCALE`
+     0.35 (same world speed as chrono, but free).
+   - `player.gd`: `shield_is_broken()` = `shield_hp <= 0 and overshield <= 0`.
+   - `main.gd`: `break_slowmo_t` + `break_slowmo_count`; `break_slowmo_active()`
+     (only in state "game"), `_shield_break_beat()` (sets timer to max(now,
+     DUR), count +1, refuses outside play), `_decay_break_slowmo(delta)`,
+     `slowmo_target()` (break scale while active and no chrono; else chrono
+     0.35 / 1.0). `_process`: deflector drain now detects burn-out to 0 ->
+     beat; decays the beat; `target_ts = slowmo_target()`; bullet-time blend
+     also ramps on `break_slowmo_active()`. Both AEGIS hit paths call the beat
+     after a successful `shield_absorb()` when `player.shield_is_broken()`.
+     Free: chrono meter, chrono_on and chrono_active untouched.
+   - Tests: NEW `tests/_test_shieldbreak.gd` (ALL PASS): constants, trigger /
+     refill / decay / expiry, chrono 0.35 precedence, paused no-trigger /
+     no-decay, live enemy bullet: 1->0 pip fires beat, overshield absorb
+     (pips kept) no beat, 3->2 pip no beat, next 1->0 fires again, source
+     wiring for deflector burn-out + decay + slowmo_target + blend.
+   - Full headless sweep via `py tools/sweep.py`: **77/77 passed** (~190s).
+   - **#8 CLOSED** (parry was already DONE; slow-mo beat now done).
+   - Next open Tier 1 item: #9 stamina regen-rank meta.
+T5. **Roadmap §2 Tier 1 walk — #7 per-weapon muzzle FX pass DONE (2026-12-16);
+   #7 CLOSED**:
+   - `game_constants.gd`: `MUZZLE_FX` table for "blaster" + all 8 boss weapons
+     (color = sigil hue, sparks, forward cone, ring radii, flash, shake; every
+     profile distinct) + `MUZZLE_FX_DEFAULT` + `muzzle_fx(id)` fallback.
+   - `main.gd`: new `_muzzle_fx(wid, a, fx_scale)` spawns the profile's
+     sparks / cone (`spawn_sparks_dir`) / rings at the muzzle, calls
+     `world3d.flash_light` and `add_shake`, returns the muzzle point.
+     Wired: `shoot()` -> blaster x1 (burst fan ring unchanged);
+     `fire_secondary()` -> weapon profile x1; `fire_secondary_charge()` ->
+     weapon x1.6 + forward cone + old shake 5; `fire_charge()` -> blaster x1.8
+     + forward cone + old shake 6. Shared warm spark line gone from all paths.
+   - Tests: NEW `tests/_test_muzzlefx.gd` (ALL PASS): table coverage/shape/
+     hue/distinctness/fallback, `_muzzle_fx` exact particle counts + colors +
+     shake for all 9 profiles + muzzle position, scale 2 math, live `shoot()`
+     blaster profile, live `fire_secondary()` for all 8 weapons, source wiring.
+   - Full headless sweep via `py tools/sweep.py`: **76/76 passed** (~188s).
+   - **#7 CLOSED** (mastery XP `T3`, alt-fire variants `T4`, muzzle FX `T5`).
+   - Next open Tier 1 item: #8 shield-break slow-mo beat.
+T4. **Roadmap §2 Tier 1 walk — #7 alt-fire variants DONE (2026-12-16)**:
+   burst / charge mods as two new level-up run buffs (pool 6 -> 8).
+   - `game_constants.gd`: `LEVEL_BUFFS` gains `burst` (BURST MOD, amber) and
+     `charge_mod` (CHARGE MOD, cyan) with name/desc/color -> the level-up card,
+     save restore and diagnose pick them up data-driven.
+   - `player.gd`: `const BURST_EVERY := 3`, `BURST_SPREAD := 0.14`,
+     `burst_tap` counter, `burst_stacks()`, `charge_stacks()`, `burst_bolts()`
+     (3 + stacks), `roll_burst_tap()` (counts a tap, true every 3rd; no stacks
+     = false and counter reset), `charge_speed_mult()` = 1 + 0.25*stacks.
+     Primary charge build in `update()` now uses `charge_speed_mult()`.
+   - `main.gd`: `shoot()` checks `roll_burst_tap()` -> burst fires a fan of
+     `burst_bolts()` bolts at `BURST_SPREAD` spacing (type `normal`, or `hyper`
+     at weapon lvl 3) with ring + charge_ready sfx and returns before
+     `_shoot_default`; secondary meter in `step_game` also uses
+     `player.charge_speed_mult()`.
+   - Tests: NEW `tests/_test_altfire.gd` (ALL PASS): buff table rows + pool
+     size 8, BURST cadence 1/2 off + 3rd on + counter reset without stacks,
+     fan size by stacks, charge speed mult + primary meter rates (27 steps
+     0.5 / 0.625, cap at 1.0), live `shoot()` taps (single, single, fan of 4
+     normal centered on facing; lvl 3 fan = hyper; stacks 3 -> fan of 6),
+     apply_levelup_buff + recompute survival, save round-trip, source wiring.
+     `_test_levelup.gd` pool pin updated 6 -> 8 (intentional pool growth).
+   - Full headless sweep via `py tools/sweep.py`: **75/75 passed** (~186s).
+   - #7 last open sub-item: per-weapon muzzle FX pass [S·M].
+T3. **Roadmap §2 Tier 1 walk — #7 weapon mastery XP per run DONE (2026-12-16)**:
+   first #7 sub-item (the other two: alt-fire variants [M·H], muzzle FX pass
+   [S·M]).
+   - `game_constants.gd`: `MASTERY_BLASTER` "blaster", `MASTERY_XP` [0, 50,
+     150, 350] (rank 0..3), `MASTERY_MAX_RANK` 3, `MASTERY_DMG_PER_RANK` 0.08,
+     `MASTERY_XP_PER_DMG` 0.5, `MASTERY_XP_CAP` 999999; `mastery_valid(id)`,
+     `mastery_weapon_key(type)` (boss weapon -> itself; normal/hyper/spread/
+     charge -> "blaster"; parry -> "").
+   - `player.gd`: `weapon_mastery` dict (per-run), `mastery_xp`, `mastery_rank`,
+     `add_weapon_mastery(wid, xp)` -> true on rank-up (rejects invalid id /
+     xp <= 0, caps at MASTERY_XP_CAP), `mastery_mult(wid)` = 1 + 0.08*rank.
+   - `main.gd`: mastery mult folds into `add_bullet` taps (boss weapon or
+     blaster track only; `dmg_override` still bypasses like other mults),
+     `_add_boss_bullet` charge volley and `fire_charge`. New
+     `_award_weapon_mastery(b, dmg)` = ceil(dmg * 0.5) xp to the bullet's
+     track + "<NAME> MASTERY n" toast + level_up chime; called on boss, boss2
+     and enemy hits in the bullet loop (parry bolts untracked).
+   - `meta.gd`: `weapon_mastery` captured/restored (known keys only, positive
+     ints, clamped) + diagnose_save reports bad entries.
+   - Tests: NEW `tests/_test_mastery.gd` (ALL PASS): tables, rank thresholds,
+     cap, invalid/zero xp, independent tracks, live damage for blaster tap/
+     charge and twin_fang tap/charge volley, no cross-weapon leak, override
+     bypass, award -> xp + toast, save round-trip + junk drop + diagnose.
+   - Full headless sweep via `py tools/sweep.py`: **74/74 passed** (~186s).
+   - #7 next open sub-items: alt-fire variants (burst/charge mods), per-weapon
+     muzzle FX pass.
+T2. **Roadmap §2 Tier 1 walk — #6 8-way dash aim indicator DONE (2026-12-16)**:
+   second Tier 1 item = the visual dash-direction indicator (closes #6).
+   - `player.gd`: `var move_dir` records the normalized 8-way move input each
+     fixed step (`update()`). New `const OCTANTS := 8`, `static
+     octant_index(dir)` (0 = +x, clockwise; diagonals snap to 1/3/5/7; zero
+     -> -1), `dash_indicator()` -> `{on, index, dir}` (on only while
+     `is_boosting` AND a move direction is held), and `_draw_dash_indicator(off,
+     t)` called from `_draw()`: 8 ticks at r 66-74 (dim blue) + the active
+     octant lit amber with a thicker tick, arc and arrowhead out to r 98.
+     Pure presentation: reading it touches no sim state (vel/position check).
+   - `controls.gd`: BOOST row blurb now "hold while moving (SHIFT) - shows
+     the 8-way dash arrow".
+   - Tests: NEW `tests/_test_dashaim.gd` (ALL PASS): 8 octants + diagonals,
+     angle wiggle snapping, zero -> -1, indicator off when not boosting / no
+     direction, on + index + unit dir for all 8 octants, no sim side effects,
+     wiring source checks (move_dir record, _draw call, helper names) and the
+     controls PAGE blurb.
+   - Full headless sweep via `py tools/sweep.py`: **73/73 passed** (~198s).
+   - Tier 1 next open item: #7 weapons (weapon mastery XP, alt-fire variants,
+     per-weapon muzzle FX pass).
+T1. **Roadmap §2 Tier 1 walk — #6 movement polish DONE (2026-12-16)**: first open
+   Tier 1 item = input buffering + coyote-time polish for the thruster chain.
+   - `player.gd`: `BUFFER_FRAMES` 9 (0.15 s), `COYOTE_FRAMES` 6 (0.10 s after
+     touchdown), `thrust_buf` + `coyote_t` frame counters. `thrust_press()` now
+     wraps `_thrust_route()` and stores a NONE press in `thrust_buf`;
+     `take_buffered_thrust()` re-tries it (main calls every fixed step, fires
+     the delayed TEV_* once, clears the buffer). Coyote: `coyote_t` arms on a
+     hop landing / cut landing, decays on the deck; `_thrust_route` checks the
+     coyote window before the cooldown gate so a late SPACE becomes SLAM;
+     `try_slam()` now allows `air_h <= 0` only inside the coyote window (still
+     refused on a fresh deck). Buffer/coyote decay in `update()` (fixed step,
+     so pausing freezes them).
+   - `main.gd`: thruster press section routes through new
+     `_apply_thruster_event(tev)` (hop/hover/slam FX+sfx shared); `elif
+     player.thrust_buf > 0: _apply_thruster_event(player.take_buffered_thrust())`
+     so a buffered press plays the same FX.
+   - Tests: NEW `tests/_test_movefeel.gd` (ALL PASS): buffer fires hop when
+     cooldown ends, expires if cooldown outlasts it, successful press never
+     arms, no-buffer NONE, coyote slam lands + invuln grace + slam_landed,
+     coyote expires (then cooldown press = NONE, not slam), no coyote while
+     airborne / fresh deck, main wiring source checks. `_test_thrust.gd`
+     updated: after the hop touchdown it rides out `COYOTE_FRAMES` before the
+     "press on cooldown -> NONE" check (intentional behavior change).
+   - Full headless sweep via `py tools/sweep.py`: **72/72 passed** (~191s).
+   - Left for Tier 1: #6 second item 8-way dash aim indicator [S·L], then
+     #7-#14 items (see ROADMAP §2 Tier 1).
+T0. **Roadmap §2 Tier 0 walk — all 8 open items DONE (2026-12-16)**:
+   - **#1 autoloads**: `main.validate_autoloads()` (callable with stubs) runs at
+     boot in `_ready()` -> `autoload_problems` + push_warning per issue; checks
+     Game (BOSS_AFFIXES / SHIP_HULLS / LEVEL_BUFFS), Meta (UPGRADES catalog:
+     unique ids, max>=1, base>=1), Controls (PAGE <-> DEFAULTS sets, binding
+     shape, axis dir -1/1). `Meta._write_atomic()` stages saves in `<path>.tmp`,
+     verifies JSON, renames over the target (crash-safe); `Meta.boot_watchdog()`
+     at boot removes orphan `.tmp` files and heals a corrupt main save from its
+     valid `.bak` (too-new mains stay refused; missing main untouched).
+     `Meta.last_watchdog_repairs` + `main.watchdog_repairs` list repaired paths.
+   - **#2 corruption diff report**: `Meta.diagnose_save(path)` static structural
+     findings (bad JSON, newer version, missing ver tag, unknown top-level
+     fields, out-of-range scalars, malformed position, counted bad entries in
+     ranks/fuel/fuel_ranks/weapon_up/unlocked_weapons/tut_seen/fallen_bosses/
+     run_buffs). `Meta.last_load_report` filled by `_load_parse` (clean load =
+     []); main load toast "SAVE LOADED - N ISSUE(S) REPAIRED" for a degraded
+     save (backup toast still wins).
+   - **#3 input-profile presets**: `Controls.PROFILES` mouse_kb / keyboard /
+     pad; `apply_preset(id)` stable-reorders each action's bindings by device
+     priority (never drops a binding), `next_profile()`, `profile_name()`;
+     `profile` stored in keybinds.json (invalid -> mouse_kb), reset by
+     restore_defaults. New SETTINGS row INPUT PROFILE (between MASTER VOLUME
+     and CONTROLS) cycles presets; settings overlay rows compact to 34px at
+     13 rows (y0 220) so footer stays on screen.
+   - **#4 settings**: NEW `settings_ui.gd` (Node) owns the settings model
+     (bloom/shake/particles/nebulae/tutorial/fps/fullscreen/palette/volumes),
+     JSON load/save, value strings, cycle logic, CONTROLS remap/capture and the
+     `_draw_settings`/`_draw_controls` overlay drawing; main creates one
+     instance in `_ready()` and forwards the old property/method names
+     (`set_*`, `vol_*`, `fullscreen_on`, `settings_index`, `ctrl_*`, wrappers)
+     so all call sites and tests are unchanged; hud._draw_settings delegates.
+     Per-monitor windowed bounds: `main.monitor_bounds` (monitor index ->
+     x/y/w/h) remembered when entering fullscreen, restored when leaving on
+     that monitor, persisted as `monitor_bounds` in settings.json (junk-tolerant).
+   - **#5 harnesses**: NEW `tools/sweep.py` (run with `py tools/sweep.py`; python
+     is NOT on PATH as `python`, use `py`): discovers tests/_test_*.gd (skips
+     _test_driver.gd), per-suite timeout (default 180s, `--timeout N`), name
+     filter, `--list`; judges exit code + **FAIL** / FAILURES:[1-9] / SCRIPT
+     ERROR / Parse Error + TIMEOUT; prints one summary line (exit 1 on fail).
+     NEW `docs/CAPTURE_HARNESSES.md` registry of all 53 tests/_cap*.gd scripts.
+   - Tests: NEW `_test_bootcheck.gd` (validation healthy/broken stubs, atomic
+     write, watchdog heal/too-new/no-backup/orphan tmp, diagnose findings,
+     load report), `_test_profile.gd` (preset order/counts/persistence/cycle),
+     `_test_windowbounds.gd` (monitor_bounds round-trip/junk/old settings,
+     fullscreen-off restore path). All .gd.uid files generated via editor rescan.
+     Full headless sweep via `py tools/sweep.py`: **71/71 passed** (~179s).
+   - Note: F2 settings-row clipping is improved (13 rows fit at 34px) but the
+     description text clip itself is still the D2 F2 item.
+D2. **D2 live playtest sign-off — first pass (OPEN; findings only, no fixes yet)**:D2. **D2 live playtest sign-off — first pass (OPEN; findings only, no fixes yet)**:
+   windowed MCP run on `res://main.tscn` (2026-12-16). Walked: title 9 rows +
+   nav, NEW GAME double-confirm + tutorial ask YES/NO, move, charge shot,
+   enemy hits/lives, continue screen + free continue, chrono F, deflector RMB,
+   boost SHIFT+D, pause menu, level-up card (open/select/pick), drops (weapon
+   MAX, phase, hole), phase shift Q, pow pickup/toast, set piece banner +
+   spawns, boss entrance banner/bar/phase-2 banner, kill + wormhole + wave 3
+   + NOVA BURST unlock, game over + ENTER retry, pause save slot, settings,
+   controls page, title HANGAR/WEAPONS/UPGRADES (incl. ARSENAL scroll to
+   NUKE row), RECORD. User saves/settings/keybinds/records backed up and
+   restored byte-identical; test shots moved to `/tmp/wave_mcp_checks/d2`.
+   Findings to fix (open):
+   - **F1 (high) HUD bottom-left SLAM row overlaps AEGIS hexes**: with 3+ hexes
+     the last hex covers "SL" (reads `AEGIS ●●●●AM`); `hud.gd` SLAM x
+     `16 + shield_max*18 + 52` vs hexes at `90 + i*18`, r 6.5; recharge bar x
+     `54 + shield_max*18 + 6` has the same fate.
+   - **F2 (med) Settings overlay does not fit 12 rows**: CONTROLS row (desc
+     "...saved automati") is clipped and the footer hint overlaps it (`hud.gd`
+     `_draw_settings` row block; same from title and pause).
+   - **F3 (med) Boss name/bar collides with top-center BOSS charge bar**: while a
+     boss is alive the run-track BOSS bar row stays drawn and the boss bar's
+     `MERKABA WARDEN` label is drawn over it / over the wave pips. Hide the
+     run-track BOSS charge row when a boss bar is up (or move the boss bar).
+   - **F4 (med) Pause footer shows `ESC / ESC resume`**: both format args use
+     `Controls.key_label("pause")` when P is actually bound (intended
+     `ESC / P`), `hud.gd` ~line 1543.
+   - **F5 (med) Raw key code `KEY 4194342` for F11 FULLSCREEN**: `Controls.KEY_NAMES`
+     lacks F1–F12 so `binding_name` falls back to `KEY %d`; shows in pause
+     footer and CONTROLS page.
+   - **F6 (low) Ghost HUD behind title HANGAR sub-screens**: after any run,
+     player stays non-null so title HANGAR/WEAPONS/UPGRADES draw the stale
+     frozen HUD (SCORE 0 / WAVE 2 / LV 1...) through the translucent panels
+     (`hud.gd` draws `_draw_game` whenever `player != null`; should skip when
+     `hangar_from_title`).
+   - **F7 (low) Warp/fuel toast contrast**: `+1 NOVA BURST CELLS` is dark violet
+     on the black warp screen (barely readable).
+   - **F8 (low) LMB charge shot FX**: charged shot looked like a tall column of
+     stacked pink rectangles in live play — confirm whether intended charge
+     trail or make a cleaner shape.
+   - Not a bug / verified OK: auto-pause on focus loss, level-up card shows
+     TAKEN xN, `(BACKUP)` tag, set-piece banner, continue screen, boss
+     entrance + phase banners, wormhole + NOVA BURST unlock, retry reset.
+   - Extra artifact seen only from poking `add_xp` while paused: level-up
+     `pending` can stack and open a second card; not reachable in normal play
+     (pause blocks XP). Worth a cheap guard if touched.
+   - **Slow-testing notes (window ended early — ~6 min left):** the MCP
+     round-trip is slow (1–2 s per call, so one input batch costs a minute).
+     Gotchas hit: `evaluate_runtime_expression` breaks on unescaped quotes
+     (`_select_option("hangar")`) — pass escaped JSON or use key events;
+     `Meta` is not reachable from the `/root/Main` expression — evaluate on
+     `node_path=/root/Meta`; `update_runtime_node_property` on `shop_scroll` did
+     not stick (use S key presses); OK/CONFIRM inputs are swallowed while a
+     tutorial card is up; focus loss auto-pauses the game mid-batch; screenshots
+     go to `res://tests/out/` then move to /tmp; back up and restore
+     `$APPDATA/Godot/app_userdata/wave game` after every live run. Next live
+     pass: run fewer, longer batches and skip known-good loops.
 0. **#37 tutorial polish batch v1** (2026-12-16, shipped):
    - `main.gd`: `TUT_ORDER` (6 hint cards, ask excluded) drives a new
      `tut_counter(id)` -> [n, m]; `tut_anim(now_ms)` -> [alpha, slide_y]
@@ -509,18 +750,29 @@ skins, N2 crowns, N9 hull picker + merkaba/thorn ships in flight, **N8b boss sig
 Next build work: **N7 enemy AI (Phase C last item)** — N6 v1 shipped same day.
 
 ## RESUME HERE
-- **State: all systems solid, all test suites green** (full sweep 68/68 headless,
-  2026-12-16; 68 suites + `_test_driver` probe; includes `_test_levelup.gd`,
-  `_test_overclock.gd`, `_test_setpieces.gd`, `_test_shootbullets.gd`,
-  `_test_gamepad.gd`, `_test_bossaffixes.gd`, `_test_savebackup.gd` and
-  `_test_tutorial.gd`). #37 tutorial polish batch v1 (entry 0, shipped), #2
+- **State: all systems solid, all test suites green** (full sweep **77/77** headless,
+  2026-12-16 via `py tools/sweep.py`; 77 suites + `_test_driver` probe; newest:
+  `_test_shieldbreak.gd`, `_test_muzzlefx.gd`, `_test_altfire.gd`,
+  `_test_mastery.gd`, `_test_dashaim.gd`, `_test_movefeel.gd`,
+  `_test_bootcheck.gd`, `_test_profile.gd`, `_test_windowbounds.gd`; §2 Tier 0
+  ALL DONE — `T0`; §2 Tier 1: #6 CLOSED (`T1`+`T2`), #7 CLOSED
+  (`T3`+`T4`+`T5`), #8 CLOSED (`T6`)). #37 tutorial polish batch v1 (entry 0, shipped), #2
   backup save slot (entry 1, shipped), #16 NG+ boss affixes (entry 2,
   shipped), #3+#6 gamepad pass v1 (entry 3, shipped), shootable enemy
   bullets (entry 4), #18 set pieces (entry 5), #24 overclock (entry 6).
-- **Next build item (user's pick): none queued** — the §3 walk is complete
-  (all quick-win items done, last was #37 v1). Open longer items: D2 playtest
-  sign-off, G4 full 3-D conversion (parked), deferred v2 ideas. Pick one at
-  the start of the next session.
+- **Next roadmap walk: §2 Tier 1 continued** — #6 CLOSED (`T1`+`T2`); #7
+  CLOSED (`T3`+`T4`+`T5`); #8 CLOSED (`T6`). Next open Tier 1 items: #9 stamina
+  regen-rank meta, #10 chrono kill-streak refund + time trails, #11 graze
+  phase meter + phantom aim upgrade, #13 mod synergy tags + 4th slot, #14
+  last-life adrenaline aura.
+- **Next build item: D2 fix list** (SESSION LOG entry `D2`): first live pass
+  done 2026-12-16, 8 findings open (F1 SLAM/AEGIS overlap high; F2 settings
+  clip, F3 boss bar overlap, F4 pause footer ESC/ESC, F5 raw F11 code, F6
+  ghost HUD in title hangar, F7 warp toast contrast, F8 charge-shot FX look).
+  Remaining D2 walk after fixes: buy ARSENAL overclock token, thruster hop,
+  secondary weapon, hull picker/loadout screens, hints card re-read, real
+  gamepad if available. Open longer items: G4 full 3-D conversion (parked),
+  deferred v2 ideas.
 - **Owed to the user (needs eyes/ears, not code):**
   1. N1(b) region-0 score A/B listen (installed; old handmade track archived).
   2. ~~One windowed visual pass~~ **DONE 2026-12-15 — user signed off** (parry window,
@@ -588,8 +840,10 @@ Next build work: **N7 enemy AI (Phase C last item)** — N6 v1 shipped same day.
 ## HOW TO RUN
 - One suite: `Godot_v4.7.2-stable_win64_console.exe --headless --path . -s tests/_test_X.gd`
   (`run_test.bat <name>` also runs a suite but windowed, and defaults to a capture script).
-- Full sweep: run every `tests/_test_*.gd` headless, skip `_test_driver.gd` (probe) —
-  68 suites + `_test_driver` probe (69 files), ~2 min total; verify docs: ROADMAP §4.
+- Full sweep: `py tools/sweep.py` (per-suite timeout default 180 s + one summary
+  line; `--timeout N`, name filter, `--list`); 77 suites + `_test_driver` probe
+  (78 files), ~3 min total. Capture-script registry: `docs/CAPTURE_HARNESSES.md`.
+  Note: Python is available as `py`, NOT as `python` on this machine.
 - **Sweep script rules (learned the hard way, 2026-12-14):** always pass `--headless` AND
   skip `tests/_test_driver.gd` (a probe with no pass/fail checks). Non-headless runs open
   windowed Vulkan games whose real frame pacing breaks timing-sensitive checks (e.g.

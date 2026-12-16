@@ -114,9 +114,25 @@ var music_on := true
 # Mapped to bus offsets as a quadratic taper from VOL_DB_FLOOR up to 0 dB;
 # the AudioBus trims are added on top, so 100 = the mix exactly as tuned.
 const VOL_DB_FLOOR := -60.0
-var vol_master := 100
-var vol_music := 100
-var vol_sfx := 100
+# #4 (2026-12-16): settings model + overlay UI live in settings_ui.gd; main
+# forwards the old property names so existing call sites and tests keep working.
+const _SettingsUIScript = preload("res://settings_ui.gd")
+var settings_ui = null
+var vol_master: int:
+	get: return settings_ui.vol_master if settings_ui != null else 100
+	set(v):
+		if settings_ui != null:
+			settings_ui.vol_master = v
+var vol_music: int:
+	get: return settings_ui.vol_music if settings_ui != null else 100
+	set(v):
+		if settings_ui != null:
+			settings_ui.vol_music = v
+var vol_sfx: int:
+	get: return settings_ui.vol_sfx if settings_ui != null else 100
+	set(v):
+		if settings_ui != null:
+			settings_ui.vol_sfx = v
 # M1: adaptive intensity. Each generated movement has a "heat" stem (same
 # chords/tempo/loop length, hotter arrangement - the boss a/b contract) that
 # fades up over the base while the field is dangerous. Slot 0 (the handmade
@@ -165,7 +181,18 @@ var joy_axes := {}                 # gamepad pass: axis -> -1/0/1 edge latch
 var mouse_seen := false            # any mouse motion at all (enables cursor hiding)
 var mouse_idle := 99.0             # seconds since last mouse activity
 var mouse_mode_cur := Input.MOUSE_MODE_VISIBLE  # cached Input.mouse_mode (R6)
-var fullscreen_on := false         # persisted in user://settings.json
+var fullscreen_on: bool:
+	get: return settings_ui.fullscreen_on if settings_ui != null else false
+	set(v):
+		if settings_ui != null:
+			settings_ui.fullscreen_on = v
+# #4 (2026-12-16): per-monitor fullscreen bounds. Keyed by monitor index
+# ("0", "1", ...) -> {"x", "y", "w", "h"} windowed rect remembered when that
+# monitor enters fullscreen; turning fullscreen off restores that monitor's
+# rect (falls back to the 1280x720 window if none was saved). Persisted in
+# settings.json as "monitor_bounds".
+var monitor_bounds := {}
+var _fs_screen := -1   # monitor the current fullscreen session went to (-1 = none)
 var screen_s := 1.0                # world->window fit scale (cam zoom + HUD scale)
 # P1: true-3-D arena mode. World renders on a real floor plane under a fixed
 # angled camera (world3d.mode_3d); the 2-D world canvas (bt_quad) is hidden.
@@ -174,17 +201,58 @@ var p1_3d := true
 var last_win_size := Vector2i.ZERO # window-size watcher (resize / fullscreen toggle)
 const SETTINGS_PATH := "user://settings.json"
 # --- graphics settings (persisted in settings.json, edited in the SETTINGS overlay) ---
-var set_bloom := true          # neon glow post-processing
-var set_shake := true          # camera shake + roll
-var set_particles := true      # sparks / trails / shockwave rings
-var set_nebulae := true        # NASA nebula photo backdrop layers
-var set_fps_cap := 0           # 0 = unlimited; otherwise an Engine.max_fps cap
-var set_palette_idx := 0       # B9: colour-blind palette preset (Palette.mode)
-const FPS_CAPS := [0, 60, 120, 144]
-var set_tutorial := true    # one-time tutorial hint cards (2026-12-14)
-const SETTINGS_OPTS := ["bloom", "shake", "particles", "nebulae", "tutorial", "fps", "fullscreen", "palette", "music_vol", "sfx_vol", "master_vol", "controls"]
-var settings_index := 0        # cursor in the SETTINGS overlay
-var settings_back := "menu"    # state to return to when the overlay closes
+var set_bloom: bool:
+	get: return settings_ui.bloom if settings_ui != null else true
+	set(v):
+		if settings_ui != null:
+			settings_ui.bloom = v
+var set_shake: bool:
+	get: return settings_ui.shake if settings_ui != null else true
+	set(v):
+		if settings_ui != null:
+			settings_ui.shake = v
+var set_particles: bool:
+	get: return settings_ui.particles if settings_ui != null else true
+	set(v):
+		if settings_ui != null:
+			settings_ui.particles = v
+var set_nebulae: bool:
+	get: return settings_ui.nebulae if settings_ui != null else true
+	set(v):
+		if settings_ui != null:
+			settings_ui.nebulae = v
+var set_fps_cap: int:
+	get: return settings_ui.fps_cap if settings_ui != null else 0
+	set(v):
+		if settings_ui != null:
+			settings_ui.fps_cap = v
+var set_palette_idx: int:
+	get: return settings_ui.palette_idx if settings_ui != null else 0
+	set(v):
+		if settings_ui != null:
+			settings_ui.palette_idx = v
+const FPS_CAPS = _SettingsUIScript.FPS_CAPS
+var set_tutorial: bool:
+	get: return settings_ui.tutorial if settings_ui != null else true
+	set(v):
+		if settings_ui != null:
+			settings_ui.tutorial = v
+# #1 (2026-12-16): boot self-checks. autoload_problems = config issues found by
+# validate_autoloads() at launch ([] = healthy); watchdog_repairs = save files
+# repaired by Meta.boot_watchdog() at launch.
+var autoload_problems: Array = []
+var watchdog_repairs: Array = []
+const SETTINGS_OPTS = _SettingsUIScript.SETTINGS_OPTS
+var settings_index: int:
+	get: return settings_ui.settings_index if settings_ui != null else 0
+	set(v):
+		if settings_ui != null:
+			settings_ui.settings_index = v
+var settings_back: String:
+	get: return settings_ui.settings_back if settings_ui != null else "menu"
+	set(v):
+		if settings_ui != null:
+			settings_ui.settings_back = v
 # tree cursor on the save/load screen: each save slot is a branch whose
 # sub-nodes are the autosaves taken during runs saved into that slot, plus the
 # general autosave lane (0) used by runs that were never saved to a slot
@@ -192,11 +260,31 @@ var tree_index := 0
 var lmb_held := false
 var rmb_held := false
 # R7: CONTROLS remap sub-page state (lives inside the settings overlay)
-var ctrl_page := false          # showing the CONTROLS page instead of graphics
-var ctrl_index := 0             # selected row on the controls page
-var ctrl_capture := false       # waiting for a key / mouse button press
-var ctrl_msg := ""              # transient feedback line (e.g. bind rejected)
-var ctrl_slot := 0              # R6: capture target slot (binds_count = ADD NEW)
+var ctrl_page: bool:
+	get: return settings_ui.ctrl_page if settings_ui != null else false
+	set(v):
+		if settings_ui != null:
+			settings_ui.ctrl_page = v
+var ctrl_index: int:
+	get: return settings_ui.ctrl_index if settings_ui != null else 0
+	set(v):
+		if settings_ui != null:
+			settings_ui.ctrl_index = v
+var ctrl_capture: bool:
+	get: return settings_ui.ctrl_capture if settings_ui != null else false
+	set(v):
+		if settings_ui != null:
+			settings_ui.ctrl_capture = v
+var ctrl_msg: String:
+	get: return settings_ui.ctrl_msg if settings_ui != null else ""
+	set(v):
+		if settings_ui != null:
+			settings_ui.ctrl_msg = v
+var ctrl_slot: int:
+	get: return settings_ui.ctrl_slot if settings_ui != null else 0
+	set(v):
+		if settings_ui != null:
+			settings_ui.ctrl_slot = v
 const MOUSE_AIM_IDLE := 2.5        # keyboard facing takes over after this much mouse silence
 var equip_index := 0
 var hangar_from_title := false  # hangar opened from the title (no live run behind it)
@@ -227,6 +315,9 @@ var lives := 3
 var continues := 3
 var chrono_active := false
 var chrono_on := false       # R2: the TOGGLE state — set by pressing F, cleared at 0 / leaving the game
+# #8: shield-break slow-mo beat (see _shield_break_beat / slowmo_target)
+var break_slowmo_t := 0.0
+var break_slowmo_count := 0   # triggered beats (tests / stats)
 var chrono_blend := 0.0   # 0..1 smoothed fade for the bullet-time look
 
 # --- Combo / kill-streak -------------------------------------------------------
@@ -305,6 +396,16 @@ var atmo: Atmosphere        # foreground veils + boost warp streaks (G1 items 3+
 
 func _ready() -> void:
 	randomize()
+	# #1: boot self-checks - loud warnings on a broken autoload config, then
+	# heal a corrupt save from its last-good backup (silent unless it healed).
+	autoload_problems = validate_autoloads()
+	for p in autoload_problems:
+		push_warning("AUTOLOAD CHECK: " + str(p))
+	watchdog_repairs = Meta.boot_watchdog()
+	# #4: the settings model + overlay UI now lives in its own script node
+	settings_ui = _SettingsUIScript.new()
+	settings_ui.game = self
+	add_child(settings_ui)
 	_setup_bullet_time()
 	bg = Background.new()
 	bt_vp.add_child(bg)
@@ -473,6 +574,111 @@ func add_world3d(n: Node) -> void:
 	else:
 		add_child(n)
 
+# --- #1 autoload config validation at boot -----------------------------------
+# Checks the three config autoloads (Game / Meta / Controls) are present and
+# self-consistent, so a half-edited table or a missing autoload fails loud at
+# launch instead of mid-run. Optional args let tests pass stubs; defaults read
+# the live autoload nodes. Returns a list of problem strings ([] = healthy).
+func validate_autoloads(g = null, m = null, c = null) -> Array:
+	var out: Array = []
+	if g == null:
+		g = get_node_or_null("/root/Game")
+	if m == null:
+		m = get_node_or_null("/root/Meta")
+	if c == null:
+		c = get_node_or_null("/root/Controls")
+	if g == null:
+		out.append("MISSING AUTOLOAD: Game")
+	if m == null:
+		out.append("MISSING AUTOLOAD: Meta")
+	if c == null:
+		out.append("MISSING AUTOLOAD: Controls")
+	if g != null:
+		var aff = g.BOSS_AFFIXES
+		if typeof(aff) != TYPE_DICTIONARY or aff.is_empty():
+			out.append("Game.BOSS_AFFIXES IS EMPTY OR MALFORMED")
+		else:
+			for k in aff:
+				var row = aff[k]
+				if typeof(row) != TYPE_DICTIONARY or not row.has("name") or not row.has("desc"):
+					out.append("Game.BOSS_AFFIXES[%s] MISSING name/desc" % str(k))
+		var hulls = g.SHIP_HULLS
+		if typeof(hulls) != TYPE_ARRAY or hulls.is_empty():
+			out.append("Game.SHIP_HULLS IS EMPTY OR MALFORMED")
+		else:
+			var seen_h := {}
+			for h in hulls:
+				if typeof(h) != TYPE_DICTIONARY or str(h.get("id", "")) == "":
+					out.append("Game.SHIP_HULLS HAS A ROW WITHOUT id")
+				elif seen_h.has(str(h["id"])):
+					out.append("Game.SHIP_HULLS DUPLICATE id: %s" % str(h["id"]))
+				else:
+					seen_h[str(h["id"])] = true
+		var buffs = g.LEVEL_BUFFS
+		if typeof(buffs) != TYPE_DICTIONARY or buffs.is_empty():
+			out.append("Game.LEVEL_BUFFS IS EMPTY OR MALFORMED")
+		else:
+			for k in buffs:
+				var b = buffs[k]
+				if typeof(b) != TYPE_DICTIONARY or not b.has("name"):
+					out.append("Game.LEVEL_BUFFS[%s] MISSING name" % str(k))
+	if m != null:
+		var ups = m.UPGRADES
+		if typeof(ups) != TYPE_ARRAY or ups.is_empty():
+			out.append("Meta.UPGRADES IS EMPTY OR MALFORMED")
+		else:
+			var seen_u := {}
+			for u in ups:
+				if typeof(u) != TYPE_DICTIONARY:
+					out.append("Meta.UPGRADES HAS A NON-TABLE ROW")
+					continue
+				var id := str(u.get("id", ""))
+				if id == "":
+					out.append("Meta.UPGRADES ROW MISSING id")
+				elif seen_u.has(id):
+					out.append("Meta.UPGRADES DUPLICATE id: %s" % id)
+				seen_u[id] = true
+				if int(u.get("max", 0)) < 1:
+					out.append("Meta.UPGRADES[%s] max < 1" % id)
+				if int(u.get("base", 0)) < 1:
+					out.append("Meta.UPGRADES[%s] base < 1" % id)
+	if c != null:
+		var page = c.PAGE
+		var defs = c.DEFAULTS
+		if typeof(page) != TYPE_ARRAY or page.is_empty():
+			out.append("Controls.PAGE IS EMPTY OR MALFORMED")
+		if typeof(defs) != TYPE_DICTIONARY or defs.is_empty():
+			out.append("Controls.DEFAULTS IS EMPTY OR MALFORMED")
+		if typeof(page) == TYPE_ARRAY and typeof(defs) == TYPE_DICTIONARY:
+			var seen_a := {}
+			for row in page:
+				if typeof(row) != TYPE_ARRAY or row.size() < 2:
+					out.append("Controls.PAGE HAS A MALFORMED ROW")
+					continue
+				var a := str(row[0])
+				if seen_a.has(a):
+					out.append("Controls.PAGE DUPLICATE action: %s" % a)
+				seen_a[a] = true
+				if not defs.has(a):
+					out.append("Controls.DEFAULTS MISSING action: %s" % a)
+			for a in defs:
+				if not seen_a.has(str(a)):
+					out.append("Controls.DEFAULTS action NOT IN PAGE: %s" % str(a))
+				var arr = defs[a]
+				if typeof(arr) != TYPE_ARRAY or arr.is_empty():
+					out.append("Controls.DEFAULTS[%s] HAS NO BINDINGS" % str(a))
+					continue
+				for b in arr:
+					if typeof(b) != TYPE_DICTIONARY or not b.has("kind") or not b.has("code"):
+						out.append("Controls.DEFAULTS[%s] HAS A MALFORMED BINDING" % str(a))
+						continue
+					var kind := str(b.get("kind", ""))
+					if not [c.K_KEY, c.K_MOUSE, c.K_PAD, c.K_AXIS].has(kind):
+						out.append("Controls.DEFAULTS[%s] UNKNOWN BINDING KIND: %s" % [str(a), kind])
+					if kind == c.K_AXIS and not [-1, 1].has(int(b.get("dir", 0))):
+						out.append("Controls.DEFAULTS[%s] AXIS BINDING NEEDS dir -1/1" % str(a))
+	return out
+
 # --- display: fullscreen + resolution-independent scaling -------------------
 # The world is a fixed 1000x800 logical arena. In fullscreen the window becomes
 # the monitor size and everything is re-fitted: the world SubViewport renders at
@@ -519,60 +725,48 @@ func toggle_fullscreen() -> void:
 	set_fullscreen(not fullscreen_on)
 
 func set_fullscreen(on: bool) -> void:
+	var headless := DisplayServer.get_name() == "headless"
+	if on and not fullscreen_on:
+		# #4: remember the windowed rect on the monitor we are leaving
+		var scr := 0
+		if not headless:
+			scr = DisplayServer.window_get_current_screen()
+			var pos := DisplayServer.window_get_position()
+			var sz := DisplayServer.window_get_size()
+			if sz.x > 0 and sz.y > 0:
+				monitor_bounds[str(scr)] = {"x": pos.x, "y": pos.y, "w": sz.x, "h": sz.y}
+		_fs_screen = scr
 	fullscreen_on = on
 	if on:
 		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
 	else:
 		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
-		DisplayServer.window_set_size(Vector2i(Game.WIDTH, Game.HEIGHT))
+		# #4: restore the windowed bounds remembered for that monitor
+		var b: Dictionary = {}
+		if _fs_screen >= 0:
+			var got = monitor_bounds.get(str(_fs_screen), {})
+			if got is Dictionary:
+				b = got
+		if not b.is_empty() and int(b.get("w", 0)) > 0 and int(b.get("h", 0)) > 0:
+			DisplayServer.window_set_size(Vector2i(int(b.get("w", Game.WIDTH)), int(b.get("h", Game.HEIGHT))))
+			DisplayServer.window_set_position(Vector2i(int(b.get("x", 0)), int(b.get("y", 0))))
+		else:
+			DisplayServer.window_set_size(Vector2i(Game.WIDTH, Game.HEIGHT))
+		_fs_screen = -1
 	_save_settings()
 
 func _load_settings() -> void:
-	if not FileAccess.file_exists(SETTINGS_PATH):
-		return
-	var f := FileAccess.open(SETTINGS_PATH, FileAccess.READ)
-	if f == null:
-		return
-	var parsed = JSON.parse_string(f.get_as_text())
-	if parsed is Dictionary:
-		fullscreen_on = bool(parsed.get("fullscreen", false))
-		set_bloom = bool(parsed.get("bloom", true))
-		set_shake = bool(parsed.get("shake", true))
-		set_particles = bool(parsed.get("particles", true))
-		set_nebulae = bool(parsed.get("nebulae", true))
-		set_tutorial = bool(parsed.get("tutorial", true))
-		set_fps_cap = int(parsed.get("fps_cap", 0))
-		vol_master = clampi(int(parsed.get("vol_master", 100)), 0, 100)
-		vol_music = clampi(int(parsed.get("vol_music", 100)), 0, 100)
-		vol_sfx = clampi(int(parsed.get("vol_sfx", 100)), 0, 100)
-		set_palette_idx = clampi(int(parsed.get("palette", 0)), 0, Palette.OVERRIDES.size() - 1)
-		Palette.mode = set_palette_idx
+	if settings_ui != null:
+		settings_ui.load_settings()
 
 func _save_settings() -> void:
-	var f := FileAccess.open(SETTINGS_PATH, FileAccess.WRITE)
-	if f:
-		f.store_string(JSON.stringify({
-			"fullscreen": fullscreen_on,
-			"bloom": set_bloom,
-			"shake": set_shake,
-			"particles": set_particles,
-			"nebulae": set_nebulae,
-			"tutorial": set_tutorial,
-			"fps_cap": set_fps_cap,
-			"vol_master": vol_master,
-			"vol_music": vol_music,
-			"vol_sfx": vol_sfx,
-			"palette": set_palette_idx,
-		}))
+	if settings_ui != null:
+		settings_ui.save_settings()
 
 # Push the graphics toggles into the engine: glow on/off + frame-rate cap.
 func _apply_gfx() -> void:
-	if bloom_env != null:
-		bloom_env.glow_enabled = set_bloom
-	# G3.1: gameplay proxies bloom in the backdrop viewport's own env
-	if world3d != null and world3d.we != null:
-		world3d.we.environment.glow_enabled = set_bloom
-	Engine.max_fps = set_fps_cap
+	if settings_ui != null:
+		settings_ui.apply_gfx()
 
 # Push the grade + radial center into the shader every frame. Cheap: three
 # parameter writes, and skipped entirely while blend is zero.
@@ -664,6 +858,31 @@ func add_hit_stop(n: int) -> void:
 	# P6: hit-stop is felt by the floor cam too - bigger stops punch harder
 	if world3d != null and world3d.mode_3d:
 		world3d.impact_kick(minf(1.0, 0.3 + float(n) / 8.0))
+
+# --- #8 (2026-12-16): shield-break slow-mo beat --------------------------------
+# A short automatic slow window when a shield layer collapses (last AEGIS /
+# overshield pip eaten, or the deflector arc burning out). Free: the chrono
+# meter and chrono toggle are untouched, and it only runs during play.
+func break_slowmo_active() -> bool:
+	return state == "game" and break_slowmo_t > 0.0
+
+func _shield_break_beat() -> bool:
+	if state != "game":
+		return false
+	break_slowmo_t = maxf(break_slowmo_t, Game.BREAK_SLOWMO_DUR)
+	break_slowmo_count += 1
+	return true
+
+func _decay_break_slowmo(delta: float) -> void:
+	if state == "game" and break_slowmo_t > 0.0:
+		break_slowmo_t = maxf(0.0, break_slowmo_t - delta)
+
+# World-speed target: chrono keeps its own 0.35, the break beat uses
+# Game.BREAK_SLOWMO_SCALE while it lasts, otherwise real time.
+func slowmo_target() -> float:
+	if break_slowmo_active() and not chrono_active:
+		return Game.BREAK_SLOWMO_SCALE
+	return 0.35 if chrono_active else 1.0
 
 func spawn_trail(x: Vector2, col: Color, sz: float = 1.6, lf: int = 35) -> void:
 	if not set_particles:
@@ -1737,233 +1956,57 @@ func _handle_pause_acts(acts: Array) -> void:
 			state = "game"
 			play_sound("pickup")
 
-# --- graphics settings overlay --------------------------------------------------
-# Opened from the hangar menu (SETTINGS) or the pause screen (O). W/S moves,
-# SPACE/ENTER/D cycles a value, H/ESC returns to the state that opened it.
-# Every change is persisted to user://settings.json immediately.
+# --- #4 (2026-12-16): settings UI extracted to settings_ui.gd -------------------
+# These wrappers keep the old method names used across main.gd, hud.gd and the
+# tests; the model, persistence and overlay drawing live in settings_ui.gd.
 func open_settings(back: String) -> void:
-	settings_back = back
-	settings_index = 0
-	ctrl_page = false
-	ctrl_index = 0
-	ctrl_capture = false
-	ctrl_msg = ""
-	state = "settings"
-	play_sound("pickup")
+	if settings_ui != null:
+		settings_ui.open_settings(back)
 
-# Human-readable current value of option i, drawn right-aligned by the HUD.
 func settings_value(i: int) -> String:
-	match SETTINGS_OPTS[i]:
-		"bloom":
-			return "ON" if set_bloom else "OFF"
-		"shake":
-			return "ON" if set_shake else "OFF"
-		"particles":
-			return "ON" if set_particles else "OFF"
-		"nebulae":
-			return "ON" if set_nebulae else "OFF"
-		"tutorial":
-			return "ON" if set_tutorial else "OFF"
-		"fps":
-			return "UNLIMITED" if set_fps_cap == 0 else "%d FPS" % set_fps_cap
-		"fullscreen":
-			return "ON" if fullscreen_on else "OFF"
-		"music_vol":
-			return "%d%%" % vol_music
-		"sfx_vol":
-			return "%d%%" % vol_sfx
-		"master_vol":
-			return "%d%%" % vol_master
-		"palette":
-			return str(Palette.PRESET_NAMES[set_palette_idx])
-		"controls":
-			return "OPEN"
-	return "?"
+	return settings_ui.settings_value(i) if settings_ui != null else "?"
 
-# B2: slider percent -> bus offset dB (100 = 0 dB, quadratic down to the floor).
 func _vol_db(pct: int) -> float:
-	var k := 1.0 - clampf(pct / 100.0, 0.0, 1.0)
-	return VOL_DB_FLOOR * k * k
+	return settings_ui.vol_db(pct) if settings_ui != null else 0.0
 
-# B2: current music-bus floor (trim + slider). Ducking writes go through this
-# so a slider move mid-duck is never clobbered back to the unslid trim.
 func music_bus_db() -> float:
-	return AudioBus.MUSIC_TRIM_DB + _vol_db(vol_music)
+	return settings_ui.music_bus_db() if settings_ui != null else AudioBus.MUSIC_TRIM_DB
 
 func _apply_volumes() -> void:
-	var mi := AudioServer.get_bus_index("Master")
-	if mi >= 0:
-		AudioServer.set_bus_volume_db(mi, _vol_db(vol_master))
-	var si := AudioBus.bus_index(AudioBus.SFX_BUS)
-	if si >= 0:
-		AudioServer.set_bus_volume_db(si, AudioBus.SFX_TRIM_DB + _vol_db(vol_sfx))
-	var ui := AudioBus.bus_index(AudioBus.MUSIC_BUS)
-	if ui >= 0:
-		AudioServer.set_bus_volume_db(ui, music_bus_db())
+	if settings_ui != null:
+		settings_ui.apply_volumes()
 
 func _settings_cycle(i: int) -> void:
-	match SETTINGS_OPTS[i]:
-		"bloom":
-			set_bloom = not set_bloom
-			if bloom_env != null:
-				bloom_env.glow_enabled = set_bloom
-		"shake":
-			set_shake = not set_shake
-			if not set_shake:
-				shake = 0.0  # kill any in-flight shake immediately
-		"particles":
-			set_particles = not set_particles
-		"nebulae":
-			set_nebulae = not set_nebulae
-			if bg != null:
-				bg.photos_on = set_nebulae
-		"tutorial":
-			set_tutorial = not set_tutorial
-		"fps":
-			var idx := FPS_CAPS.find(set_fps_cap)
-			set_fps_cap = FPS_CAPS[(idx + 1) % FPS_CAPS.size()]
-			Engine.max_fps = set_fps_cap
-		"fullscreen":
-			set_fullscreen(not fullscreen_on)  # persists itself
-			play_sound("pickup")
-			return
-		"palette":
-			# B9: cycle colour-blind presets. Materials bake at spawn, so the
-			# change lands on the next wave's spawns (live enemies keep tint).
-			set_palette_idx = (set_palette_idx + 1) % Palette.PRESET_NAMES.size()
-			Palette.mode = set_palette_idx
-			play_sound("pickup")
-			_save_settings()
-			return
-		"music_vol", "sfx_vol", "master_vol":
-			# +10 steps per press, wrapping to 0 (mute) at the top end
-			var key: String = SETTINGS_OPTS[i]
-			var cur: int = {"music_vol": vol_music, "sfx_vol": vol_sfx, "master_vol": vol_master}[key]
-			var nxt := 0 if int(cur) >= 100 else int(cur) + 10
-			if key == "music_vol":
-				vol_music = nxt
-			elif key == "sfx_vol":
-				vol_sfx = nxt
-			else:
-				vol_master = nxt
-			_apply_volumes()
-			play_sound("pickup")
-			_save_settings()
-			return
-		"controls":
-			# not a toggle: open the remap sub-page instead
-			ctrl_page = true
-			ctrl_index = 0
-			ctrl_capture = false
-			ctrl_msg = ""
-			play_sound("pickup")
-			return
-	play_sound("pickup")
-	_save_settings()
+	if settings_ui != null:
+		settings_ui.settings_cycle(i)
 
 func _handle_settings_input(kc: int) -> void:
-	_handle_settings_acts(Controls.actions_for_key(kc))
+	if settings_ui != null:
+		settings_ui.handle_settings_input(kc)
 
-# R6: acts core (see _handle_pause_acts)
 func _handle_settings_acts(acts: Array) -> void:
-	if ctrl_page:
-		_handle_controls_input(acts)
-		return
-	var n := SETTINGS_OPTS.size()
-	settings_index = clampi(settings_index, 0, n - 1)
-	if acts.has("move_up"):
-		settings_index = (settings_index + n - 1) % n
-		play_sound("pickup")
-	elif acts.has("move_down"):
-		settings_index = (settings_index + 1) % n
-		play_sound("pickup")
-	elif acts.has("confirm") or acts.has("move_right"):
-		_settings_cycle(settings_index)
-	elif acts.has("back"):
-		state = settings_back
-		play_sound("pickup")
+	if settings_ui != null:
+		settings_ui.handle_settings_acts(acts)
 
-# --- CONTROLS remap sub-page (R7) ---------------------------------------------
-# Rows = Controls.PAGE + a final RESTORE DEFAULTS row. Confirm starts capture
-# mode; raw key/mouse events are then intercepted in _unhandled_input and routed
-# to _capture_key / _capture_button. ESC cancels capture, RMB clears to unbound.
 func _handle_controls_input(acts: Array) -> void:
-	var n := Controls.PAGE.size() + 1
-	ctrl_index = clampi(ctrl_index, 0, n - 1)
-	if acts.has("move_up"):
-		ctrl_index = (ctrl_index + n - 1) % n
-		play_sound("pickup")
-	elif acts.has("move_down"):
-		ctrl_index = (ctrl_index + 1) % n
-		play_sound("pickup")
-	elif acts.has("confirm") and not ctrl_capture:
-		if ctrl_index == n - 1:
-			if confirm_opt == "reset":
-				confirm_opt = ""
-				Controls.restore_defaults()
-				play_sound("buy")
-			else:
-				confirm_opt = "reset"
-				play_sound("pickup")
-		else:
-			confirm_opt = ""
-			ctrl_capture = true
-			ctrl_slot = 0   # R6: start on the primary binding
-			ctrl_msg = ""
-			play_sound("pickup")
-	elif acts.has("back"):
-		if confirm_opt == "reset":
-			confirm_opt = ""
-		elif ctrl_page:
-			ctrl_page = false
-			play_sound("pickup")
+	if settings_ui != null:
+		settings_ui.handle_controls_input(acts)
 
-# capture-mode sinks - called from _unhandled_input, which consumes the events
 func _capture_key(kc: int) -> void:
-	if kc == KEY_ESCAPE:
-		ctrl_capture = false
-		ctrl_msg = ""
-		play_sound("pickup")
-		return
-	_capture_binding({"kind": Controls.K_KEY, "code": kc})
+	if settings_ui != null:
+		settings_ui.capture_key(kc)
 
 func _capture_button(btn: int) -> void:
-	var action: String = Controls.PAGE[ctrl_index][0]
-	if btn == MOUSE_BUTTON_RIGHT:
-		# R6: clears just the TARGETED slot (per-slot clear replaces the old
-		# whole-action unbind now that bindings have slots); RESTORE DEFAULTS
-		# and repeated clears still reach fully unbound.
-		if Controls.remove_binding(action, ctrl_slot):
-			ctrl_capture = false
-			ctrl_slot = 0
-			ctrl_msg = ""
-			play_sound("pickup")
-		else:
-			ctrl_msg = "NOTHING IN THAT SLOT"
-			play_sound("denied")
-		return
-	_capture_binding({"kind": Controls.K_MOUSE, "code": btn})
+	if settings_ui != null:
+		settings_ui.capture_button(btn)
 
-# Shared bind tail for keys, mouse buttons and gamepad inputs (pad buttons +
-# axis directions). ESC cancels a capture, RMB clears a slot.
 func _capture_binding(binding: Dictionary) -> void:
-	var action: String = Controls.PAGE[ctrl_index][0]
-	if Controls.rebind_at(action, ctrl_slot, binding):
-		ctrl_capture = false
-		ctrl_slot = 0
-		ctrl_msg = ""
-		play_sound("buy")
-	else:
-		ctrl_msg = "ALREADY BOUND ELSEWHERE - PICK ANOTHER INPUT"
-		play_sound("denied")
+	if settings_ui != null:
+		settings_ui.capture_binding(binding)
 
-# R6: cycle the capture target slot: 0..binds_count, where binds_count
-# itself is the ADD NEW target (appends a secondary binding).
 func _ctrl_cycle(dir: int) -> void:
-	var action: String = Controls.PAGE[ctrl_index][0]
-	var n := Controls.binds_count(action)   # targets: 0 .. n (n = ADD NEW)
-	ctrl_slot = (ctrl_slot + dir + n + 1) % (n + 1)
-	play_sound("pickup")
+	if settings_ui != null:
+		settings_ui.ctrl_cycle(dir)
 
 func _cycle_equip(dir: int) -> void:
 	var avail := [""] + Game.unlocked_mods(player.level)
@@ -2345,6 +2388,9 @@ func _handle_slot_acts(acts: Array) -> void:
 					sync_region(true)
 					if Meta.last_load_used_backup:
 						show_toast("SAVE WAS CORRUPTED - RESTORED THE LAST-GOOD BACKUP", Color(1.0, 0.85, 0.35), 3.0)
+					elif Meta.last_load_report.size() > 0:
+						# #2: a degraded-but-loadable save -> say how many issues were repaired
+						show_toast("SAVE LOADED - %d ISSUE(S) REPAIRED" % Meta.last_load_report.size(), Color(1.0, 0.85, 0.35), 2.4)
 				else:
 					play_sound("denied")
 					# B7: say WHY (newer-version refusal, corrupt file, ...) if Meta has a line for it
@@ -2848,14 +2894,47 @@ func start_game() -> void:
 		player.proj_hp = player.proj_max
 	play_sound("level_up")
 
+# #7 (2026-12-16): per-weapon muzzle FX. Reads Game.MUZZLE_FX[id] and spawns
+# that weapon's own spark / cone / ring / flash / shake signature at the
+# muzzle. fx_scale = 1.0 for taps, >1 for charge releases. Returns the muzzle.
+func _muzzle_fx(wid: String, a: float, fx_scale: float = 1.0) -> Vector2:
+	var fx: Dictionary = Game.muzzle_fx(wid)
+	var col: Color = fx.get("color", Color(1.0, 0.95, 0.6))
+	var fwd := Vector2.from_angle(a)
+	var muzzle: Vector2 = player.position + fwd * 26.0
+	var n_sparks: int = int(round(float(int(fx.get("sparks", 2))) * fx_scale))
+	if n_sparks > 0:
+		spawn_sparks(muzzle, col, n_sparks)
+	var n_cone: int = int(round(float(int(fx.get("cone", 0))) * fx_scale))
+	if n_cone > 0:
+		spawn_sparks_dir(muzzle, col.lerp(Color.WHITE, 0.25), n_cone, fwd)
+	for rr in fx.get("rings", []):
+		spawn_ring(muzzle, col.lerp(Color.WHITE, 0.35), float(rr) * fx_scale)
+	var fl: float = float(fx.get("flash", 0.0)) * fx_scale
+	if fl > 0.0 and world3d != null:
+		world3d.flash_light(muzzle, col, fl, 0.35, 1.0)
+	var sh: float = float(fx.get("shake", 0.0)) * fx_scale
+	if sh > 0.0:
+		add_shake(sh)
+	return muzzle
+
 func shoot() -> void:
 	# LMB / SPACE is the PRIMARY trigger: it ALWAYS fires the default blaster
 	# (charge shots route through fire_charge separately). The equipped boss
 	# weapon lives on its own key — see fire_secondary() (R5b split).
 	play_sound("shoot")
 	var a: float = player.facing
-	var muzzle: Vector2 = player.position + Vector2.from_angle(a) * 26.0
-	spawn_sparks(muzzle, Color(1.0, 0.95, 0.6), 2)
+	# #7: the blaster muzzle profile
+	var muzzle: Vector2 = _muzzle_fx(Game.MASTERY_BLASTER, a)
+	# #7 alt-fire: BURST MOD - every 3rd tap fires a fan instead of the flat shot
+	if player.roll_burst_tap():
+		var bn: int = player.burst_bolts()
+		var bt: String = "hyper" if player.weapon_level >= 3 else "normal"
+		for i in bn:
+			add_bullet(player.position, a + (float(i) - float(bn - 1) * 0.5) * player.BURST_SPREAD, bt)
+		spawn_ring(muzzle, Color(1.0, 0.75, 0.35), 10.0)
+		play_sound("charge_ready", 0.6)
+		return
 	_shoot_default(a)
 
 # R5b: the equipped boss weapon fires from the SECONDARY action (default E,
@@ -2874,8 +2953,8 @@ func fire_secondary() -> void:
 	Meta.add_fuel(wid, -1)
 	play_sound("shoot")
 	var a: float = player.facing
-	var muzzle: Vector2 = player.position + Vector2.from_angle(a) * 26.0
-	spawn_sparks(muzzle, Color(1.0, 0.95, 0.6), 2)
+	# #7: the equipped weapon's own muzzle profile
+	_muzzle_fx(wid, a)
 	match wid:
 		"twin_fang":
 			_shoot_twin_fang(a)
@@ -2915,15 +2994,11 @@ func fire_secondary_charge() -> void:
 	Rec.note_run("charges_run")
 	play_sound("charge_shot")
 	var a: float = player.facing
-	var muzzle: Vector2 = player.position + Vector2.from_angle(a) * 26.0
-	# R6.5: the secondary announces itself in the weapon's own hue (S9 tell,
-	# inverted: now the SHOT carries the sigil's colour)
-	var wc: Color = Game.BOSS_WEAPONS[wid].get("color", Color(1.0, 0.95, 0.8))
-	spawn_ring(muzzle, wc.lerp(Color.WHITE, 0.35), 9.0)
-	spawn_ring(muzzle, wc, 15.0)
+	# R6.5 + #7: the charged volley uses the weapon's own muzzle profile, scaled
+	# up for the charge, plus the forward cone in the sigil hue
+	var wc: Color = Game.muzzle_fx(wid).get("color", Color(1.0, 0.95, 0.8))
+	var muzzle: Vector2 = _muzzle_fx(wid, a, 1.6)
 	spawn_sparks_dir(muzzle, wc.lerp(Color.WHITE, 0.2), 8, Vector2.from_angle(a))
-	spawn_sparks(muzzle, wc, 6)
-	world3d.flash_light(muzzle, wc, 0.6, 0.45, 1.2)
 	add_shake(5.0)
 	# POWER (volley rank) and CHARGE (this volley's rank) stack, then the usual
 	# player multipliers ride on top
@@ -2981,7 +3056,8 @@ func _add_boss_bullet(x: Vector2, ang: float, t: String, dm: float) -> void:
 		spd = 13.0
 	b.vel = Vector2.from_angle(ang) * spd
 	# N6: identity weight rides the charge volley too (lattice 3x)
-	b.dmg = maxi(1, int(ceil(4.0 * dm * Game.boss_wpn_dmg(str(b.weapon_id)))))
+	# #7: weapon mastery rank rides the charge volley too
+	b.dmg = maxi(1, int(ceil(4.0 * dm * Game.boss_wpn_dmg(str(b.weapon_id)) * player.mastery_mult(str(b.weapon_id)))))
 	b.life = 150
 	b.pierce = true
 	add_world(b)
@@ -3125,18 +3201,15 @@ func fire_charge() -> void:
 	b.game = self  # G3.3b: 3-D proxy registration back-ref
 	b.lift_px = player.air_h  # fired mid-hop/hover: head leaves the lifted hull
 	b.vel = Vector2.from_angle(a) * 26.0
-	b.dmg = int(ceil((14 + player.level * 2) * player.damage_mult * player.dmg_mult()))
+	b.dmg = int(ceil((14 + player.level * 2) * player.damage_mult * player.dmg_mult() * player.mastery_mult(Game.MASTERY_BLASTER)))
 	b.life = 90
 	add_world(b)
 	bullets.append(b)
-	# R6.5: launch flash — twin shockwave + forward cone + omnidirectional
-	# scatter + a warm floor light so the shot punches through the bloom floor
+	# R6.5 + #7: launch flash from the blaster muzzle profile, charge-scaled,
+	# plus the forward cone so the shot punches through the bloom floor
 	var fwd := Vector2.from_angle(a)
-	spawn_ring(nose, Color(1.0, 0.95, 0.8), 10.0)
-	spawn_ring(nose, Color(1.0, 0.8, 0.5), 16.0)
+	_muzzle_fx(Game.MASTERY_BLASTER, a, 1.8)
 	spawn_sparks_dir(nose, Color(1.0, 0.9, 0.6), 10, fwd)
-	spawn_sparks(nose, Color(1.0, 0.9, 0.6), 6)
-	world3d.flash_light(nose, Color(1.0, 0.92, 0.7), 0.55, 0.4, 1.0)
 	add_shake(6.0)
 
 func add_bullet(x: Vector2, ang: float, t: String, dmg_override: float = -1.0) -> void:
@@ -3153,15 +3226,19 @@ func add_bullet(x: Vector2, ang: float, t: String, dmg_override: float = -1.0) -
 	if player.has_mod("sharpshot"):
 		dmg += 1
 	b.dmg = int(ceil(float(dmg) * player.damage_mult * player.dmg_mult()))
-	if dmg_override > 0.0:
-		# F4: phantom volley - fixed damage, bypasses the loadout multiplier
-		b.dmg = int(ceil(dmg_override))
 	if Game.BOSS_WEAPONS.has(t):
 		# R5c: the hangar FORGE power rank scales boss-weapon volley damage
 		# N6: ...and the identity weight (BOSS_WPN_DMG) - lattice taps drill
-		b.dmg = maxi(1, int(ceil(float(b.dmg) * Meta.weapon_dmg_mult(t) * Game.boss_wpn_dmg(t))))
+		# #7: ...and the weapon's per-run mastery rank (+8% per rank)
+		b.dmg = maxi(1, int(ceil(float(b.dmg) * Meta.weapon_dmg_mult(t) * Game.boss_wpn_dmg(t) * player.mastery_mult(t))))
 		if t == "lattice_beam":
 			b.pierce = true  # N6: the beam IS the weapon - it pierces a line
+	elif Game.mastery_weapon_key(t) == Game.MASTERY_BLASTER:
+		b.dmg = maxi(1, int(ceil(float(b.dmg) * player.mastery_mult(Game.MASTERY_BLASTER))))
+	if dmg_override > 0.0:
+		# F4: phantom volley - fixed damage, bypasses the loadout multiplier
+		# (and mastery, like the other multipliers)
+		b.dmg = int(ceil(dmg_override))
 	add_world(b)
 	bullets.append(b)
 
@@ -4023,22 +4100,14 @@ func _process(delta: float) -> void:
 		# THRUSTER JUMP / HOVER / SLAM (SPACE, 2026-12-14): one press routes by
 		# state - deck: hop; mid-hop quick double-tap: SLAM; later tap: sustain
 		# the thruster on its gauge; press while hovering: cut + slam.
+		# #6: a press that cannot act yet is buffered and re-tried every step
+		# (input buffering); a late SLAM press just after touchdown still lands
+		# (coyote time - handled inside player._thrust_route).
 		if Controls.just_pressed("thruster"):
 			_tut("thruster")
-			var tev: int = player.thrust_press()
-			if tev == player.TEV_HOP:
-				play_sound("dash")
-				var thrust_dir := Vector2.from_angle(player.facing)
-				spawn_sparks_dir(player.position - thrust_dir * 16.0, Color(0.5, 0.9, 1.0), 8, -thrust_dir)
-				spawn_ring(player.position, Color(0.55, 0.9, 1.0), 10.0)
-			elif tev == player.TEV_THRUST:
-				play_sound("dash")
-				spawn_ring(player.position, Color(0.4, 0.85, 1.0), 13.0)
-				show_toast("THRUSTER", Color(0.4, 0.85, 1.0), 0.7)
-			elif tev == player.TEV_SLAM:
-				play_sound("dash", 1.5)
-				spawn_sparks(player.position, Color(1.0, 0.7, 0.3), 8)
-				show_toast("SLAM!", Color(1.0, 0.7, 0.3), 0.7)
+			_apply_thruster_event(player.thrust_press())
+		elif player.thrust_buf > 0:
+			_apply_thruster_event(player.take_buffered_thrust())
 		# hover exhaust: orange sparks streaming off the belly while thrusting
 		if player.thrusting and randf() < 0.55:
 			spawn_sparks(player.position + Vector2(0.0, 7.0), Color(1.0, 0.62, 0.22), 2)
@@ -4071,7 +4140,13 @@ func _process(delta: float) -> void:
 	# Empty -> arc drops.
 	if state == "game" and player:
 		if player.deflector_up():
+			var proj_before: float = player.proj_hp
 			player.proj_hp = maxf(0.0, player.proj_hp - player.proj_drain * delta)
+			# #8: the deflector burning out to empty is also a shield break
+			if proj_before > 0.0 and player.proj_hp <= 0.0:
+				_shield_break_beat()
+		# #8: the break beat ticks down in real time, only in play
+		_decay_break_slowmo(delta)
 		# B11 part 2: SHIELD SLAM — letting go of the shield key with the AEGIS
 		# at full pips detonates a radial bolt burst for a stamina cost. The
 		# release edge is polled (Controls.released), so a tap longer than one
@@ -4079,11 +4154,11 @@ func _process(delta: float) -> void:
 		# polled edge in the game.
 		if Controls.released("shield"):
 			try_shield_slam()
-	var target_ts := 0.35 if chrono_active else 1.0
+	var target_ts := slowmo_target()   # #8: chrono 0.35 / break beat / 1.0
 	time_scale = lerpf(time_scale, target_ts, 1.0 - exp(-delta * 14.0))
 	# bullet-time visual blend: eased on its own curve so the grade, speed lines
 	# and radial smear ramp in/out with the world slow-down (slightly behind it)
-	var bt_target := 1.0 if chrono_active else 0.0
+	var bt_target := 1.0 if (chrono_active or break_slowmo_active()) else 0.0
 	chrono_blend = lerpf(chrono_blend, bt_target, 1.0 - exp(-delta * 9.0))
 	if chrono_blend < 0.002:
 		chrono_blend = 0.0
@@ -4172,6 +4247,40 @@ func _process(delta: float) -> void:
 	if state != "game" and sec_charging:
 		_cancel_sec_charge()
 	queue_redraw()
+
+# THRUSTER event FX/sfx (hop / hover / slam). Shared by the direct press and
+# the #6 buffered re-try.
+func _apply_thruster_event(tev: int) -> void:
+	if tev == player.TEV_HOP:
+		play_sound("dash")
+		var thrust_dir := Vector2.from_angle(player.facing)
+		spawn_sparks_dir(player.position - thrust_dir * 16.0, Color(0.5, 0.9, 1.0), 8, -thrust_dir)
+		spawn_ring(player.position, Color(0.55, 0.9, 1.0), 10.0)
+	elif tev == player.TEV_THRUST:
+		play_sound("dash")
+		spawn_ring(player.position, Color(0.4, 0.85, 1.0), 13.0)
+		show_toast("THRUSTER", Color(0.4, 0.85, 1.0), 0.7)
+	elif tev == player.TEV_SLAM:
+		play_sound("dash", 1.5)
+		spawn_sparks(player.position, Color(1.0, 0.7, 0.3), 8)
+		show_toast("SLAM!", Color(1.0, 0.7, 0.3), 0.7)
+
+# #7: weapon mastery xp (per run). Awards xp to the bullet's weapon track for
+# damage dealt; a new rank shows a toast + chime. Pure bookkeeping, no sim
+# change. Parry bolts (type "parry") are untracked.
+func _award_weapon_mastery(b, dmg: int) -> bool:
+	if player == null or b == null:
+		return false
+	var wid: String = Game.mastery_weapon_key(str(b.type))
+	if wid == "":
+		return false
+	var xp: int = int(ceil(float(maxi(1, dmg)) * Game.MASTERY_XP_PER_DMG))
+	if player.add_weapon_mastery(wid, xp):
+		var nm: String = "BLASTER" if wid == Game.MASTERY_BLASTER else str(Game.BOSS_WEAPONS[wid]["name"])
+		show_toast("%s MASTERY %d" % [nm, player.mastery_rank(wid)], Color(1.0, 0.85, 0.4), 1.6)
+		play_sound("level_up", 0.4)
+		return true
+	return false
 
 func step_game() -> void:
 	if state != "game":
@@ -4280,7 +4389,7 @@ func step_game() -> void:
 	# R5c: the secondary charge winds while E is held (same 0.9 s as the
 	# primary: 54 fixed steps to full)
 	if sec_charging:
-		sec_charge = minf(1.0, sec_charge + 1.0 / 54.0)
+		sec_charge = minf(1.0, sec_charge + (1.0 / 54.0) * player.charge_speed_mult())   # #7 CHARGE MOD
 	# R5c: cells trickle back during the run — one per REGEN_EVERY seconds per
 	# unlocked weapon, capped at REGEN_CAP (drops and packs stack above it)
 	fuel_regen_t += STEP
@@ -4418,6 +4527,7 @@ func step_game() -> void:
 			spawn_trail(b.position, b.color(), 1.4, 22)
 		var hit := false
 		if boss != null and boss.check_hit(b.position, boss_damage_for(b), b.weapon_id):
+			_award_weapon_mastery(b, boss_damage_for(b))   # #7
 			# charge shot pierces the boss
 			if b.type != "charge":
 				hit = true
@@ -4425,6 +4535,7 @@ func step_game() -> void:
 			spawn_sparks(b.position, Color(1.0, 0.9, 0.5), 3)
 		# duo fights: the second boss takes its own hits
 		if boss2 != null and boss2.check_hit(b.position, boss_damage_for(b), b.weapon_id):
+			_award_weapon_mastery(b, boss_damage_for(b))   # #7
 			if b.type != "charge":
 				hit = true
 			play_sound("hit")
@@ -4474,6 +4585,7 @@ func step_game() -> void:
 				hp_at = cp
 			if e.check_hit(hp_at):
 				play_sound("hit")
+				_award_weapon_mastery(b, b.dmg)   # #7: mastery xp for the hit
 				# WaveWall's NODE sits at the origin (the face rides `x`), so every
 				# effect must use the real seam position — e.position here is (0,0),
 				# the top-left corner (same trap the deflect path documents).
@@ -4641,6 +4753,8 @@ func step_game() -> void:
 				add_hit_stop(4)
 				add_flash(Color(1.0, 0.25, 0.25), 0.30)
 				add_bloom_pulse(0.7)
+				if player.shield_is_broken():   # #8: shield-break slow-mo beat
+					_shield_break_beat()
 				if not (e is WaveWall):
 					e.queue_free()
 					enemies.erase(e)
@@ -4698,6 +4812,8 @@ func step_game() -> void:
 				add_shake(10.0)
 				add_flash(Color(1.0, 0.25, 0.25), 0.30)
 				add_bloom_pulse(0.7)
+				if player.shield_is_broken():   # #8: shield-break slow-mo beat
+					_shield_break_beat()
 			elif player.try_laststand():   # B11: once per wave, 1 pip + i-frames
 				play_sound("powerup")
 				add_flash(Color(0.3, 0.9, 1.0), 0.5)

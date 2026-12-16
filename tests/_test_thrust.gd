@@ -42,6 +42,8 @@ func run_checks() -> void:
 	check("ground press -> HOP", p.thrust_press(), P.TEV_HOP)
 	check("airborne after hop", p.airborne(), true)
 	for _k in 30: p.update()           # ride the arc to touchdown (0.5 s)
+	# #6: the first frames after touchdown are the coyote window - ride it out
+	for _k in P.COYOTE_FRAMES: p.update()
 	check("press on cooldown -> NONE", p.thrust_press(), P.TEV_NONE)
 	check("cooldown press stayed grounded", p.air_h, 0.0)
 	# --- the chain: tap 2 ALWAYS hovers (even instantly), tap 3 slams ---
