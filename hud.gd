@@ -40,7 +40,7 @@ func hovered_row() -> int:
 	return int(hot_at(to_local(game.mouse_screen)).get("index", -1))
 
 func _menu_state() -> bool:
-	return game.state in ["menu", "hangar", "paused", "settings", "gameover", "continue"]
+	return game.state in ["menu", "hangar", "paused", "settings", "gameover", "continue", "levelup"]
 
 # Hover-select: move the keyboard selection onto the row under the cursor.
 # Edge-triggered (fires only when the hovered row/context CHANGES) so a parked
@@ -83,6 +83,8 @@ func _hover_apply() -> void:
 			game.weapon_menu_index = idx
 		"equip":
 			game.equip_index = idx
+		"levelup":
+			game.levelup_index = idx
 	game.confirm_opt = ""
 
 func _ready() -> void:
@@ -202,6 +204,9 @@ func _draw() -> void:
 		"continue":
 			_draw_game()
 			_draw_continue()
+		"levelup":
+			_draw_game()
+			_draw_levelup_card()
 	# mouse crosshair: the OS cursor is hidden during gameplay, so draw our own
 	if game.state == "game" and game.mouse_seen:
 		_draw_crosshair()
@@ -329,6 +334,67 @@ func _draw_tut_card(f: Font) -> void:
 	var pc := Color(1.0, 1.0, 1.0)
 	pc.a = 0.45 + 0.3 * sin(Time.get_ticks_msec() / 300.0)
 	_center(f, w / 2.0, py, "PRESS ANY KEY", 11, pc)
+
+# #12: level-up choice card - 3 run-buff cards side by side. LEFT/RIGHT (or
+# UP/DOWN) wraps the selection, CONFIRM picks; mouse hover + click mirror the
+# same handlers through the hot-region registry ("levelup" list).
+func _draw_levelup_card() -> void:
+	var f := ThemeDB.fallback_font
+	var w := float(Game.WIDTH)
+	var h := float(Game.HEIGHT)
+	var choices: Array = game.levelup_choices
+	if choices.is_empty():
+		return
+	var cx := w / 2.0
+	draw_rect(Rect2(0.0, 0.0, w, h), Color(0.0, 0.0, 0.05, 0.66))
+	var pulse := 0.6 + 0.4 * sin(Time.get_ticks_msec() * 0.003)
+	_center(f, cx, 150.0, "L E V E L   U P", 36, Color(0.0, 1.0, 1.0, pulse))
+	var lv := int(game.player.level) if game.player != null else 0
+	var owed := int(game.levelup_pending)
+	var sub := "LV %d   \u00b7   CHOOSE ONE RUN BOOST" % lv
+	if owed > 1:
+		sub += "   \u00b7   %d PICKS OWED" % owed
+	_center(f, cx, 184.0, sub, 14, Color(1.0, 0.85, 0.3))
+	var card_w := 300.0
+	var card_h := 212.0
+	var gap := 30.0
+	var x0 := cx - (card_w * 3.0 + gap * 2.0) / 2.0
+	var y0 := 240.0
+	for i in choices.size():
+		var id := str(choices[i])
+		var row: Dictionary = Game.LEVEL_BUFFS.get(id, {})
+		if row.is_empty():
+			continue
+		var rect := Rect2(x0 + float(i) * (card_w + gap), y0, card_w, card_h)
+		var sel: bool = i == int(game.levelup_index)
+		var col: Color = row.get("color", Color(0.0, 1.0, 1.0))
+		draw_rect(rect, Color(0.03, 0.05, 0.13, 0.97))
+		if sel:
+			draw_rect(rect, col.lerp(Color.WHITE, 0.3), false, 3.0)
+			draw_rect(Rect2(rect.position.x, rect.position.y, card_w, 4.0), col)
+		else:
+			draw_rect(rect, Color(col.r, col.g, col.b, 0.35), false, 1.5)
+		var mx := rect.position.x + card_w / 2.0
+		_center(f, mx, y0 + 34.0, "%d" % (i + 1), 12, Color(0.55, 0.65, 0.8))
+		_center(f, mx, y0 + 78.0, str(row.get("name", id.to_upper())), 24, col)
+		var ty := y0 + 118.0
+		for ln in str(row.get("desc", "")).split("\n"):
+			_center(f, mx, ty, ln, 14, Color(0.88, 0.92, 1.0))
+			ty += 20.0
+		var stacks := 0
+		if game.player != null:
+			stacks = int(game.player.run_buffs.get(id, 0))
+		if stacks > 0:
+			_center(f, mx, y0 + 166.0, "TAKEN x%d" % stacks, 12, Color(0.6, 0.7, 0.85))
+		if sel:
+			var sc := Color.WHITE
+			sc.a = 0.55 + 0.35 * sin(Time.get_ticks_msec() / 260.0)
+			_center(f, mx, y0 + 188.0, "SELECTED", 12, sc)
+		_hot_add(rect, {"list": "levelup", "index": i})
+	var hint := Color(1.0, 1.0, 1.0)
+	hint.a = pulse
+	_center(f, cx, y0 + card_h + 40.0, "%s / %s  select      %s  pick" % [
+		Controls.key_label("move_left"), Controls.key_label("move_right"), Controls.key_label("confirm")], 16, hint)
 
 # --- mouse crosshair ----------------------------------------------------------------
 # Reticle at the cursor: bright while the ship tracks it, dim once keyboard

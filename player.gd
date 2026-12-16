@@ -151,6 +151,7 @@ var fx_tick := 0  # R6.5: wind-up FX cadence counter (motes + full-charge pulse)
 var mouse_aim := false         # set by main while the cursor is the aiming source
 var aim_point := Vector2.ZERO  # world-space point the ship faces while mouse_aim
 var damage_mult := 1.0   # set from Meta upgrades at run start
+var run_buffs := {}      # #12: level-up buff picks (id -> stacks), per-run
 var revives_left := 0    # set from Meta upgrades at run start
 var weapon_powerup := 0  # W-pickup count (feeds Meta.recompute so tiers aren't clobbered)
 var equipped_weapon := ""  # set from Meta at run start (apply_to_player) AND pushed live on every menu equip (R5a)
@@ -257,6 +258,7 @@ func dmg_mult() -> float:
 		m *= 0.85
 	if has_mod("berserk") and shield_hp <= 1:
 		m *= 1.5
+	m *= pow(1.15, float(int(run_buffs.get("power", 0))))   # #12 POWER buff
 	return m
 
 # Speed: heavy trades speed for shield; runner trades stamina for speed.
@@ -266,6 +268,7 @@ func speed_mult() -> float:
 		m *= 0.8
 	if has_mod("runner"):
 		m *= 1.2
+	m *= pow(1.10, float(int(run_buffs.get("swift", 0))))    # #12 SWIFT buff
 	return m
 
 # Scavenger: economy over immediate power.

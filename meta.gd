@@ -356,6 +356,7 @@ func _capture(game) -> Dictionary:
 		"fallen_bosses": game.fallen_bosses if game else [],  # N2 per-run fallen-champion registry
 		"position": [p.position.x, p.position.y] if p else [220.0, 400.0],
 		"weapon_powerup": p.weapon_powerup if p else 0,
+		"run_buffs": p.run_buffs if p else {},   # #12 level-up run buffs
 		"xp": p.xp if p else 0,
 		"xp_to_next": p.xp_to_next if p else 60,
 		"unlocked_weapons": unlocked_weapons,
@@ -558,6 +559,15 @@ func _apply(parsed: Dictionary, game) -> void:
 		game.player.xp = maxi(0, int(parsed.get("xp", 0)))
 		game.player.xp_to_next = maxi(1, int(parsed.get("xp_to_next", 60)))
 		game.player.weapon_powerup = maxi(0, int(parsed.get("weapon_powerup", 0)))
+		# #12: level-up run buff picks (per-run): known ids only, junk dropped
+		var rb_raw = parsed.get("run_buffs", {})
+		var rb := {}
+		if typeof(rb_raw) == TYPE_DICTIONARY:
+			for k in rb_raw:
+				var v = rb_raw[k]
+				if Game.LEVEL_BUFFS.has(str(k)) and (typeof(v) == TYPE_INT or typeof(v) == TYPE_FLOAT) and int(v) > 0:
+					rb[str(k)] = mini(int(v), 99)
+		game.player.run_buffs = rb
 		recompute(game.player)
 		var pos = parsed.get("position", [220.0, 400.0])
 		if typeof(pos) == TYPE_ARRAY and pos.size() == 2:
@@ -679,6 +689,12 @@ func recompute(p) -> void:
 	if p.has_mod("chronovore"):
 		p.chrono_max += 50.0
 		p.chrono_recharge *= 0.7
+	# #12 level-up run buffs (stackable, per-run; read from the player so they
+	# survive this recompute on every level-up). Damage + speed multiply in
+	# player.dmg_mult()/speed_mult(); these three raise the caps here.
+	p.shield_max += int(p.run_buffs.get("aegis", 0))
+	p.stamina_max += 20.0 * float(p.run_buffs.get("stamina", 0))
+	p.chrono_max += 25.0 * float(p.run_buffs.get("chrono", 0))
 
 # Run start: reset pickup counters, apply stats, full heal, set revives.
 func apply_to_player(p) -> void:

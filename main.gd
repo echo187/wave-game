@@ -37,6 +37,14 @@ var warp_pos_done := true   # ship reset fires once, during the blackout (see st
 var tut_show := ""          # one-time tutorial card currently on screen
 var tut_queue: Array = []   # tutorial ids waiting to be shown
 var tut_at := 0             # wall-clock ms the current card opened
+# #12 level-up choice card: owed picks, current 3-buff offer, selected index,
+# and a deterministic test hook that pins the offer (like elite_force).
+const LEVELUP_GRACE_MS := 450  # card ignores input right after it opens
+var levelup_pending := 0
+var levelup_choices: Array = []
+var levelup_index := 0
+var levelup_force: Array = []
+var levelup_at := 0         # wall-clock ms the current card opened
 var elite_force := ""       # B6 test hook: pin the elite kind, "" = roll
 # Boss-entrance transition: enemies caught on screen when a boss arrives are
 # handed here instead of being poofed instantly - they glide off the right
@@ -393,7 +401,7 @@ func _notification(what: int) -> void:
 	# (e.g. a fresh NEW GAME's zero state must not erase the last run).
 	if what == NOTIFICATION_WM_CLOSE_REQUEST:
 		Rec.save_records()   # B8: cheap insurance for pending unlocks
-		if (state == "game" or state == "paused") and player:
+		if (state == "game" or state == "paused" or state == "levelup") and player:
 			Meta.save_autosave(self)
 	elif what == NOTIFICATION_APPLICATION_FOCUS_OUT:
 		# alt-tab / win-key away (or minimized): checkpoint + pause so the run
@@ -1199,6 +1207,8 @@ func _do_continue() -> void:
 
 func _game_over(play_crash: bool) -> void:
 	state = "gameover"
+	levelup_pending = 0
+	levelup_choices = []
 	if player:
 		player.visible = false
 	if play_crash:
@@ -1216,17 +1226,80 @@ func _game_over(play_crash: bool) -> void:
 		hud.high_score = maxi(hud.high_score, score)
 		hud.new_record = true
 
-# S10: level-completion transition. The XP level-up is the game's smallest
-# "level complete" beat, so it borrows the boss-kill dissolve-to-sigil
-# language at pickup scale: a small sigil blooms at the ship, the HUD fires a
-# ring pulse around it, and the level-up sfx lands. No state change, no
-# pause - an arcade shooter never stops the fight for a celebration.
+# #12: level-up = pause + pick 1 of 3 run buffs (2026-12-15). The S10 sigil
+# flourish still fires, then the choice card opens and freezes the sim
+# (state "levelup"; step_game early-returns) until the player picks. Extra
+# levels gained in the same add_xp() loop queue up and open one card each.
 func on_level_up(lvl: int) -> void:
 	play_sound("level_up")
 	if player and world3d:
 		world3d.levelup_bloom(player.position, player.ship_color())
 	if hud:
 		hud.level_pulse()
+	levelup_pending += 1
+	_open_levelup()
+
+# --- #12 level-up choice card -------------------------------------------------
+# Data-driven off Game.LEVEL_BUFFS; a fresh 3-buff offer is rolled per card.
+func roll_levelup_choices() -> Array:
+	if levelup_force.size() > 0:
+		return levelup_force.slice(0, 3)
+	var pool: Array = Game.LEVEL_BUFFS.keys()
+	pool.shuffle()
+	return pool.slice(0, 3)
+
+func _open_levelup() -> void:
+	if levelup_pending <= 0 or state != "game" or player == null:
+		return
+	state = "levelup"
+	levelup_index = 0
+	levelup_choices = roll_levelup_choices()
+	levelup_at = Time.get_ticks_msec()
+	# a held trigger / charge never survives the card
+	player.charging = false
+	player.charge = 0.0
+	lmb_held = false
+	_cancel_sec_charge()
+	play_sound("pickup")
+
+func _handle_levelup_input(kc: int) -> void:
+	var acts := Controls.actions_for_key(kc)
+	var n := maxi(1, levelup_choices.size())
+	if acts.has("move_left") or acts.has("move_up"):
+		levelup_index = (levelup_index + n - 1) % n
+	elif acts.has("move_right") or acts.has("move_down"):
+		levelup_index = (levelup_index + 1) % n
+	elif acts.has("confirm"):
+		choose_levelup(levelup_index)
+
+func choose_levelup(idx: int) -> void:
+	if state != "levelup" or idx < 0 or idx >= levelup_choices.size():
+		return
+	apply_levelup_buff(str(levelup_choices[idx]))
+	levelup_pending = maxi(0, levelup_pending - 1)
+	levelup_choices = []
+	state = "game"
+	if levelup_pending > 0:
+		_open_levelup()   # another owed pick: next card right away
+	else:
+		play_sound("powerup")
+
+# Apply one stack of a run buff. Caps live in Meta.recompute (aegis/stamina/
+# chrono); damage + speed read player.run_buffs in dmg_mult()/speed_mult().
+func apply_levelup_buff(id: String) -> void:
+	if player == null or not Game.LEVEL_BUFFS.has(id):
+		return
+	player.run_buffs[id] = int(player.run_buffs.get(id, 0)) + 1
+	Meta.recompute(player)
+	match id:
+		"aegis":
+			player.shield_hp = player.shield_max
+		"chrono":
+			player.chrono = minf(player.chrono_max, player.chrono + 25.0)
+		"stamina":
+			player.stamina = minf(player.stamina_max, player.stamina + 20.0)
+		"vital":
+			lives += 1
 
 # Map a window-space point into world space. The world renders 1:1 through the
 # bullet-time SubViewport, so this only needs to undo the camera (shake offset,
@@ -1338,6 +1411,17 @@ func _unhandled_input(event: InputEvent) -> void:
 			mouse_idle = 0.0
 		return
 	if event is InputEventMouseButton:
+		if state == "levelup":
+			# #12: the card owns the mouse. Only a LEFT press on a card picks,
+			# and only after the grace so the fire clicks from the fight that
+			# opened the card can't choose for the player. Everything else is
+			# swallowed (no fire, no stray release after a pick).
+			var mbl := event as InputEventMouseButton
+			if (mbl.pressed and mbl.button_index == MOUSE_BUTTON_LEFT
+					and Time.get_ticks_msec() - levelup_at > LEVELUP_GRACE_MS):
+				_menu_click(mbl.position)
+			get_viewport().set_input_as_handled()
+			return
 		if state == "settings" and ctrl_capture:
 			# R6: during capture only PRESSES bind - the release of the click
 			# that opened capture used to be eaten as an LMB bind. Wheel cycles
@@ -1376,6 +1460,10 @@ func _unhandled_input(event: InputEvent) -> void:
 				_capture_key(kc)
 		return
 	var acts := Controls.actions_for_key(kc)
+	if state == "levelup":
+		if pressed and Time.get_ticks_msec() - levelup_at > LEVELUP_GRACE_MS:
+			_handle_levelup_input(kc)
+		return
 	if state == "settings":
 		if pressed:
 			_handle_settings_input(kc)
@@ -2289,6 +2377,8 @@ func _list_index(list: String) -> int:
 			return weapon_menu_index
 		"equip":
 			return equip_index
+		"levelup":
+			return levelup_index
 	return -1
 
 func _list_select(list: String, idx: int) -> void:
@@ -2307,6 +2397,8 @@ func _list_select(list: String, idx: int) -> void:
 			weapon_menu_index = idx
 		"equip":
 			equip_index = idx
+		"levelup":
+			levelup_index = idx
 	confirm_opt = ""
 
 func _list_confirm(list: String) -> void:
@@ -2329,6 +2421,8 @@ func _list_confirm(list: String) -> void:
 			# the loadout screen has no confirm key: clicking the selected
 			# slot cycles its mod (the W/S path)
 			_handle_loadout_acts(["move_down"])
+		"levelup":
+			choose_levelup(levelup_index)
 
 # Snap the backdrop to the region for the current wave (new run / loaded save).
 func sync_region(instant: bool) -> void:
@@ -2544,6 +2638,10 @@ func _setup_world3d() -> void:
 
 func start_game() -> void:
 	state = "game"
+	# #12: a pending choice card never leaks between runs
+	levelup_pending = 0
+	levelup_choices = []
+	levelup_index = 0
 	# Singularity + transition + tutorial state never leaks between runs
 	for bh in blackholes:
 		bh.queue_free()
@@ -3786,7 +3884,7 @@ func _process(delta: float) -> void:
 	# G3.4: focus pull. Pausing softly defocuses the 3-D world (the camera leans
 	# away from the frozen action); a boss death gives a short pulse. The shader
 	# early-outs at amount ~ 0, so normal play pays nothing for it.
-	var dof_target := 1.0 if state == "paused" else 0.0
+	var dof_target := 1.0 if (state == "paused" or state == "levelup") else 0.0
 	dof_t = lerpf(dof_t, dof_target, 1.0 - exp(-delta * 7.0))
 	dof_pulse = maxf(dof_pulse - delta * 0.9, 0.0)
 	if dof_mat != null:

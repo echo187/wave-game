@@ -95,6 +95,21 @@ const MOD_UNLOCK := {
 	"laststand": 14,
 }
 
+# --- #12: level-up run buffs (2026-12-15) -----------------------------------
+# The level-up choice card offers 3 of these at random; the pick applies for
+# the rest of THIS run (stacks; cleared with the player on every new run/load).
+# Effects: power -> player.dmg_mult() x1.15 per stack, swift -> speed_mult()
+# x1.10, aegis/stamina/chrono caps -> Meta.recompute (+1 shield pip / +20
+# stamina / +25 chrono), vital -> +1 life in main. Ids are save-validated.
+const LEVEL_BUFFS := {
+	"power":   {"name": "POWER",      "desc": "+15% bullet damage",  "color": Color(1.0, 0.55, 0.3)},
+	"swift":   {"name": "SWIFT",      "desc": "+10% move speed",     "color": Color(0.4, 0.9, 1.0)},
+	"aegis":   {"name": "AEGIS +1",   "desc": "+1 max shield pip",   "color": Color(0.4, 1.0, 0.6)},
+	"chrono":  {"name": "CHRONO +25", "desc": "+25 max chrono meter", "color": Color(0.75, 0.55, 1.0)},
+	"stamina": {"name": "ENDURANCE",  "desc": "+20 max stamina",     "color": Color(1.0, 0.85, 0.35)},
+	"vital":   {"name": "VITALITY",   "desc": "+1 life",             "color": Color(1.0, 0.5, 0.75)},
+}
+
 # N9: ship hull table — the fractal frames selectable in the title hangar.
 # ids map onto world3d._ship_mesh(hull) (3-D proxy) and the player's 2-D draw
 # dispatch; save restore validates against these (junk -> default).

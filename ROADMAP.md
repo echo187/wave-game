@@ -19,7 +19,7 @@ handoffs and earlier roadmap versions live in `docs/HISTORY.md` (history digs on
 | 2 | Save/load/autosave (3 slots + autosave) | `meta.gd` | 🟢 | **B7**: `SAVE_VER` stamping, `_migrate()` chain, too-new refusal (no half-loads), corruption messaging |
 | 3 | Key/mouse remapping | `controls.gd`, `keybinds.json` | 🟢 | R7: 17-action table, capture mode, conflict auto-swap, slot-based secondary binds (TAB/wheel/ADD NEW/RMB-clear) |
 | 4 | Settings (graphics + audio) | `main.gd`, settings.json | 🟢 | bloom/shake/particles/nebula/FPS-limit/fullscreen + **B2 volume sliders** (master/music/sfx, quadratic taper `_vol_db()`, wraps to mute, persisted) |
-| 5 | Headless test harnesses | `tests/` | 🟢 | 60 `-s` suites + `_test_driver.gd` probe (61 files) + windowed capture scripts; full sweep ~2 min; known rare flake: `_test_shield` deflect |
+| 5 | Headless test harnesses | `tests/` | 🟢 | 61 `-s` suites + `_test_driver.gd` probe (62 files) + windowed capture scripts; full sweep ~2 min; known rare flake: `_test_shield` deflect |
 
 ### Tier 1 — Player & core combat (9)
 | # | System | Files | State | Notes |
@@ -93,7 +93,7 @@ Enhancements are tagged **[E = effort S/M/L · I = impact H/M/L]**; ★ = quick 
 | 2 | Save/load + migration | M | rotating backup slot (last-good copy) [S·M]★ · corruption diff report on load [M·L] |
 | 3 | Remapping / controls | M | gamepad bind pass [M·H]★ · input-profile presets (kbd / mouse+kb / pad) [M·M] |
 | 4 | Settings (graphics+audio) | M (UI lives in main.gd) | extract settings UI into its own script (debt that unblocks #30) [M·M] · remember per-monitor fullscreen bounds [S·L] |
-| 5 | Test harnesses (60 suites + probe) | S | single runner script w/ per-suite timeout + summary line [S·M] · capture-harness registry doc [S·S] |
+| 5 | Test harnesses (61 suites + probe) | S | single runner script w/ per-suite timeout + summary line [S·M] · capture-harness registry doc [S·S] |
 
 ### Tier 1 — Player & core combat
 | # | System | Cx | Enhancements [E·I] |
@@ -104,7 +104,7 @@ Enhancements are tagged **[E = effort S/M/L · I = impact H/M/L]**; ★ = quick 
 | 9 | Stamina | S | regen-rank meta upgrade (ties #22) [S·M] |
 | 10 | Chrono bullet-time | M | kill-streak refunds drain [S·M] · time-trail visuals [S·L] |
 | 11 | Phantom phase shift | M–H | near-miss phase meter (graze to bank charges) [M·M] · phantom volley aim upgrade [M·M] |
-| 12 | XP / leveling | S | **level-up choice card**: pause + pick 1 of 3 run buffs [M·H]★ |
+| 12 | XP / leveling | S | ~~**level-up choice card**~~ **DONE 2026-12-15**: pause + pick 1 of 3 run buffs (6-buff `LEVEL_BUFFS` pool, stacks, per-run, saved; `_test_levelup.gd`) [M·H]★ |
 | 13 | Mods (12) | M (data-driven) | synergy tags + tooltip matrix [S·M] · rare 4th-slot mod drop [M·M] |
 | 14 | Lives / continues | S–M | last-life adrenaline aura (slight slow + dmg boost) [M·M] |
 
@@ -156,7 +156,7 @@ Enhancements are tagged **[E = effort S/M/L · I = impact H/M/L]**; ★ = quick 
 1. ~~**#36 black hole**~~ — **DONE** (flee-struggle AI w/ wobble gating, hole/hole_collapse sfx, `_test_blackhole.gd` 14 checks, 023bb9b; later anchored at the ship, 38059a6)
 2. ~~**#15 archetypes**~~ — **DONE** (MineMiner e610881, ShieldBearer + Zigzagger 8d43508)
 3. ~~**#8 parry**~~ — **DONE** (RMB raise-flash 12-step window catches free + reflects, 6683064)
-4. **#12 level-up choice card** — the strongest new-player hook [M·H]
+4. ~~**#12 level-up choice card**~~ — **DONE v1** (2026-12-15): pause + pick 1 of 3 run buffs (power/swift/aegis/chrono/stamina/vital; stack, per-run, rides saves; `_test_levelup.gd`, sweep 61/61) [M·H]
 5. **#24 overclock sink** — closes the open-economy loop [M·H]
 6. **#37 tutorial polish batch** — toggle row **DONE** (first-card question + title row, deb8eb9/6d8fbb4); remaining: slide/fade anims, hint counter, re-read screen, re-trigger, pacing, keycap glyphs [S·M each]
 7. **#18 set pieces ×3** — table-driven, S each [S·M–H]
@@ -222,13 +222,14 @@ answer them at implementation time, not now.
 - **Harness rules learned:** every `tests/*.gd` must be `extends SceneTree` (plain `-s`, no
   dialogs — `_test_lint` enforces); `diff_name()` is UPPERCASE (never loop-compare against a
   lowercase literal — infinite silent hang); untyped array elements break `var d :=`.
-- **Still owed to the user:** N1(b) region-0 score A/B listen.
+- **Still owed to the user:** N1(b) region-0 score A/B listen + windowed look at the new #12
+  level-up choice card.
 - **Windowed visual pass — DONE 2026-12-15 (user signed off):** parry window, B15 kinds, N10
   rings, N5 deaths, N4 deck slide + skins, N2 crowns, N9 hulls in flight, N8b sigil cores,
   nuke white-flash feel, tutorial question-card sizing.
 - **Open backlog after that:** deferred N-item v2s (per-hull stats, N2 feeding
   trigger/crown rig, N3 crystal+ion sky families, N4 new texture families); §3 walk items
-  #12/#24/#18/#gamepad/#16-affixes/#2-backup-slot; tutorial polish remainder; D2 playtest
+  #24/#18/#gamepad/#16-affixes/#2-backup-slot; tutorial polish remainder; D2 playtest
   sign-off; G4 full 3-D conversion (parked-long).
 
 ## 4. Verify — how testing is done (read before writing any test)

@@ -1,5 +1,5 @@
 # Wave Game — Session State
-Last updated: 2026-12-15 — visual pass signed off, `_test_controls` isolation fix, root cleanup (SESSION LOG 2026-12-15, entry 0); full test-suite green sweep earlier same day (entry 1). Prior: 2026-12-14 SESSION CLOSE / INVENTORY. ~49 commits shipped today:
+Last updated: 2026-12-15 — #12 level-up choice card v1 shipped (SESSION LOG 2026-12-15, entry 0); visual pass signed off, `_test_controls` isolation fix, root cleanup (entry 1); full test-suite green sweep earlier same day (entry 2). Prior: 2026-12-14 SESSION CLOSE / INVENTORY. ~49 commits shipped today:
 ROADMAP v18 planning -> Phase A (N5/N10/N8a) -> section-3 walk (#8 parry, #15 archetypes,
 #36 hardening) -> Phase B all done (N1a/N1b, N2, N3, N4, N8b, N9) -> N6 weapon
 balance v1 -> M1b ceremony+lobby music -> user playtest-fix wave (nuke-key,
@@ -13,7 +13,36 @@ scratch Node tools live in `tools/scratch/`; `diff_name()` returns UPPERCASE.
 
 
 ## SESSION LOG — 2026-12-15 (newest first)
-0. **Visual pass signed off + `_test_controls` isolation fix + root cleanup** (171b668):
+0. **#12 level-up choice card v1** (2026-12-15, uncommitted):
+   - XP level-up now pauses the run into a 3-card run-buff pick (state "levelup";
+     `step_game` early-returns, so the sim freezes). The S10 sigil flourish still
+     fires first; `on_level_up` adds a pending pick and `_open_levelup()` rolls 3
+     distinct buffs from `Game.LEVEL_BUFFS`.
+   - Buff pool (6, data-driven in `game_constants.gd`; stacks, per-run): POWER
+     (+15% dmg/stack via `player.dmg_mult()`), SWIFT (+10% speed via
+     `speed_mult()`), AEGIS +1 (max shield pip), CHRONO +25 (max chrono),
+     ENDURANCE +20 (max stamina), VITALITY (+1 life). Caps read `player.run_buffs`
+     in `Meta.recompute` (survive later level-ups); the dict rides saves
+     (`_capture`/`_apply`, junk-tolerant: known ids only) and resets with the
+     new player on `start_game()` / load.
+   - Input: LEFT/RIGHT (or UP/DOWN) wraps the selection, CONFIRM picks; mouse
+     hover + click use the HUD hot-region registry ("levelup" list); the pause
+     key is ignored while the card is up. Extra levels in one `add_xp()` queue
+     one card each. HUD `_draw_levelup_card()` shows name/desc/current stacks;
+     `dof` focus pull + WM_CLOSE autosave include the levelup state.
+   - Fix (user report 2026-12-16, card vanished on a click): a click right after
+     level-up picked the card under the hidden cursor. The card now ignores ALL
+     input (keys + mouse) for `LEVELUP_GRACE_MS` (450 ms) after opening, and the
+     levelup state swallows every mouse button except a LEFT press on a card
+     after the grace (no stray fire, no release shot after the pick).
+   - Tests: NEW `tests/_test_levelup.gd` (ALL PASS): table shape, 30 unique
+     3-buff rolls, card opens + freezes sim (`play_tick`/`warp_t` unchanged),
+     real-input navigation via the live Controls binds, every buff effect +
+     stacking + recompute survival, invalid picks ignored, multi-level queue,
+     autosave round-trip + junk restore, start_game reset, input grace (keys +
+     mouse) and mouse corner-click-ignored / card-click-pick. Full sweep
+     61/61 clean. OWED: windowed look at the new card.
+1. **Visual pass signed off + `_test_controls` isolation fix + root cleanup** (171b668):
    - User signed off the owed windowed visual pass — **marked COMPLETED** (parry window,
      B15 kinds, N10 rings, N5 deaths, N4 deck slide + skins, N2 crowns, N9 hulls in
      flight, N8b sigil cores, nuke white-flash feel, tutorial question-card sizing).
@@ -33,7 +62,7 @@ scratch Node tools live in `tools/scratch/`; `diff_name()` returns UPPERCASE.
    - Docs: stale claims fixed (ROADMAP §4 `grep` note; `_test_driver` scene-runner notes;
      suite count corrected to 60 suites + `_test_driver` probe = 61 files; N7 marked shipped
      in ROADMAP/RESUME; visual pass marked done).
-1. **Test-suite green sweep — the whole pre-existing-failure set fixed** (uncommitted):
+2. **Test-suite green sweep — the whole pre-existing-failure set fixed** (uncommitted):
    triaged every `tests/_test_*.gd` with strict criteria (exit code + `**FAIL**` +
    trailing ` FAIL` + `FAILURES: [1-9]` + `SCRIPT ERROR` — earlier loose greps had
    masked or mislabeled several suites; `_test_archetypes`/`_test_b1b3`/`_test_boss_tune`
@@ -68,7 +97,7 @@ scratch Node tools live in `tools/scratch/`; `diff_name()` returns UPPERCASE.
    Final sweep: **all runnable suites clean** (60 suites + the `_test_driver` probe = 61 files). `_test_shield`
    showed one unseeded "chaser destroyed by deflect" flake mid-sweep; 3/3 clean
    after — treat as rare flake, not a regression. Suite logs kept in `sweeplogs/`.
-2. **N7 tactics fix wave + harness catch-up** (uncommitted): user playtest spammed
+3. **N7 tactics fix wave + harness catch-up** (uncommitted): user playtest spammed
    `SCRIPT ERROR: Trying to assign value of type 'Nil' to a variable of type
    'Dictionary'` at `enemy_tactics.gd:243` (on_hurt). Root cause: `tac.get(id)`
    returns Nil for unregistered enemies and the result was assigned to a TYPED
@@ -83,7 +112,7 @@ scratch Node tools live in `tools/scratch/`; `diff_name()` returns UPPERCASE.
    **PRE-EXISTING at HEAD (stash-verified, NOT N7's fault):** p2_combat (2),
    p5_drops_sim (3), powjump (1), sfxvar (stale count: sfx dict is 21, test wants
    20), slam (1), shield (known flake), nebulae (headless save_png, known),
-   fuel/n8b (autoload identifiers under `-s`, known) — all since fixed, see entry 1.
+   fuel/n8b (autoload identifiers under `-s`, known) — all since fixed, see entry 2.
    Sweep caveat: loose
    `grep FAIL` counts the "FAILS: n" summary line — triage with `**FAIL**`.
 
@@ -295,22 +324,24 @@ skins, N2 crowns, N9 hull picker + merkaba/thorn ships in flight, **N8b boss sig
 Next build work: **N7 enemy AI (Phase C last item)** — N6 v1 shipped same day.
 
 ## RESUME HERE
-- **State: all systems solid, all test suites green** (full sweep 60/60 headless,
-  2026-12-15; 60 suites + `_test_driver` probe; includes `_test_controls` on a remapped
-  machine after the isolation fix, and `_test_pacing` after its flake fix).
-  Last commit 171b668; review tweaks (test restore guard, comment wording) uncommitted.
-- **Next build item (user's pick): §3 walk — #12 level-up choice card or #24 overclock sink.**
-  Phase A/B/C all done (N7 enemy tactics shipped: `EnemyTactics` brain, 2c143de,
-  `_test_n7.gd` 32/32).
+- **State: all systems solid, all test suites green** (full sweep 61/61 headless,
+  2026-12-15; 61 suites + `_test_driver` probe; includes `_test_controls` on a remapped
+  machine after the isolation fix, `_test_pacing` after its flake fix, and the new
+  `_test_levelup.gd`). Last commit 6a2a55a; #12 level-up choice card v1 uncommitted.
+- **Next build item (user's pick): §3 walk — #24 overclock sink** (then #18 set pieces,
+  gamepad, #16 NG+ affixes, #2 backup save slot). Phase A/B/C all done (N7 enemy tactics
+  shipped: `EnemyTactics` brain, 2c143de, `_test_n7.gd` 32/32); #12 shipped (entry 0).
 - **Owed to the user (needs eyes/ears, not code):**
   1. N1(b) region-0 score A/B listen (installed; old handmade track archived).
   2. ~~One windowed visual pass~~ **DONE 2026-12-15 — user signed off** (parry window,
      B15 kinds, N10 rings, N5 deaths, N4 deck slide + skins, N2 crowns, N9 hulls in
      flight, N8b sigil cores, nuke white-flash feel, tutorial question-card sizing).
-- **Backlog after that (user's pick):** §3 walk #12 level-up choice card, #24 overclock
-  sink, #18 set pieces, gamepad, #16 NG+ affixes, #2 backup save slot; tutorial polish
-  remainder; deferred v2s (per-hull stats, N2 feeding trigger, N3 crystal/ion skies,
-  N4 texture families); D2 playtest sign-off. G4 full 3-D conversion parked.
+  3. Windowed look at the new **#12 level-up choice card** (layout, readability,
+     selected-card highlight, select + pick feel).
+- **Backlog after that (user's pick):** #24 overclock sink, #18 set pieces, gamepad,
+  #16 NG+ affixes, #2 backup save slot; tutorial polish remainder; deferred v2s
+  (per-hull stats, N2 feeding trigger, N3 crystal/ion skies, N4 texture families);
+  D2 playtest sign-off. G4 full 3-D conversion parked.
 - **Hyper vs overclock (answer given 2026-12-14):** hyper = game mode with a permanent
   speed/difficulty multiplier; overclock = stackable modifier multiplying on top. The
   splinter bug (e5cd166) was exactly this: the multiplier compounded every frame on
@@ -342,19 +373,19 @@ Next build work: **N7 enemy AI (Phase C last item)** — N6 v1 shipped same day.
 
 ## HYGIENE (queued small chores)
 - ~~`_test_nebulae.gd` `save_png` SCRIPT ERRORs under `--headless`~~ DONE 2026-12-15:
-  `_snap()` guards on headless + null texture; sweep is marker-clean (see log entry 1).
+  `_snap()` guards on headless + null texture; sweep is marker-clean (see log entry 2).
 - Sweep judge = pass-markers OR (exit 0 ∧ no `**FAIL`/SCRIPT ERROR/Parse Error); skip
-  `_test_driver.gd` (probe). Warm sweep ≈ 2 min for 60 suites.
+  `_test_driver.gd` (probe). Warm sweep ≈ 2 min for 61 suites.
 - `.uid` discipline: every new `.gd` ships with its `.gd.uid` — include both in the same
   commit (this commit closes the `_cap_fx`/`_test_blackhole` uid gap).
 - ~~Visual capture of miner/bearer/zigzagger never done~~ covered by the visual pass
-  signed off 2026-12-15 (entry 0).
+  signed off 2026-12-15 (entry 1).
 
 ## HOW TO RUN
 - One suite: `Godot_v4.7.2-stable_win64_console.exe --headless --path . -s tests/_test_X.gd`
   (`run_test.bat <name>` also runs a suite but windowed, and defaults to a capture script).
 - Full sweep: run every `tests/_test_*.gd` headless, skip `_test_driver.gd` (probe) —
-  60 suites + `_test_driver` probe (61 files), ~2 min total; verify docs: ROADMAP §4.
+  61 suites + `_test_driver` probe (62 files), ~2 min total; verify docs: ROADMAP §4.
 - **Sweep script rules (learned the hard way, 2026-12-14):** always pass `--headless` AND
   skip `tests/_test_driver.gd` (a probe with no pass/fail checks). Non-headless runs open
   windowed Vulkan games whose real frame pacing breaks timing-sensitive checks (e.g.
