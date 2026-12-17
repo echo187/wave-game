@@ -1,5 +1,5 @@
 # Wave Game — Session State
-Last updated: 2026-12-16 — Roadmap §2 Tier 1 walk: #6 CLOSED (`T1`+`T2`), #7 CLOSED (mastery `T3`, alt-fire `T4`, muzzle FX `T5`), #8 CLOSED (shield-break slow-mo beat `T6`); sweep 77/77 via `py tools/sweep.py`; Tier 0 walk DONE (entry `T0`; 71/71); D2 live playtest first pass, findings F1–F8 open (SESSION LOG 2026-12-16, entry `D2`); #37 tutorial polish batch v1 (SESSION LOG 2026-12-16, entry 0; sweep 68/68); #2 backup save slot (entry 1; sweep 67/67); #16 NG+ boss affixes (entry 2; sweep 66/66); #3+#6 gamepad pass v1 (entry 3; sweep 65/65); shootable enemy bullets + #18 set pieces (entries 4–5); #24 overclock essence sink (entry 6; sweep 62/62). Prior: 2026-12-15 — #12 level-up choice card v1 shipped (SESSION LOG 2026-12-15, entry 0); visual pass signed off, `_test_controls` isolation fix, root cleanup (entry 1); full test-suite green sweep earlier same day (entry 2); 2026-12-14 SESSION CLOSE / INVENTORY. ~49 commits shipped today:
+Last updated: 2026-12-17 — user playtest SIGN-OFF (`SIGNOFF`): D2 + live looks approved; all work committed and pushed. §3b deferred v2 pass COMPLETE headless (`S3B`; sweep 102/102): N1(c)/(d), N2 v2, N3, N4, N9 all done (5 new suites). Still owed: N1(b/c/d) music listen + real-controller gamepad hardware test. Prior: ROADMAP §2 system-enhancement list COMPLETE headless (`S2`; sweep 97/97): #25–#36 all closed (4 new suites). Not live-viewed/ear-checked: §2 visuals + audio tuning. Prior: D2 walk windowed pass 3 (`D2W3`): CHALLENGE RULES screen, F3 boss top bar and F7 wormhole fuel toast checked OK live; user data restored byte-identical. Still owed: real-controller gamepad test + windowed glance at F9–F12 fixes. Prior 2026-12-17 — D2 walk findings F9–F12 FIXED headless (`D2W2`, `tests/_test_d2walk2.gd`, sweep 93/93); title NEW GAME now keeps the current profile (title HANGAR purchases carry into the run), pause NEW GAME still resets; F10 flag reset, F11 HULLS cursor, F12 toast above logo. Prior 2026-12-17 — D2 live walk second pass DONE (`D2W`): rest of the D2 walk walked live; F9–F12 logged; F1/F2/F4/F5/F6/F8 windowed re-checked OK; sweep 92/92. Prior 2026-12-16 — Roadmap §2 Tier 1 walk: #6 CLOSED (`T1`+`T2`), #7 CLOSED (mastery `T3`, alt-fire `T4`, muzzle FX `T5`), #8 CLOSED (shield-break slow-mo beat `T6`), #9 CLOSED (stamina regen-rank meta `T7`), #10 CLOSED (chrono kill-streak refund + time trails `T8`), #11 CLOSED (graze phase meter + PHANTOM AIM `T9`), #13 CLOSED (mod synergy tags + 4th slot `T10`), #14 CLOSED (last-life adrenaline aura `T11`), #15 CLOSED (elite affixes `T12`), #16 CLOSED (boss death cinematic beat + entrance name-card `T13`), #17 CLOSED (soft DDA band + pacing debug overlay `T14`), #19 CLOSED (Hyper density patterns `T15`), #20 CLOSED (LODESTONE shard pickup rank + pickup streak `T16`), #21 CLOSED (orbital drone / static field drops + tier visuals `T17`), #22 CLOSED (shop rotating sale stock + build slot-locker `T18`), #23 CLOSED (end-of-run summary + sparkline + PB toast `T19`), #24 CLOSED (custom challenge rules `T20`), D2 fix list F1–F8 FIXED headless (`D2F`); sweep 92/92 via `py tools/sweep.py`; §2 Tier 3 ALL CLOSED; §2 Tier 2 ALL CLOSED; §2 Tier 1 ALL CLOSED; Tier 0 walk DONE (entry `T0`; 71/71); D2 live playtest first pass, findings F1–F8 fixed headless — windowed re-check owed (SESSION LOG 2026-12-16, entries `D2`/`D2F`); #37 tutorial polish batch v1 (SESSION LOG 2026-12-16, entry 0; sweep 68/68); #2 backup save slot (entry 1; sweep 67/67); #16 NG+ boss affixes (entry 2; sweep 66/66); #3+#6 gamepad pass v1 (entry 3; sweep 65/65); shootable enemy bullets + #18 set pieces (entries 4–5); #24 overclock essence sink (entry 6; sweep 62/62). Prior: 2026-12-15 — #12 level-up choice card v1 shipped (SESSION LOG 2026-12-15, entry 0); visual pass signed off, `_test_controls` isolation fix, root cleanup (entry 1); full test-suite green sweep earlier same day (entry 2); 2026-12-14 SESSION CLOSE / INVENTORY. ~49 commits shipped today:
 ROADMAP v18 planning -> Phase A (N5/N10/N8a) -> section-3 walk (#8 parry, #15 archetypes,
 #36 hardening) -> Phase B all done (N1a/N1b, N2, N3, N4, N8b, N9) -> N6 weapon
 balance v1 -> M1b ceremony+lobby music -> user playtest-fix wave (nuke-key,
@@ -12,7 +12,613 @@ Harness rules: every `tests/*.gd` is `extends SceneTree` + `-s` runnable (lint-e
 scratch Node tools live in `tools/scratch/`; `diff_name()` returns UPPERCASE.
 
 
+## SESSION LOG — 2026-12-17 (newest first)
+SIGNOFF. **D2 + live looks SIGNED OFF by user playtest (2026-12-17)**:
+   - User playtest reported the game looked good and signed off D2 plus the live looks: F9–F12 fixes, §2 visuals (#25–#36), §3b v2 visuals (N2 tell/crown, N3 crystal/ion skies, N4 procedural floors, N9 hull trait line + F6 swap FX).
+   - ROADMAP D2 marked SIGNED OFF; open items now only G4 (parked long-term) and ghost replay (parked).
+   - Still owed: N1(b/c/d) music listen (audio was not part of the visual sign-off); real-controller gamepad hardware test.
+   - Cleanup/commit: all pending work committed and pushed to origin/master; headless sweep 102/102.
+S3B. **ROADMAP §3b deferred v2 pass DONE headless (2026-12-17) — `tests/_test_s3b_world|music|n2|hulls|main.gd`, sweep 102/102**:
+   - **N1(c) skill-adaptive heat**: `music_director.gd` `SKILL_DANGER_BONUS` 0.18 / `SKILL_HEAT_FLOOR` 0.35 / `SKILL_DB_BONUS` 1.5 + `skill_factor`/`danger_skill`/`heat_step_skill`/`heat_volume_db`/`current_skill`; `heat_target` uses skill; main `_update_music_heat` calls `heat_step_skill` + `heat_volume_db` (high combo/lives keeps heat lit); existing heat pins untouched.
+   - **N1(d) boss themes v2**: `tools/gen_boss_v2.py` renders `assets/music/boss_1_c.wav`..`boss_8_c.wav` (final-phase layers, sample-exact loop length with b); `boss_variant_for_phase` (1 a / 2 b / 3+ c), `boss_track_path`, `boss_track_path_fallback`; main `boss_phase_music` loads c at phase >=3 with b fallback.
+   - **N2 v2**: essence feed `FALLEN_FEED_NEED` 60 + `feed_tick`/`feed_consume`/`fallen_forced`; main `fallen_feed` fills from shard pickups while fallen await → next ambient spawn forces the visit and resets; sudden tell phase `FALLEN_TELL_DUR` 1.2 + BossBase `begin_fallen_tell`/`is_tell_phase`/`tell_frac`/`tell_ring_radius` (pauses movement/attacks, edge slide-in, ends into fight), main pulses gold closing rings; 3-D crown rig via `fallen_crown` meta (`world3d._build_fallen_crown`, spin/hover/emission, hidden in wireframe, cleanup); slot policy `FALLEN_REVISIT_CONVERTS_SLOT` false (revisit never consumes/converts boss cadence).
+   - **N3**: crystal field + ion storm sky families (`SKY_FAMILY` 10 entries keeps 0 aurora / 1 pulsar, adds crystal 2/6/9 + ion 4/7); `_crystals` / `_ion` nodes built in `_build_sky_extras`, tinted col_b/col_a, deterministic animation, wireframe hide/restore.
+   - **N4**: 3 procedural floor families (`FLOOR_PROC_THEMES`: `circuit_plate`, `hex_basalt`, `ion_ice`) generated in code (128×128 albedo cached `_proc_floor_tex`), placed in regions 3..9 (CC0 stays 0..2), 35% col_b tint, `none`/`floor_skin` intact.
+   - **N9 v2**: hull traits in `Game.SHIP_HULLS` (LATTICE balanced; MERKABA speed ×1.08 / hover drain ×0.88; THORN speed ×0.96 / dmg ×1.12 / shield -1) + `hull_traits`/`hull_trait`/`hull_trait_summary`; player `hull_speed_mult`/`hull_dmg_mult`/`hull_thrust_drain_mult`/`hull_shield_bonus`/`apply_hull_swap` wired into `speed_mult`/`dmg_mult`/hover drain; `Meta.recompute` adds hull shield trait and `apply_to_player` sets hull first; HUD hull picker trait line; mid-run F6 cycle / `main.swap_ship_hull(id)` rebuilds 3-D proxy, recomputes stats, updates `Meta.ship_hull`, clamps hp, toast + FX.
+   - New tests: `tests/_test_s3b_world.gd`, `_test_s3b_music.gd`, `_test_s3b_n2.gd`, `_test_s3b_hulls.gd`, `_test_s3b_main.gd` (+ `.gd.uid` for all 5, `.import` for the 8 new c wavs). Updated `tests/_test_s2_main.gd` heat hook check and `tests/_test_s2_entities.gd` drain wiring check (hull drain multiplier). Editor rescan exited with a segfault after writing all missing uid/import files (files verified present; tests all green).
+   - Review pass (2026-12-17): moved `begin_fallen_tell()` after `place_at` so edge spawns slide in during the tell (placed champions hold their post); cut unused procedural roughness maps (`_proc_floor_map` now returns one cached albedo ImageTexture); dropped the dead no-hit input from `skill_factor` (combo 45% / lives 20% / grazes 35%); removed trait summary duplication from hull `desc` (HUD shows `hull_trait_summary` separately); made `Game.hull_trait` allocation-free (no copy per hot-path call); `_apply` now syncs `region_idx` and re-applies wireframe hiding so sky extras stay hidden on region change under wireframe; added slide and wireframe-region checks; full sweep 102/102.
+   - Not checked: new N3 crystal/ion skies, N4 procedural floor skins, N2 crown/tell visuals, N9 HUD trait line and mid-run swap FX not viewed live; N1(b/c/d) audio, skill-adaptive heat ramp and phase-3 boss themes not ear-checked; user data restored by test snapshots (new main test snapshots `.save/.bak/.tmp`).
+S2. **ROADMAP §2 system list COMPLETE headless (2026-12-17) — `tests/_test_s2_world|audio|entities|main.gd`, sweep 97/97**:
+   - #25 cage distance LOD (`CAGE_LOD_DIST` 680 px, bosses/bulwarks keep cages) + wireframe/perf toggle (`F4`, `main.toggle_wireframe`).
+   - #26 boss FOV kick (`boss_fov_kick`, called on boss entrance + phase >=2) + idle camera breathing (`idle_breath`, both camera paths).
+   - #27 budget-aware particle presets: `particle_budget_for_fps` (1.0/0.7/0.45 at 55/40 fps), smoothed FPS, deterministic `budget_count`/`budget_take` on sparks/trails/particles (no RNG; headless keeps full budget for count-pinned tests).
+   - #28 region hazard props (`REGION_PROPS` ×10, 8 slots, 3-D scenery) + wormhole background tint (`warp_bg_tint` + 2-D `warp_tint` fallback).
+   - #29 damage vignette pulse (lost life + overshield absorb, red vignette texture) + boss-phase chromatic kick (`bullet_time.gdshader` `chroma` uniform driven by `boss_phase_kick`).
+   - #30 shop acts + forge rows split into `shop_ui.gd` (main keeps thin `_handle_shop_acts`/`_forge_rows` delegates; settings already split) + F10 minimal-HUD toggle (`minimal_hud`).
+   - #31 positional pan (`Sfx.pan_for_x`/`panned`, `main.play_sound(..., pan)`, `play_sound_at` for world hits/parry) + UI family `ui_hover`/`ui_click` wired in pause/hangar/shop/hull menus; sfx dict now 24 (pins bumped in `_test_audio`, `_test_n5_n10`, `_test_sfxvar`).
+   - #32 verified already done (`res://music.wav` full region-0 score as movement 0; old handmade archived).
+   - #33 asymmetric heat ramp `HEAT_ATTACK` 1.1 / `HEAT_RELEASE` 2.4 (`heat_step`, hooked in `_update_music_heat`).
+   - #34 SFX sidechain duck (`AudioBus.sfx_duck_curve`/`sfx_bus_db`, `main.duck_sfx` + `_update_sfx_duck`, triggered on boss entrance/phase >=2; honours SFX slider).
+   - #35 thruster air-control tuning (`air_control_mult`/`air_drag`), region-tinted plume (`plume_tint`/`sync_plume_tint` + hover sparks), fuel-saver mastery rank (per-run xp 0/120/300, drain ×1.0/0.88/0.76).
+   - #36 singularity infall audio (`Sfx.hole_infall`, `BlackHole.should_play_infall` every 42 ticks) + entity stretch streaks (`stretch_amount`) + Meta row `graviton` GRAVITON LENS (max 3, base 60, +10% radius/rank; `Meta.hole_pull_mult`; `_test_economy` band still passes). Flee AI already done; #8 stale parry line marked DONE.
+   - `.gd.uid` generated for `shop_ui.gd` + 4 new tests. No user saves written by new tests; user data untouched.
+   - Not checked: F4 wireframe / F10 minimal HUD / region props / warp tint / damage vignette / chromatic kick / FOV+breathing not viewed live; heat ramp, SFX duck and stereo pan not ear-checked; shop split keeps HUD draw in `hud.gd` (pinned by `_test_shopbuild.gd`).
+D2W3. **D2 owed windowed checks DONE (2026-12-17) — F3, F7, CHALLENGE RULES OK live**:
+   windowed Godot MCP pass (editor `--editor --path c:/wave-game -- --mcp-server`,
+   runtime `res://main.tscn`), closed after. User data backed up first and restored
+   after (106 files, recursive diff clean). Screenshots moved to
+   `/tmp/wave_mcp_checks/d2` (`d2_challenge.png`, `d2_challenge_on.png`,
+   `d2_f3_boss.png`, `d2_f7_warp4.png`).
+   - CHALLENGE RULES screen (title -> CHALLENGE RULES) OK: 5 rule rows (ONE LIFE /
+     HORDE / VOLATILE / FAMINE / NO CHRONO) with descriptions and OFF state, selected
+     row band + cyan diamond, footer `W/S select  SPACE toggle  ESC back`, summary
+     `NO RULES ACTIVE`. Toggled HORDE: row turns amber, state ON, summary
+     `1 ACTIVE: HORDE  +15% ESSENCE`; toggled back OFF; ESC returns to title. Cleared
+     all challenge rules after the check.
+   - F3 boss top bar OK: forced boss trigger in a live run -> SOLSTICE spawned; top
+     centre shows boss name `SOLSTICE` + magenta bar, wave track pips / `LV 1` sit
+     above; the run-track BOSS charge row is hidden (`hud.run_track_show_boss_bar()`
+     false) and nothing overlaps the boss name or bar.
+   - F7 wormhole fuel toast OK: NOVA BURST unlocked, fuel cell pickup gives toast
+     `+1 NOVA BURST CELLS` at (0.865, 0.685, 1.0) (brightened violet); shown over the
+     black wormhole blackout screen it is readable (pale violet on black).
+   - Not checked: real-controller gamepad test; windowed glance at the F9–F12 fixes
+     (headless only, `D2W2`).
+D2W2. **D2 walk findings F9–F12 FIXED headless (2026-12-17) — `tests/_test_d2walk2.gd`, sweep 93/93**:
+   - F9 (decision: preserve) title HANGAR purchases now carry into the next run:
+     `main._select_option("new_game")` no longer calls `Meta.new_game()`; title
+     NEW GAME starts a new run with the current profile (essence, ranks, weapons,
+     fuel, nuke stock, hull, tutorial seen, overclock tokens armed + spent at
+     run start). Fresh launch is still zero (`Meta._ready`); pause menu NEW GAME
+     ("abandon this run and start fresh") still calls `Meta.new_game()` and
+     wipes to a fresh profile. Title NEW GAME subtitle now reads
+     `start a new run  -  keeps essence + upgrades`. `Meta.new_game()` itself is
+     unchanged (existing unit tests keep passing).
+   - F10 `main.start_game()` resets `hangar_from_title = false`; also cleared
+     when H opens the bay mid-run and when BACK/ESC leaves the title hangar.
+     Mid-run H after any title-HANGAR visit now opens the live bay (RESUME / SAVE,
+     ESC resumes the run).
+   - F11 `hud._draw_menu_hull` draws the cursor from `game.hull_menu_index`
+     (amber border + left diamond when not the equipped row; never hides the
+     cyan ACTIVE frame / green ACTIVE tag on `Meta.ship_hull`).
+   - F12 new pure helper `hud.toast_y()`: 34 above the logo in `menu` / `hangar`
+     screens (shop purchase toasts no longer cover SACRED GEOMETRY); gameplay
+     keeps 66 / 82 / 104 below the run track and boss bars.
+   - Docs: meta.gd save-model and tut_seen comments updated to match.
+D2W. **D2 live walk — second windowed pass DONE (2026-12-17); new findings F9–F12 OPEN**:
+   windowed Godot MCP pass (editor started with `-- --mcp-server`, closed after).
+   User saves/settings/keybinds/records backed up first and restored
+   byte-identical after (sha256 diff clean, no extra files).
+   - Walked live and OK:
+     * Title 10-row layout fits; HINT CARDS re-read screen: 6 rows, READ shows
+       the card body, unseen rows show NOT MET YET, W/S moves selection, ESC
+       returns to title (READ/NOT MET YET checked with 2 seeded seen ids).
+     * Title HANGAR -> HULLS picker: 3 frames with live previews; CONFIRM equips
+       (ACTIVE + border move LATTICE -> MERKABA -> LATTICE). Finding F11: the
+       W/S cursor is not drawn (`hull_menu_index` unused in `_draw_menu_hull`).
+     * Title HANGAR -> UPGRADES -> ARSENAL: OVERCLOCK TOKEN row shows
+       `harder foes, +25% essence each · stock 0`, 3 stock pips, `BUY 250`.
+       Bought live: essence 500 -> 250 (walk seeded 500, starting save had 0),
+       stock 0 -> 1, toast `OVERCLOCK TOKEN STOCKED 1/3 - armed on your next
+       run`; title OVERCLOCK desc shows `OFF · standard · 1 token next run`.
+       Finding F12: that toast overlaps the SACRED GEOMETRY logo.
+     * NEW GAME double-confirm -> tutorial ask card (looked right) -> NO; run
+       starts. Finding F9: `Meta.new_game()` wiped the title-HANGAR token
+       (1 -> 0), essence and hull, so no `OVERCLOCK x1 ARMED` toast and
+       `Game.overclock_tokens` stayed 0; the only start path from title
+       defeats the title-HANGAR ARSENAL/HULLS purchases (`_test_overclock`
+       asserts new_game clears stock, so decide preserve vs warn/disable).
+     * F1 windowed OK: 3 AEGIS pips + 2 overshield hexes (5 total), SLAM label
+       and recharge bar clear of the last hex.
+     * Thruster hop SPACE: air_t 0.15 / air_h 64.95 mid-hop, landed clean
+       (mid-hop screenshot shows lift + takeoff ring).
+     * Mid-run H (hangar): Finding F10: after a title-HANGAR visit,
+       `hangar_from_title` stays true through `start_game()`, so H opened the
+       title-style hangar (BACK / HULLS / EQUIPMENT / ..., no RESUME/SAVE, ESC
+       left the run for the title, F6 hid the HUD). With the flag cleared:
+       RESUME RUN / SAVE GAME / EQUIPMENT / WEAPONS / UPGRADES / REFUND ALL and
+       ESC resumes the run.
+     * EQUIPMENT loadout screen: 3 empty slots (LV1, no mods unlocked), no
+       active synergies, build locker, footer keys - layout clean.
+     * WEAPONS screen (seeded NOVA BURST unlock for the walk): DEFAULT BLASTER
+       + NOVA BURST rows; W/S select, CONFIRM equips and pushes to the live
+       player. Secondary fire E tap: 6 nova bullets, cells 20 -> 19, HUD line
+       `WEAPON NOVA BURST [RB / E] x19`; second tap via pad RB: cells 19 -> 18.
+     * Pause ESC: footer `ESC / P / START resume   F11 fullscreen` (F4+F5 OK).
+       Settings overlay: 13 rows fit, CONTROLS desc not clipped, footer below
+       (F2 OK). INPUT PROFILE cycles MOUSE+KB -> KEYBOARD -> GAMEPAD; pad
+       footer switches to pad labels; CONTROLS page in GAMEPAD profile shows
+       pad-first names (LSTICK/D-PAD moves, RT/LMB fire, RB/E secondary,
+       A/SPACE thruster, START/ESC/P pause, B/H/ESC/P/BKSP back, F11
+       fullscreen, RESTORE DEFAULTS).
+     * Simulated pad buttons: RB fired the secondary volley, START paused, B
+       resumed. Pad A hop did NOT register: an injected joypad event is not a
+       connected pad, so polled `Controls.just_pressed("thruster")` sees no
+       device. Real-controller test still owed for pad move/A hop/RT charge.
+     * F6 windowed OK: after forcing game over -> title -> HANGAR -> WEAPONS /
+       UPGRADES with a live player, no stale run HUD draws behind the panels.
+     * F8 windowed OK: hold LMB -> charging true, charge 1.0 at 1.15 s, wind-up
+       shows growing nose orb + clean ring/motes; release fires 1 charged
+       bullet with rings/sparks, no stacked rectangle column.
+   - Not walked this pass: F3 boss top bar and F7 wormhole fuel toast (no boss
+     fight / wormhole hit), CHALLENGE RULES screen in a window.
+   - Tests/sweep: no code changed this pass; headless sweep last run 92/92.
 ## SESSION LOG — 2026-12-16 (newest first)
+D2F. **D2 fix list F1–F8 DONE (2026-12-16)**:
+   - `hud.gd` F1: `AEGIS_HEX_X0` 90 / `AEGIS_HEX_STEP` 18 / `AEGIS_HEX_R` 6.5 /
+     `SLAM_LABEL_W` 34 / `AEGIS_BAR_GAP` 44 + pure `aegis_row_layout(shield_max,
+     overshield)`; overshield hexes now stack right after the shield pips
+     (`AEGIS_HEX_X0 + (shield_max + i) * STEP`); SLAM label and recharge bar
+     draw at `slam_x` (last hex right edge + 9.5) and `bar_x` (slam + 44), so
+     3+ pips / overshield never cover "SL" or the bar (old formulas removed).
+   - `settings_ui.gd` F2: `ROW_Y0` 220 / `DESC_W` 560 + pure
+     `settings_row_layout(n)` (row_h 34 at 13 rows: footer_y 674 < 720, last
+     desc bottom 646 < footer 674); draw_settings uses the layout helper, the
+     description column widened 340 -> 560 px (CONTROLS blurb no longer clips)
+     and the footer baseline comes from the layout.
+   - `hud.gd` F3: `run_track_show_boss_bar()` (= boss null and boss2 null);
+     the run-track BOSS label + charge bar now draw only when it is true, so a
+     boss name at y44 never collides with the y38..46 charge row (the old
+     gold-flicker branch is gone since the row is hidden during fights).
+   - `hud.gd` F4: pause footer now `"%s  resume      %s  fullscreen" %
+     [Controls.binding_names("pause"), Controls.key_label("fullscreen")]` ->
+     `ESC / P  resume      F11  fullscreen` (old ESC/ESC ternary removed).
+   - `controls.gd` F5: `KEY_NAMES` adds F1–F12 (`F11` instead of `KEY 4194342`
+     in pause footer + CONTROLS page).
+   - `hud.gd` F6: `hangar_shows_game(has_player, from_title)` helper; both
+     `_draw` hangar branch and `_draw_hangar` skip the frozen run HUD when the
+     hangar was opened from the title (`hangar_from_title`).
+   - `main.gd` F7: `fuel_toast_color(base)` = base.lerp(WHITE, 0.55); fuel
+     pickup toast uses it so dark weapon hues (e.g. NOVA BURST) read on the
+     black wormhole screen; the pickup ring keeps the true hue.
+   - `main.gd` + `player.gd` F8: charge wind-up motes cut from 6 every 4 ticks
+     to 3 every 8 ticks at radius 18 + 10*charge, size 2.8 (`spawn_converge`
+     gains an optional size param, default 4.0); `fire_charge` launches with
+     `_muzzle_fx` blaster 1.8 + 4 cone sparks + 2 clean rings (9 px white +
+     15 px gold) instead of a 10-spark flat-quad cone.
+   - Tests: NEW `tests/_test_d2fixes.gd` (ALL PASS): F1 layout math vs overlap
+     for 1-5 pips x 0-3 overshield + source wiring; F2 13-row layout/footer/
+     desc checks + source; F3 helper with/without boss/boss2; F4 ESC/P names +
+     footer source; F5 F1–F12 binding names; F6 hangar helper truth table +
+     call sites; F7 lifted colour math + wiring; F8 live fire_charge = 8
+     sparks + 2 rings + 1 charge bullet, converge size override, cadence source.
+     Snapshots + restores user:// saves.
+   - Full headless sweep via `py tools/sweep.py`: **92/92 passed** (229.6s).
+   - Windowed re-check of F1–F8 still owed (MCP pass); rest of D2 walk open.
+T20. **Roadmap §2 Tier 3 walk — #24 custom challenge rules DONE (2026-12-16);
+   #24 CLOSED — Tier 3 ALL CLOSED**:
+   - `game_constants.gd`: `CHALLENGE_RULES` 5 rows (one_life ONE LIFE "start
+     with 1 life and no continues"; horde HORDE spawn_rate 1.35; volatile
+     VOLATILE enemy_speed 1.25 + bullet_speed 1.25; famine FAMINE no drops;
+     no_chrono NO CHRONO chrono locked; each name/desc/color/mults) +
+     `CHALLENGE_ESSENCE_BONUS` 0.15, `challenge_rules` active id array;
+     helpers `challenge_valid`, `challenge_active`, `challenge_toggle` (junk
+     -> false, returns new state), `challenge_clear`, `challenge_count`,
+     `challenge_mult(key)`, `challenge_essence_bonus()` (1 + 0.15 x count),
+     `challenge_names`, `challenge_summary` ("none" or comma-joined),
+     `challenge_intro` ("CHALLENGE: ... - +N% ESSENCE" or ""); `total_mult`
+     now folds `challenge_mult(key)` and multiplies essence by the bonus.
+     Default active list is empty, so all existing multipliers stay neutral.
+   - `main.gd`: `challenge_index`; `title_options` gains "challenge" before
+     "settings"; `_select_option("challenge")` opens `menu_mode "challenge"`
+     at row 0; `_handle_challenge_acts` (UP/DOWN wrap, CONFIRM/RIGHT toggles,
+     BACK returns to title); list registry `challenge` (index/select/confirm);
+     `start_game` forces `lives = 1` + `continues = 0` under one_life, shows
+     `Game.challenge_intro()` toast when rules are active; `_end_game` skips
+     paid continue under one_life (`_game_over` directly); `_process` locks
+     `chrono_on = false` under no_chrono and shows "CHRONO LOCKED - NO CHRONO
+     CHALLENGE" on a chrono press; `_spawn_drop` returns null under famine.
+   - `hud.gd`: menu dispatch `menu_mode "challenge"` -> `_draw_challenge`
+     (title, bonus subtitle, 5 rows with name/desc/ON-OFF/color bar, hot rects
+     list `challenge`, summary line `N ACTIVE: ... +N% ESSENCE`, footer keys);
+     title row CHALLENGE RULES + desc `no rules active` / `N active: ...`;
+     title list re-laid out to 10 rows (`_draw_option_rows` y0 200, row_h 38).
+   - Tests: NEW `tests/_test_challenges.gd` (ALL PASS): table shape/ids,
+     helpers defaults/toggle/junk/order/clear/summary/intro, rule mults +
+     total_mult folding with hard/hyper/overclock/counter/NG+, title screen
+     open/nav/mouse/toggle/back/_menu_back, one_life start override with meta
+     ranks + `_end_game` gameover vs normal continue offer, famine drop null
+     vs normal PowerUp, no_chrono `_process` drops toggle vs normal keeps,
+     run-start challenge toast, source wiring; snapshots + restores all
+     user:// saves, temp records file.
+   - Full headless sweep via `py tools/sweep.py`: **91/91 passed** (227.1s).
+   - §2 Tier 3 NOW ALL CLOSED (#20-#24); no open Tier 3 items remain.
+T19. **Roadmap §2 Tier 3 walk — #23 end-of-run summary with sparkline + PB
+   toast DONE (2026-12-16); #23 CLOSED**:
+   - `main.gd`: `RUN_HIST_MAX` 80 / `RUN_HIST_STEP` 60 / `PB_TOAST_DUR` 3.2;
+     `score_hist: Array[int]`, `run_seconds`, `last_run_summary`, `last_run_pb`,
+     `pb_toast_text`/`_t`/`_dur`, `run_prev_best`, `pb_crossed`;
+     `_note_run_sample()` appends clamped score, halves history past MAX so the
+     graph still spans the whole run; `_step_play_tick()` (called from
+     `step_game` in place of the play_tick block) adds 1 s + sample + playtime
+     stat every 60 fixed steps; `_build_run_summary(prev_best, new_pb)` in
+     `_game_over` (score, prev_best, new_pb, pb_margin, kills, bosses, shards,
+     essence, wave=max(level, peak), time, combo, unlocks, hist copy);
+     `_game_over` appends the final score, resets stale `new_record`/PB flags,
+     arms the toast + margin when `score > prev_best`, saves `last_run_summary`;
+     `_decay_pb_toast(delta)` called from `_process`; `register_kill` fires one
+     live golden toast when score passes `run_prev_best`; `start_game` clears
+     hist/time/summary/PB and loads `run_prev_best` from `hud.load_high_score()`.
+   - `hud.gd`: pure `run_summary_rows(sum)` (8 rows: KILLS, BOSSES, WAVE,
+     SHARDS, ESSENCE, TIME m:ss, BEST CHAIN, NEW ACHIEVEMENTS); pure
+     `sparkline_points(rect, hist)` (empty/single/flat map to left/mid/centre)
+     + `_draw_sparkline` (grid, glow polyline, end diamond, LOW/HIGH label);
+     `_draw_gameover` redesigned: title y92, score y166, animated PB toast pill
+     under the title (slide in + fade), 940×326 RUN SUMMARY panel (2-column
+     stats grid left, TOTAL/BEST SCORE, SCORE OVER TIME graph right with
+     LOW/HIGH + 0:00/time labels), controls + mouse buttons y552..648; fallback
+     dict when `last_run_summary` is empty.
+   - Tests: NEW `tests/_test_runsummary.gd` (ALL PASS): start_game resets;
+     59/60-step clock; sample append; compression size/ends/cap; gameover
+     summary first run PB fields + rows formatting + sparkline mapping (empty,
+     single, flat, rising, summary hist); PB toast timer decay/floor; lower
+     run clears record/toast and margin 0; higher run sets prev_best/margin/
+     toast text; live crossing toast fires once and does not repeat; source
+     wiring checks; snapshots + restores all user:// saves and uses temp
+     records file.
+   - Full headless sweep via `py tools/sweep.py`: first run 89/90 (`_test_shield`
+     known deflect flake, passes standalone), rerun **90/90 passed** (~226s).
+   - Next open Tier 3 item: #24 custom challenge rules.
+T18. **Roadmap §2 Tier 3 walk — #22 shop rotating stock / sale rows + build
+   slot-locker DONE (2026-12-16); #22 CLOSED**:
+   - `meta.gd`: #22 rotating stock: `SALE_COUNT` 3, `SALE_DISCOUNT_PCT` 25,
+     `SHOP_REROLL_PRICE` 40, `SHOP_ROTATION_MAX` 99999, saved `shop_rotation`;
+     pure `rotation_offers(rot := -1)` (deterministic LCG pick of 3 distinct
+     valid upgrade ids), `rotation_has(id, rot)`, `sale_price(id)` = `(base *
+     75 + 99) / 100` on sale rows else `cost_of(id)`; `can_buy_shop` /
+     `buy_shop` (sale-aware, base `buy` untouched); `reroll_shop()` spends 40
+     and advances the rotation. Build slot-locker: `BUILD_SLOTS` 3,
+     `BUILD_MAX_MODS` 4, saved `builds`; `_ensure_builds()`, `_norm_build()`,
+     `build_slot(i)`, `build_slot_filled(i)`, `save_build(i, loadout)` (junk
+     dropped, padded to 4, empty refused), `apply_build(i, p)` (fills
+     `equip_slots()`, keeps only unlocked mods, 4th slot only with core).
+     `new_game` resets both; `_capture`/`_apply` ride saves with junk clamps
+     (rotation 0..MAX, builds 3 slots x 4, junk/non-lists dropped);
+     `diagnose_save` knows both fields + reports range/malformed findings.
+   - `main.gd`: `build_index`; `_select_option("loadout")` resets it 0;
+     `_handle_loadout_acts`: confirm -> `apply_build` + `_apply_loadout_stats()`
+     + "BUILD n LOADED", delete -> `save_build` + "BUILD n LOCKED", phase ->
+     select next build slot; mouse registry `builds` (index/select/confirm).
+     Shop: `n` +3 arsenal rows; upgrade rows buy via `Meta.buy_shop(id)`;
+     ARSENAL ai 0 NUKE / 1 OVERCLOCK / 2 REROLL (`Meta.reroll_shop()` +
+     "SHOP STOCK ROTATED" toast).
+   - `hud.gd`: `_draw_menu_shop` header line `ROTATING STOCK · rotation N ·
+     3 SALE ROWS -25%`, sale rows show `SALE <price>` + `SALE -25%` tail,
+     affordability via `can_buy_shop`; new `REROLL STOCK` row at base+2;
+     `arsenal_n` 3. `_draw_menu_loadout`: layout shifted up (slots y 180),
+     3 build boxes (`BUILD n`, first-word mod list or EMPTY, selected border,
+     hot rect list `builds`), controls line (X lock / SPACE load / Q select).
+   - Tests: NEW `tests/_test_shopbuild.gd` (ALL PASS): constants; offers size/
+     validity/determinism/variety/default; sale price formula + non-sale pins;
+     sale buy path vs base `buy`; maxed/gated refusals; reroll spend/advance/
+     broke; live sale row buy + REROLL row routing + nav wrap + broke reroll;
+     rotation save/junk clamp/diagnose clean + junk; builds fresh/bad index/
+     normalize/overflow/empty refuse/overwrite; apply_build restore, unlock
+     filter, 4th-slot gate; live loadout screen lock/load/stats clamp/phase
+     wrap/empty deny/mouse registry; builds save round-trip + junk restore +
+     truncation; new_game resets; source wiring.
+   - Full headless sweep via `py tools/sweep.py`: **89/89 passed** (~223s).
+   - Next open Tier 3 item: #23 end-of-run summary / PB toast.
+T17. **Roadmap §2 Tier 3 walk — #21 powerup drops (orbital drone / static
+   field + tier visual variants) DONE (2026-12-16); #21 CLOSED**:
+   - `game_constants.gd`: `ORBITAL_DRONE_DUR` 12 / `ORBITAL_DRONE_MAX` 60 /
+     `ORBITAL_DRONE_RADIUS` 52 / `ORBITAL_DRONE_EVERY` 24 /
+     `ORBITAL_DRONE_SPIN` 0.055 / `ORBITAL_DRONE_DMG` 1 /
+     `ORBITAL_DRONE_COLOR` cyan; `FIELD_DUR` 10 / `FIELD_MAX` 60 /
+     `FIELD_RADIUS` 96 / `FIELD_TICK_EVERY` 15 / `FIELD_TICK_DMG` 1 /
+     `FIELD_COLOR` lime.
+   - `powerup.gd`: new types `drone` (label D, ico, fast tumble) and `field`
+     (label F, stellated, slow aura tumble); tier visual variants
+     `TIER_RINGS [0,1,2,3]` / `TIER_PIPS [0,1,2,4]` / `TIER_RAYS [0,0,4,8]` /
+     `TIER_SCALE [1.0,1.06,1.12,1.2]` + `tier_index()`/`tier_rings()`/
+     `tier_pips()`/`tier_rays()`/`tier_scale()`/`tier_visual_spec()`; 2-D
+     `_draw` draws stacked rings + orbiting pips + epic rays; `entity_visual`
+     passes `scale` to the 3-D proxy.
+   - `main.gd`: state `drone_t`/`drone_angle`/`drone_fire_cd`/`drone_fire_total`
+     and `field_t`/`field_tick`/`field_zap_total` (reset in `start_game`);
+     `drone_active()`, `field_active()`, `orbital_drone_pos()`;
+     `_decay_superpowers(delta)` in `_process` (play only, expiry clears
+     cooldown/tick); `_step_superpowers()` in `step_game`: drone orbits, fires
+     at `_nearest_target` every `ORBITAL_DRONE_EVERY` fixed steps via
+     `add_bullet(..., "normal", ORBITAL_DRONE_DMG)` (fixed dmg 1), field ticks
+     every `FIELD_TICK_EVERY` steps through `_field_pulse()` (enemies inside
+     radius take `check_hit`, kills `register_kill(10, ...)` + ring; bosses in
+     reach take `check_hit(pos, dmg)`; hostile shots inside ring vaporised).
+     `_grant_powerup` branches: timers add `DUR * mult` seconds (tier scales
+     duration), repeat pickups extend, capped at MAX, toast + ring + chime;
+     kill drops 2% each (`_spawn_drop("drone"/"field", e.position)`); boss
+     bounty `btypes` includes both.
+   - `player.gd`: `_draw` draws the static field ring (radius `FIELD_RADIUS`,
+     pulse) and the orbiting drone (at `game.orbital_drone_pos() - position`)
+     while active.
+   - Tests: NEW `tests/_test_superdrops.gd` (ALL PASS): constants, type colours/
+     labels/spins, tier tables + helpers + clamp + distinct specs + proxy
+     scale, grant timers/tier scaling/extend/cap/toasts, play-only decay +
+     expiry resets, live drone cadence (no-target, fire on first step, fixed
+     dmg 1, aim at nearest, start at drone pos, orbit angle, 23 steps idle +
+     24th fires, timer 0 silent), live field (14 steps no tick, 15th bites
+     inside enemy/bullet, outside untouched, kill registers score, timer 0
+     frozen), `start_game` reset, source wiring.
+   - Full headless sweep via `py tools/sweep.py`: first run **87/88** with only
+     the known rare `_test_shield` deflect flake (standalone 2/3 clean);
+     rerun **88/88 passed** (~217s).
+   - Next open Tier 3 item: #22 shop rotating stock / slot-locker.
+T16. **Roadmap §2 Tier 3 walk — #20 essence shards (LODESTONE rank +
+   pickup streak) DONE (2026-12-16); #20 CLOSED**:
+   - `meta.gd`: new `UPGRADES` row at the end: `{"id": "lodestone", "name":
+     "LODESTONE", "desc": "+25% shard pickup radius", "max": 3, "base": 50}`
+     (costs 50/200/450 = 700; catalog total ~18.8k). `recompute` sets
+     `p.shard_pickup_mult = 1.0 + 0.25 * rank_of("lodestone")`.
+   - `player.gd`: `SHARD_PICKUP_RADIUS := 32.0`, `shard_pickup_mult := 1.0`,
+     `shard_collect_radius()` = 32 * mult.
+   - `essence_shard.gd`: `check_collect(p, radius := 32.0)` (default keeps old
+     behaviour). `main.gd` shard loop calls
+     `s.check_collect(player.position, player.shard_collect_radius())`.
+   - `game_constants.gd`: `SHARD_STREAK_WINDOW` 0.75 s, `SHARD_STREAK_STEP` 5,
+     `SHARD_STREAK_BONUS` 0.10, `SHARD_STREAK_MAX_TIER` 3.
+   - `main.gd`: `shard_streak` / `shard_streak_t` / `shard_streak_best` (reset in
+     `start_game`), `shard_streak_tier()` (streak / 5 capped at 3),
+     `shard_streak_bonus_mult()` (1 + 0.10 * tier), `_note_shard_pickup()`
+     (extend if timer > 0 else start at 1, reset timer, track best),
+     `_decay_shard_streak(delta)` (play only; expiry resets streak to 0, called
+     next to boss-card decay). `_collect_shard(s, streak_ok := true)`: touched
+     in-play pickups note the streak; bonus uses integer percent ceil math
+     `(base_val * pct + 99) / 100` (float ceil jumped due to 1.1-1.0 error) and
+     pays only from tier 1; ring/sparks go gold once tier >= 1. `_sweep_pickups`
+     and `_absorb_pickups` pass `false` so warp/sweep payouts never touch it.
+   - Tests: NEW `tests/_test_shardboost.gd` (ALL PASS): LODESTONE catalog row /
+     buy curve / refund, recompute mult + radius per rank 0-3, apply_to_player,
+     `check_collect` radius parameter, live shard loop miss at 38px rank 0 /
+     grab at rank 1, save round trip + junk rank 99 dropped; streak constants,
+     pickups 1-4 plain, 5th tier 1 +10%, 10th tier 2 +20%, 15th tier 3 +30%,
+     20th capped, decay/expiry in play only, best keeps, skip flag + `_sweep_pickups`
+     6-shard plain + warp_t>0 plain, back in play bonus resumes, `start_game`
+     reset, source wiring.
+   - Full headless sweep via `py tools/sweep.py`: **87/87 passed** (~213s).
+   - Next open Tier 3 item: #21 powerup drops (new types / tier visuals).
+T15. **Roadmap §2 Tier 2 walk — #19 Hyper density patterns DONE (2026-12-16);
+   #19 CLOSED — Tier 2 ALL CLOSED**:
+   - `game_constants.gd`: `HYPER_ECHO_EXTRA` 2, `HYPER_ECHO_SPREAD` 0.16,
+     `HYPER_ECHO_SPEED` 0.88, `HYPER_RING_EVERY` 24, `HYPER_RING_COUNT` 8,
+     `HYPER_RING_SPEED` 0.80.
+   - `main.gd`: `hyper_shot_count` (reset in `start_game`); `spawn_enemy_bullet`
+     dispatches on `Game.mode == "hyper"` to `_spawn_hyper_pattern` (base bullet
+     + 2 alternating flanking echoes at ±`HYPER_ECHO_SPREAD`, 0.88× speed, same
+     homing/life; every 24th shot blooms an 8-way radial ring at 0.80× speed,
+     homing 0, life floored at 180; zero-velocity shots stay single) else the
+     old body moved to `_add_enemy_bullet` (one bullet, unchanged). Every
+     enemy shooter + boss already calls `spawn_enemy_bullet`, so the layer
+     covers all their shots.
+   - Tests: NEW `tests/_test_hyperdensity.gd` (ALL PASS): constants; standard
+     mode single bullet + counter untouched (also under hard); hyper echo fan
+     count/speeds/angles/homing/life; stationary shot single; 23 shots = 69
+     bullets no ring, 24th adds 11 (3+8) and ring has 8 evenly spaced angles +
+     homing 0, 25th back to 3; switch to standard stays single; `start_game`
+     resets the counter; source wiring for dispatch/helper/ring/reset and all
+     shooters; restores `Game.mode`/`overclock`/`difficulty`.
+   - Full headless sweep via `py tools/sweep.py`: **86/86 passed** (~213s).
+   - §2 Tier 2 complete (#15–#19). Next walk target: §2 Tier 3 open items
+     (#20 essence shards magnet-radius rank / pickup streak, #21 powerup new
+     types, #22 shop rotating stock / slot-locker, #23 end-of-run summary /
+     PB toast, #24 custom challenge rules).
+T14. **Roadmap §2 Tier 2 walk — #17 soft dynamic difficulty band + pacing
+   debug overlay DONE (2026-12-16); #17 CLOSED**:
+   - `game_constants.gd`: `DDA_MIN` 0.90, `DDA_MAX` 1.10, `DDA_KILL_STEP`
+     25, `DDA_RISE` 0.01, `DDA_BOSS_RISE` 0.03, `DDA_LIFE_DROP` 0.06.
+   - `main.gd`: `dda_rating` (starts 1.0) + `dda_kill_count`; `dda_hp_mult()`
+     and `dda_spawn_mult()` (both clamp to the band), `spawn_interval_steps()`
+     (level base × `total_mult("spawn_rate")` ÷ `dda_spawn_mult()`, floored
+     to 1), `_dda_reset()`, `_dda_note_kill()` (every 25th kill +0.01),
+     `_dda_note_life_lost()` (−0.06), `_dda_note_boss_kill()` (+0.03).
+     Hooks: `register_kill` -> `_dda_note_kill`; `_lose_life` -> life drop;
+     both boss death blocks -> boss rise; `start_game` -> `_dda_reset`.
+     Effects: `_spawn_of` regular-enemy hp × `dda_hp_mult()`; ambient drip and
+     escort timers use `spawn_interval_steps()`. Boss hp, drops, score untouched.
+   - Pacing debug overlay: `pacing_debug` bool (off by default), F3 toggles it
+     in `_unhandled_input` (before tutorial swallow, ignored on echo),
+     `toggle_pacing_debug()`, `pacing_debug_lines()` (title; wave/score/next
+     boss/bosses; enemies/shots/lives/time; dda/hp/spawn rate/interval;
+     director/setpiece/world speed).
+   - `hud.gd`: `_draw_pacing_debug()` called at the end of `_draw_game()`: dark
+     panel top-left under the run track with the readout lines.
+   - Tests: NEW `tests/_test_pacingband.gd` (ALL PASS): constants, fresh state,
+     neutral interval + hi/lo band interval math, kill-step / boss-rise /
+     life-drop movement + clamps, chaser hp response at ±band (player level 61
+     so rounding doesn't hide it), `start_game` reset, `register_kill` and
+     `_lose_life` hooks, live boss death hook via `step_game`, overlay toggle +
+     lines + F3 press/echo handling, source wiring. `_test_pacing.gd` and
+     `_test_bosscine.gd` still green.
+   - Full headless sweep via `py tools/sweep.py`: **85/85 passed** (~210s).
+   - Next open Tier 2 item: #19 Hyper density patterns.
+T13. **Roadmap §2 Tier 2 walk — #16 boss death cinematic beat + entrance
+   name-card DONE (2026-12-16); #16 CLOSED**:
+   - `game_constants.gd`: `BOSS_DEATH_SLOW_DUR` 0.30, `BOSS_DEATH_SLOW_SCALE`
+     0.35, `BOSS_DEATH_SHARDS` 14, `BOSS_DEATH_SHARD_VALUE` 5,
+     `BOSS_DEATH_SHARD_SPREAD` 95.0, `BOSS_CARD_DUR` 2.4.
+   - `main.gd`: death beat state `boss_cine_t` / `boss_cine_count`;
+     `boss_cine_active()` (state "game" only), `_boss_death_beat(pos, weapon)`
+     (sets timer to max(now, DUR), count +1, shard burst + 2 rings + sparks +
+     3-D flash light in the weapon hue, refuses outside play),
+     `_decay_boss_cine(delta)`; `slowmo_target()` priority now break beat ->
+     boss beat -> chrono -> adrenaline -> 1.0; bullet-time blend adds
+     `if boss_cine_active(): bt_target = 1.0` (the old pinned blend line stays
+     intact for `_test_shieldbreak`). Wired on solo, duo-partner and duo-primary
+     boss deaths.
+   - Name-card: state `boss_card_name` / `_sub` / `_col` / `_t` / `_dur` /
+     `_count`; `_boss_weapon_name(wid)` (BOSS_WEAPONS name, unknown upper);
+     `_show_boss_card(name, sub, col, dur := Game.BOSS_CARD_DUR)` (play only,
+     count +1); `boss_card_active()`, `boss_card_alpha()` (0 at start, fade in
+     first 10%, hold, fade out last 20%, 0 at end), `boss_card_slide()` (0 -> 1
+     over first 10%), `_decay_boss_card(delta)` (play only). Boss trigger calls
+     it after the WARNING banner: solo "SOLSTICE" / "DROPS TWIN FANG"; duo
+     "MERKABA WARDEN & LATTICE TITAN" / "DROPS NOVA BURST + LATTICE BEAM".
+   - `hud.gd`: `_draw_boss_card()` called at the end of `_draw_game()`: gold
+     glass plate under the boss bars (cy 152, 520x76), gold rules + corner
+     diamonds, boss name 30px + drop line 13px, slide-in offset from
+     `boss_card_slide()`.
+   - Tests: NEW `tests/_test_bosscine.gd` (ALL PASS): constants, weapon-name
+     helper, card guards + alpha/slide curves + play-only decay, beat guards +
+     shard burst count + slowmo priority matrix + re-trigger max + play-only
+     decay, live `step_game` boss triggers (solo + duo cards, solo death,
+     duo-partner death without warp, duo-primary death with ceremony), source
+     wiring. `_test_shieldbreak.gd` needed no change after keeping its pinned
+     blend line.
+   - Full headless sweep via `py tools/sweep.py`: **84/84 passed** (~208s).
+   - Next open Tier 2 item: #17 soft dynamic difficulty band / pacing overlay.
+T12. **Roadmap §2 Tier 2 walk — #15 elite affixes DONE (2026-12-16);
+   #15 CLOSED**:
+   - `game_constants.gd`: `ELITE_AFFIX_CHANCE` 0.5, `ELITE_AFFIXES` 3 rows
+     (frenzy: speed 1.18; vital: hp 1.30; lucky: drop 2.0; each name/desc/
+     tint); `roll_elite_affix(force, r)` (valid force pins, garbage -> "",
+     r >= chance -> "", else random valid id); `elite_tint(base, kind,
+     affix := "")` keeps old 2-arg results and blends the affix tint 0.35.
+   - `main.gd`: `elite_affix_force` test hook; `_spawn_of` rolls the affix
+     when an elite spawns (`elite_force == ""` natural roll, or
+     `elite_affix_force` set — a pinned elite_force alone keeps exact B6
+     stats), stamps meta `elite_affix` BEFORE `add_world` (tint bakes at
+     registration), passes `ea` to `_apply_elite(e, ek, ea)`. `_apply_elite`
+     folds affix hp / elite_speed / drop_chance (clamped) on the generic
+     fields and the once-per-run toast becomes "ELITE VARIANT - KIND AFFIX".
+   - `world3d.gd`: `elite_tint(base, kind, meta affix)` call passes the affix
+     so the 3-D proxy material gets the blended tint.
+   - Tests: NEW `tests/_test_eliteaffix.gd` (ALL PASS): table rows + distinct
+     tints + stats, roll helper (force / garbage / chance boundaries / 20
+     valid rolls), 2-arg tint pins + affix blend distinctness, spawn
+     integration (plain, armored+vital hp x2 x1.3 + toast, champion+frenzy
+     speed 1.25 x 1.18, armored+lucky drop x2 clamp, pinned armored exact old
+     stats with no meta, affix force alone does nothing), source wiring.
+     `_test_b6.gd` unchanged and still green.
+   - Full headless sweep via `py tools/sweep.py`: **83/83 passed** (~204s).
+   - Next open Tier 2 item: #16 boss death cinematic beat / name-card.
+T11. **Roadmap §2 Tier 1 walk — #14 last-life adrenaline aura DONE
+   (2026-12-16); #14 CLOSED — Tier 1 ALL CLOSED**:
+   - `game_constants.gd`: `ADRENALINE_SLOW` 0.85, `ADRENALINE_DMG_MULT` 1.20,
+     `ADRENALINE_COLOR` (1.0, 0.35, 0.25).
+   - `main.gd`: `adrenaline_active()` = state "game" and player != null and
+     `lives <= 1`. `slowmo_target()` priority: break beat (while no chrono)
+     0.35 -> chrono 0.35 -> adrenaline 0.85 -> 1.0.
+   - `player.gd`: `adrenaline_aura_on()` (game has `adrenaline_active` and it
+     is true), `adrenaline_mult()` (1.20 vs 1.0), folded into `dmg_mult()` so
+     bullets + charge shots deal +20% on the last life (stacks with OVERCHARGE
+     1.10 x 1.20); `_draw` draws a pulsing red-orange aura ring (two arcs)
+     around the hull while active.
+   - `hud.gd`: bottom-right LIVES label + triangles turn hot red when the aura
+     is active and a small `ADRENALINE` tag shows under the row.
+   - Tests: NEW `tests/_test_adrenaline.gd` (ALL PASS): constants, active rule
+     (3/2/1 lives, paused), slowmo_target priority matrix (normal / aura /
+     chrono / break / chrono+break / paused), dmg_mult + live shoot() bullet
+     dmg 2 -> 3 and overcharge stack, `_lose_life()` 2 -> 1 activates aura,
+     start_game resets it, player helpers with null/stub/live main, source
+     wiring.
+   - Full headless sweep via `py tools/sweep.py`: **82/82 passed** (~203s).
+   - §2 Tier 1 complete (#6-#14). Next walk target: §2 Tier 2 open items
+     (#15 elite affix variants, #16 death cinematic beat / name-card,
+     #17 soft difficulty band / pacing overlay, #19 Hyper density patterns).
+T10. **Roadmap §2 Tier 1 walk — #13 mod synergy tags + 4th slot DONE
+   (2026-12-16); #13 CLOSED**:
+   - `game_constants.gd`: `MOD_TAGS` (all 13 mods, 1-2 tags: OFFENSE /
+     DEFENSE / MOBILITY / UTILITY / RISK / TIME / ECONOMY), `MOD_SYNERGIES` 3
+     rows (fortress DEFENSE x2 "+1 max shield"; overcharge OFFENSE +
+     UTILITY "+10% damage"; resonance ECONOMY x2 "+15% essence"),
+     `SYNERGY_DMG_MULT` 1.10, `SYNERGY_ESSENCE_MULT` 1.15,
+     `SYNERGY_SHIELD_BONUS` 1; helpers `mod_tags`, `mod_tag_count`,
+     `synergy_active`, `active_synergies`, `mod_tooltip` (name/desc/tags/
+     contributing synergy names).
+   - `player.gd`: `dmg_mult()` x1.10 on overcharge; `essence_mult()` x1.15 on
+     resonance (scavenger 1.5 becomes 1.725); `extra_slot`, `equip_slots()`
+     (4 with a MOD CORE, else 3), `unlock_extra_slot()` (extends loadout
+     with empty 4th slot, false if already active).
+   - `meta.gd`: `recompute()` adds FORTRESS +1 shield_max (after glass floor
+     / heavy +2). `powerup.gd`: new type `core` (teal, label M).
+   - `main.gd`: `_grant_powerup` `core` branch -> unlock + "4TH MOD SLOT
+     UNLOCKED" toast/ring/sfx, duplicate pays +500 score ("4TH SLOT ALREADY
+     ACTIVE  +N"); kill drops 1.5% chance for a core; `_handle_loadout_acts`
+     wraps over `player.equip_slots()` slots.
+   - `hud.gd`: equip screen dynamic 3/4 slot layout (206 px wide at 4, title
+     notes MOD CORE active), each mod slot shows its tags, below the slots a
+     line per active synergy (or "No active synergies" hint); hangar
+     EQUIPMENT desc updated.
+   - Tests: NEW `tests/_test_modsyn.gd` (ALL PASS): tag/synergy data integrity,
+     tag counts, every synergy true/false cases, active_synergies lists,
+     tooltip matrix rows, live dmg/essence/shield effects + glass+berserk
+     2.25 pin unchanged, 4th-slot API + loadout growth, 4-slot nav wrap + slot
+     4 cycling mods, MOD CORE color/label/grant/duplicate payout, start_game
+     resets extra slot, source wiring.
+   - Full headless sweep via `py tools/sweep.py`: **81/81 passed** (~199s).
+   - Next open Tier 1 item: #14 last-life adrenaline aura.
+T9. **Roadmap §2 Tier 1 walk — #11 graze phase meter + PHANTOM AIM DONE
+   (2026-12-16); #11 CLOSED**:
+   - `game_constants.gd`: `GRAZE_RADIUS` 34.0, `GRAZE_NEED` 6,
+     `PHANTOM_AIM_DMG_BONUS` 1.0, `PHANTOM_AIM_CD_STEP` 6,
+     `PHANTOM_AIM_CD_MIN` 18; `LEVEL_BUFFS` row `phantom_aim` (PHANTOM AIM,
+     violet, pool 8 -> 9).
+   - `player.gd`: `graze_meter`; `add_graze(amount)` accumulates near-miss
+     points, banks one phase charge every `GRAZE_NEED` (remainder kept, capped
+     at `phase_max`; at cap the meter holds full and banks nothing, negative or
+     zero amounts rejected). PHANTOM AIM API: `phantom_aim_stacks()`,
+     `phantom_dmg_bonus()`, `phantom_fire_interval()` (42 - 6/stack, floor 18).
+   - `main.gd`: `_register_graze(at)` (play only; sparks; bank toast "GRAZE -
+     PHASE CHARGE BANKED" + ring + pickup sfx). Enemy-bullet loop: a live shot
+     within `GRAZE_RADIUS` that did not hit counts once (node meta `grazed`);
+     a shot that hit `continue`s so it never also grazes. Phantom volley
+     extracted to `_phantom_volley()`: 0 stacks = both phantoms aim at the
+     player's nearest target (F4 behaviour), stacks = each phantom aims at its
+     own nearest target with dmg 1 + stacks. `step_game` cadence now uses
+     `player.phantom_fire_interval()`.
+   - `hud.gd`: PHASE row draws the graze meter bar (violet) when phase is off.
+   - Tests: NEW `tests/_test_graze.gd` (ALL PASS): constants, buff table + pool
+     9, player add_graze accumulation/banking/remainder/cap/hold, phantom API
+     per stack + interval floor, `_register_graze` paused guard + bank toast,
+     live step_game graze (26 px once per shot, 36 px none, 10 px hit none,
+     live bank -> charge 1 + toast), `_phantom_volley()` 0 stacks same angle /
+     1 stack split up-down / dmg 1/2/3 / no targets, step_game interval 36 at
+     1 stack, source wiring. `_test_altfire.gd` + `_test_levelup.gd` pool pins
+     updated 8 -> 9 (intentional pool growth).
+   - Full headless sweep via `py tools/sweep.py`: **80/80 passed** (~198s).
+   - Next open Tier 1 item: #13 mod synergy tags + 4th slot.
+T8. **Roadmap §2 Tier 1 walk — #10 chrono kill-streak refund + time trails DONE
+   (2026-12-16); #10 CLOSED**:
+   - `game_constants.gd`: `CHRONO_KILL_REFUND` 5.0, `CHRONO_KILL_REFUND_TIER`
+     2.5, `CHRONO_TRAIL_COLOR` (0.55, 0.85, 1.0), `CHRONO_TRAIL_EVERY` 4,
+     `CHRONO_TRAIL_SIZE` 1.3, `CHRONO_TRAIL_LIFE` 16.
+   - `main.gd`: `chrono_trail_tick` + `chrono_refund_total`; `chrono_kill_refund()`
+     = 0 unless state "game" + player + `chrono_active`, else 5.0 + 2.5 *
+     (combo_mult - 1). `_refund_chrono_on_kill()` adds the refund clamped at
+     `chrono_max` and counts the actual gain; `register_kill()` calls it right
+     after the combo bump. `_step_chrono_trails()` (wired into `step_game`
+     before the Particles tick) spawns cyan trail puffs every 4 steps on the
+     moving ship, enemies (WaveWall skipped) and hostile shots while chrono is
+     active. `start_game()` resets the tick + refund stat.
+   - `player.gd`: `ghost_decay()` = 0.05 during chrono (0.10 normal), used by
+     the afterimage ghost loop in `_process` (time-trail fade).
+   - Tests: NEW `tests/_test_chrono_refund.gd` (ALL PASS): constants, refund
+     formula per combo tier (5 / 7.5 / 10 / 12.5 / 15), no refund when chrono
+     off or paused, live `register_kill` streak (kills 1-10 -> 167.5), clamp
+     at chrono_max + stat counts actual gain, trail cadence (off / 3 empty /
+     step 4 one trail / ship+enemy+shot = 3 / stationary / WaveWall skipped),
+     start_game resets, player ghost_decay 0.10 vs 0.05 live fade, source
+     wiring.
+   - Full headless sweep via `py tools/sweep.py`: 78/79 passed, the one fail
+     was the known rare `_test_shield` "chaser destroyed by deflect" flake;
+     standalone 3/3 clean (exit 0).
+   - Next open Tier 1 item: #11 graze phase meter + phantom aim upgrade.
+T7. **Roadmap §2 Tier 1 walk — #9 stamina regen-rank meta DONE (2026-12-16);
+   #9 CLOSED**:
+   - `meta.gd`: new UPGRADES row `stamina_regen` (RECOVERY, "+25% stamina
+     regen", max 3, base 60; costs 60/240/540, full catalog ~18.1k stays in
+     the 15k-20k band). `recompute()` sets `p.stamina_regen =
+     p.STAMINA_REGEN_BASE * (1.0 + 0.25 * rank_of("stamina_regen"))`.
+   - `player.gd`: `const STAMINA_REGEN_BASE := 0.6` + `var stamina_regen`
+     (default base rate, so a bare player.gd test keeps +0.6/step); the tick
+     gate now adds `stamina_regen` instead of the hardcoded 0.6. Breather
+     gate (`STAMINA_REGEN_DELAY` 30) unchanged.
+   - Tests: NEW `tests/_test_stamina_regen.gd` (ALL PASS): catalog row shape,
+     squared cost curve + spend/refund 840, cap at rank 3, recompute per rank
+     (0.6/0.75/0.9/1.05), live tick per rank + gate hold + cap clamp,
+     apply_to_player full refill + rate, save round-trip, junk rank over max
+     dropped (existing save-validation rule), source wiring.
+   - Full headless sweep via `py tools/sweep.py`: **78/78 passed**.
+   - Next open Tier 1 item: #10 chrono kill-streak refund + time trails.
 T6. **Roadmap §2 Tier 1 walk — #8 shield-break slow-mo beat DONE (2026-12-16);
    #8 CLOSED**:
    - `game_constants.gd`: `BREAK_SLOWMO_DUR` 0.45 s, `BREAK_SLOWMO_SCALE`
@@ -198,7 +804,7 @@ T0. **Roadmap §2 Tier 0 walk — all 8 open items DONE (2026-12-16)**:
      Full headless sweep via `py tools/sweep.py`: **71/71 passed** (~179s).
    - Note: F2 settings-row clipping is improved (13 rows fit at 34px) but the
      description text clip itself is still the D2 F2 item.
-D2. **D2 live playtest sign-off — first pass (OPEN; findings only, no fixes yet)**:D2. **D2 live playtest sign-off — first pass (OPEN; findings only, no fixes yet)**:
+D2. **D2 live playtest sign-off — first pass (findings F1–F8 FIXED headless 2026-12-16 in entry `D2F`; windowed re-check owed)**:
    windowed MCP run on `res://main.tscn` (2026-12-16). Walked: title 9 rows +
    nav, NEW GAME double-confirm + tutorial ask YES/NO, move, charge shot,
    enemy hits/lives, continue screen + free continue, chrono F, deflector RMB,
@@ -750,29 +1356,53 @@ skins, N2 crowns, N9 hull picker + merkaba/thorn ships in flight, **N8b boss sig
 Next build work: **N7 enemy AI (Phase C last item)** — N6 v1 shipped same day.
 
 ## RESUME HERE
-- **State: all systems solid, all test suites green** (full sweep **77/77** headless,
-  2026-12-16 via `py tools/sweep.py`; 77 suites + `_test_driver` probe; newest:
-  `_test_shieldbreak.gd`, `_test_muzzlefx.gd`, `_test_altfire.gd`,
+- **State: all systems solid, all test suites green** (full sweep **92/92** headless
+  on 2026-12-16 via `py tools/sweep.py`; 92 suites + `_test_driver` probe; newest:
+  `_test_d2fixes.gd`, `_test_challenges.gd`, `_test_runsummary.gd`, `_test_shopbuild.gd`, `_test_superdrops.gd`, `_test_shardboost.gd`, `_test_hyperdensity.gd`, `_test_pacingband.gd`, `_test_bosscine.gd`, `_test_eliteaffix.gd`, `_test_adrenaline.gd`, `_test_modsyn.gd`,
+  `_test_graze.gd`,
+  `_test_chrono_refund.gd`,
+  `_test_stamina_regen.gd`,
+  `_test_shieldbreak.gd`,
+  `_test_muzzlefx.gd`, `_test_altfire.gd`,
   `_test_mastery.gd`, `_test_dashaim.gd`, `_test_movefeel.gd`,
   `_test_bootcheck.gd`, `_test_profile.gd`, `_test_windowbounds.gd`; §2 Tier 0
-  ALL DONE — `T0`; §2 Tier 1: #6 CLOSED (`T1`+`T2`), #7 CLOSED
-  (`T3`+`T4`+`T5`), #8 CLOSED (`T6`)). #37 tutorial polish batch v1 (entry 0, shipped), #2
+  ALL DONE — `T0`; §2 Tier 1 ALL DONE — #6 CLOSED (`T1`+`T2`), #7 CLOSED
+  (`T3`+`T4`+`T5`), #8 CLOSED (`T6`), #9 CLOSED (`T7`), #10 CLOSED (`T8`),
+  #11 CLOSED (`T9`), #13 CLOSED (`T10`), #14 CLOSED (`T11`); §2 Tier 2:
+  #15 CLOSED (`T12`), #16 CLOSED (`T13`), #17 CLOSED (`T14`), #19 CLOSED
+  (`T15`) — §2 Tier 2 ALL CLOSED; §2 Tier 3: #20 CLOSED (`T16`), #21 CLOSED
+  (`T17`), #22 CLOSED (`T18`), #23 CLOSED (`T19`), #24 CLOSED (`T20`) — §2
+  Tier 3 ALL CLOSED). #37 tutorial polish batch v1 (entry 0, shipped), #2
   backup save slot (entry 1, shipped), #16 NG+ boss affixes (entry 2,
   shipped), #3+#6 gamepad pass v1 (entry 3, shipped), shootable enemy
   bullets (entry 4), #18 set pieces (entry 5), #24 overclock (entry 6).
-- **Next roadmap walk: §2 Tier 1 continued** — #6 CLOSED (`T1`+`T2`); #7
-  CLOSED (`T3`+`T4`+`T5`); #8 CLOSED (`T6`). Next open Tier 1 items: #9 stamina
-  regen-rank meta, #10 chrono kill-streak refund + time trails, #11 graze
-  phase meter + phantom aim upgrade, #13 mod synergy tags + 4th slot, #14
-  last-life adrenaline aura.
-- **Next build item: D2 fix list** (SESSION LOG entry `D2`): first live pass
-  done 2026-12-16, 8 findings open (F1 SLAM/AEGIS overlap high; F2 settings
-  clip, F3 boss bar overlap, F4 pause footer ESC/ESC, F5 raw F11 code, F6
-  ghost HUD in title hangar, F7 warp toast contrast, F8 charge-shot FX look).
-  Remaining D2 walk after fixes: buy ARSENAL overclock token, thruster hop,
-  secondary weapon, hull picker/loadout screens, hints card re-read, real
-  gamepad if available. Open longer items: G4 full 3-D conversion (parked),
-  deferred v2 ideas.
+- **Roadmap walk: §2 Tier 0 + Tier 1 + Tier 2 + Tier 3 ALL CLOSED** (#20
+  `T16`, #21 `T17`, #22 `T18`, #23 `T19`, #24 `T20`; no open §2 items in
+  these tiers). Remaining roadmap items live in Tier 4/5 and the pre-v17
+  list (G4 parked, D2 live pass).
+- **D2 fix list F1–F8: FIXED headless 2026-12-16 (`D2F`, `_test_d2fixes.gd`)** —
+  F1 SLAM/AEGIS overlap, F2 settings blurb clip, F3 boss bar vs BOSS charge
+  row, F4 pause footer ESC/P, F5 F1–F12 key names, F6 ghost HUD in title
+  hangar, F7 fuel toast contrast, F8 charge shot FX cleanup. Windowed re-check
+  2026-12-17 (`D2W`): F1/F2/F4/F5/F6/F8 OK; F3 and F7 not rechecked live.
+- **D2 live walk second pass DONE 2026-12-17 (`D2W`)** — hints re-read,
+  HULLS/EQUIPMENT/WEAPONS screens, ARSENAL overclock buy, NEW GAME + ask card,
+  thruster hop, secondary NOVA BURST volley, pause/settings, gamepad profile +
+  pad map all walked live; saves restored byte-identical.
+- **D2 new findings F9–F12: FIXED headless 2026-12-17 (`D2W2`, `_test_d2walk2.gd`, sweep 93/93)** —
+  - F9 (med, decision: preserve) title HANGAR purchases now carry into the next
+    run: title NEW GAME starts a new run with the current profile (no
+    `Meta.new_game()` call); fresh launch is still zero and pause NEW GAME still
+    resets to a fresh profile. Subtitle updated to match.
+  - F10 (med) `hangar_from_title` cleared in `start_game()` (plus mid-run H and
+    title-hangar back); mid-run H opens the live bay (RESUME / SAVE).
+  - F11 (low) HULLS picker draws a cursor from `hull_menu_index`, separate from
+    the ACTIVE frame.
+  - F12 (low) `hud.toast_y()` moves the toast above the logo (34) on menu/hangar
+    screens and keeps it below the run track/boss bars in gameplay.
+  - Windowed re-check of F9–F12 owed (F9 OC×N tag, F12 shop toast, F10 mid-run H,
+    F11 HULLS cursor).
+  Open longer items: G4 full 3-D conversion (parked), deferred v2 ideas.
 - **Owed to the user (needs eyes/ears, not code):**
   1. N1(b) region-0 score A/B listen (installed; old handmade track archived).
   2. ~~One windowed visual pass~~ **DONE 2026-12-15 — user signed off** (parry window,
@@ -781,9 +1411,15 @@ Next build work: **N7 enemy AI (Phase C last item)** — N6 v1 shipped same day.
   3. Windowed look at the new **#12 level-up choice card** (layout, readability,
      selected-card highlight, select + pick feel), the #24 ARSENAL row/title hint/
      OC×N tag, and the #18 set pieces (banners, violet warp flash, vault drops).
+     2026-12-17 (`D2W`): ARSENAL row, title hint and purchase toast checked
+     live; the in-run OC×N tag was not seen because of F9 (now fixed headless:
+     title NEW GAME arms + spends the token; windowed look still owed).
   4. Real-controller test of the **#3+#6 gamepad** map in a window (menus, fire
      charge/release, shield, stick move, capture page); headless only injects
-     pad events, so no physical pad was exercised.
+     pad events, so no physical pad was exercised. 2026-12-17 (`D2W`): GAMEPAD
+     profile + CONTROLS pad map + simulated pad RB/START/B worked; pad A hop
+     needs a REAL controller (injected pad events are not a connected pad for
+     polled input).
   5. ~~Windowed look at the **#16** NG+ boss affix tag~~ DONE via MCP
      (2026-12-16): NG+2 run, boss fired -> banner `SOLSTICE [HASTE]
      APPROACHING` + boss bar `SOLSTICE [HASTE]` both looked right.
@@ -795,6 +1431,15 @@ Next build work: **N7 enemy AI (Phase C last item)** — N6 v1 shipped same day.
      keycap glyphs, HINTS re-read screen (READ / NOT MET YET rows). In-flight
      slide/fade feel and the 2-wipe re-trigger popup were headless-checked
      only; glance at them on the next play session.
+  8. ~~Windowed re-check of the **D2 fixes F1–F8**~~ DONE via MCP (2026-12-17):
+     `D2W` — F1 AEGIS 3 pips + 2 overshield hexes, F2 settings 13-row
+     layout/footer/desc, F4 pause footer `ESC / P / START resume`, F5
+     `F11` in pause/CONTROLS, F6 no ghost HUD in title WEAPONS/UPGRADES after a
+     run, F8 charge wind-up + launch (clean rings, no column). `D2W3` — F3 boss
+     top bar (`SOLSTICE` bar, BOSS charge row hidden, no overlap), F7 fuel cell
+     toast readable on the black wormhole screen, CHALLENGE RULES screen (5
+     rows, OFF/ON, active summary, footer) all OK live. F9–F12 fixes were
+     headless only (`D2W2`) - a windowed glance is still owed.
 - **Backlog after that (user's pick):** deferred v2s (per-hull stats, N2
   feeding trigger, N3 crystal/ion skies, N4 texture families); D2 playtest
   sign-off. G4 full 3-D conversion parked.
@@ -841,8 +1486,8 @@ Next build work: **N7 enemy AI (Phase C last item)** — N6 v1 shipped same day.
 - One suite: `Godot_v4.7.2-stable_win64_console.exe --headless --path . -s tests/_test_X.gd`
   (`run_test.bat <name>` also runs a suite but windowed, and defaults to a capture script).
 - Full sweep: `py tools/sweep.py` (per-suite timeout default 180 s + one summary
-  line; `--timeout N`, name filter, `--list`); 77 suites + `_test_driver` probe
-  (78 files), ~3 min total. Capture-script registry: `docs/CAPTURE_HARNESSES.md`.
+  line; `--timeout N`, name filter, `--list`); 92 suites + `_test_driver` probe
+  (93 files), ~3 min total. Capture-script registry: `docs/CAPTURE_HARNESSES.md`.
   Note: Python is available as `py`, NOT as `python` on this machine.
 - **Sweep script rules (learned the hard way, 2026-12-14):** always pass `--headless` AND
   skip `tests/_test_driver.gd` (a probe with no pass/fail checks). Non-headless runs open

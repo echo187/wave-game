@@ -40,6 +40,39 @@ var weapon_id := ""    # the weapon this boss drops (data-only hookup, R5b)
 var affixes: Array = []   # #16: NG+ affix ids (keys of Game.BOSS_AFFIXES)
 
 const DEATH_FRAMES := 60
+# N2 v2 (ROADMAP §3b): demoted-boss signature "tell" phase. A fallen champion
+# enters a short telegraphed pause before its first pattern; the ceremony and
+# gold rings live in main, the state machine pause lives here.
+const FALLEN_TELL_DUR := 1.2
+const TELL_STEP := 1.0 / 60.0
+var tell_left := 0.0        # seconds left in the tell (0 = not telling)
+var _tell_from_enter := false   # true: spawned in "enter", slide in during tell
+
+func begin_fallen_tell(dur: float = FALLEN_TELL_DUR) -> void:
+	# Only slide in when still at the right-edge spawn point; an explicitly
+	# placed champion (tests / set-pieces / saved at.x) holds its position.
+	_tell_from_enter = state == "enter" and position.x > float(Game.WIDTH) * enter_stop
+	state = "tell"
+	tell_left = maxf(dur, 0.0)
+	if tell_left <= 0.0:
+		_tell_from_enter = false
+		state = "fight"
+		attack_timer = maxi(attack_timer, 1)
+
+func is_tell_phase() -> bool:
+	return tell_left > 0.0 or state == "tell"
+
+# 1.0 at tell start -> 0.0 at tell end; 0 when not telling.
+func tell_frac() -> float:
+	if tell_left <= 0.0:
+		return 0.0
+	return clampf(tell_left / maxf(FALLEN_TELL_DUR, 0.001), 0.0, 1.0)
+
+# Visual read for the ceremony: a ring that closes in as the tell completes.
+func tell_ring_radius() -> float:
+	if tell_left <= 0.0:
+		return 0.0
+	return 24.0 + 56.0 * (1.0 - tell_frac())
 
 # --- per-boss identity knobs (defaults = Solstice; set in subclass _init) ---
 var proxy_kind := "boss"      # world3d registration kind (sigil rig + cage)
@@ -166,6 +199,26 @@ func _fx_flash(amt: float) -> void:
 		g.boss_flash(amt)
 
 func update(target: Vector2) -> void:
+	# N2 v2: the fallen-champion tell pauses movement and attacks. A champion
+	# spawned in "enter" slides in during the tell so it still reaches its post.
+	if tell_left > 0.0:
+		tell_left = maxf(0.0, tell_left - TELL_STEP)
+		if tell_left <= 0.000001:
+			tell_left = 0.0
+		if _tell_from_enter:
+			var stop_x := float(Game.WIDTH) * enter_stop
+			var start_x := float(Game.WIDTH) + enter_x_off
+			var spd := maxf(0.5, absf(start_x - stop_x) / maxf(FALLEN_TELL_DUR * 60.0, 1.0))
+			position.x = move_toward(position.x, stop_x, spd)
+		if tell_left <= 0.0:
+			_tell_from_enter = false
+			state = "fight"
+			attack_timer = maxi(attack_timer, 1)
+		return
+	if state == "tell":
+		state = "fight"
+		attack_timer = maxi(attack_timer, 1)
+		return
 	match state:
 		"enter":
 			position.x -= 2.5

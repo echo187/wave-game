@@ -8,6 +8,7 @@ uniform float samples   : hint_range(3.0, 14.0) = 7.0;  // radial blur tap count
 uniform float desat     : hint_range(0.0, 1.0)  = 0.82; // how hard the colour is pulled out
 uniform vec2  center    = vec2(0.5, 0.5);
 uniform float ca        : hint_range(0.0, 0.03) = 0.0;    // chromatic aberration: radial R/B channel split (UV units)
+uniform float chroma    : hint_range(0.0, 0.03) = 0.0;    // #29: boss-phase chromatic kick (outside bullet-time)
 
 void fragment() {
 	float I = clamp(intensity, 0.0, 1.0);
@@ -39,6 +40,15 @@ void fragment() {
 		col = (wsum > 0.0) ? acc / wsum : texture(TEXTURE, SCREEN_UV).rgb;
 	} else {
 		col = texture(TEXTURE, SCREEN_UV).rgb;
+	}
+
+	// #29: boss-phase chromatic kick - RGB split at the screen edges even when
+	// bullet-time is off (R outward, B inward, G fixed).
+	if (chroma > 0.0001 && !(I > 0.002 && radial > 0.0)) {
+		vec2 cdir = SCREEN_UV - vec2(0.5);
+		col.r = texture(TEXTURE, SCREEN_UV + cdir * chroma).r;
+		col.g = texture(TEXTURE, SCREEN_UV).g;
+		col.b = texture(TEXTURE, SCREEN_UV - cdir * chroma).b;
 	}
 
 	// --- luminance ---

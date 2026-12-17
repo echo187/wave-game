@@ -92,7 +92,7 @@ func run_checks() -> void:
 	check("burst card has color", G.LEVEL_BUFFS["burst"].has("color"), true)
 	check("charge_mod card has name", str(G.LEVEL_BUFFS["charge_mod"].get("name", "")), "CHARGE MOD")
 	check("charge_mod card has desc", str(G.LEVEL_BUFFS["charge_mod"].get("desc", "")) != "", true)
-	check("pool has 8 buffs", G.LEVEL_BUFFS.size(), 8)
+	check("pool has 9 buffs", G.LEVEL_BUFFS.size(), 9)
 
 	# --- BURST MOD logic -----------------------------------------------------
 	var p = P.new()

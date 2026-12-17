@@ -89,6 +89,17 @@ func bias_for(idx: int) -> Dictionary:
 func bias_tag(idx: int = -1) -> String:
 	return str(REGION_BIAS[clampi(idx if idx >= 0 else region_idx, 0, REGION_BIAS.size() - 1)]["tag"])
 
+# S2 #28: wormhole background tint for a region (2-D fallback helper, kept in
+# sync with world3d.warp_bg_tint). warp 0 -> WHITE (neutral), warp 1 -> the
+# region's secondary colour warmed toward white. Clamped.
+func warp_tint(idx: int, warp_amt: float) -> Color:
+	var k := clampf(warp_amt, 0.0, 1.0)
+	if k <= 0.0:
+		return Color.WHITE
+	var ii := maxi(idx, 0) % REGIONS.size()
+	var cb: Color = REGIONS[ii]["col_b"]
+	return Color.WHITE.lerp(cb.lerp(Color.WHITE, 0.25), k * 0.6)
+
 # instant = snap (menu / load / new run); otherwise crossfade over FADE_TIME.
 func set_region(idx: int, instant: bool = false) -> void:
 	idx = clampi(idx, 0, REGIONS.size() - 1)

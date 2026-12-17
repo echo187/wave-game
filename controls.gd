@@ -473,6 +473,9 @@ const KEY_NAMES := {
 	KEY_UP: "\u2191", KEY_DOWN: "\u2193", KEY_LEFT: "\u2190", KEY_RIGHT: "\u2192",
 	KEY_QUOTELEFT: "'", KEY_MINUS: "-", KEY_PERIOD: ".", KEY_SLASH: "/",
 	KEY_SEMICOLON: ";", KEY_COMMA: ",",
+	# D2 F5: function keys (F11 FULLSCREEN used to show as raw "KEY 4194342")
+	KEY_F1: "F1", KEY_F2: "F2", KEY_F3: "F3", KEY_F4: "F4", KEY_F5: "F5", KEY_F6: "F6",
+	KEY_F7: "F7", KEY_F8: "F8", KEY_F9: "F9", KEY_F10: "F10", KEY_F11: "F11", KEY_F12: "F12",
 }
 
 # --- persistence: user://keybinds.json ----------------------------------------

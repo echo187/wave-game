@@ -4,19 +4,22 @@ extends Node
 #
 # Save model: the game always starts FRESH (0 essence, 0 upgrades). A save slot
 # is a full game - essence + upgrade ranks + run progress (level/score/position).
-# You SAVE a run to a slot and LOAD it back. NEW GAME resets to zero; REFUND
-# returns spent essence so you can reallocate it. An autosave is kept as a
-# safety net (the last state, restored as a fresh respawn).
+# You SAVE a run to a slot and LOAD it back. Title NEW GAME starts a new run with
+# the current profile (D2 F9: title HANGAR purchases carry over); the pause menu's
+# NEW GAME resets to zero; REFUND returns spent essence so you can reallocate it.
+# An autosave is kept as a safety net (the last state, restored as a fresh respawn).
 
 const SLOT_COUNT := 3
 
 # Ordered catalog. id/name/desc/max/base. Cost of the next rank = base * (rank+1)^2
-# (R4 rebalance 2026-12-10: squared curve + bases ~x1.5 -> full catalog ~17.2k).
+# (R4 rebalance 2026-12-10: squared curve + bases ~x1.5 -> full catalog ~17.2k;
+# #9 RECOVERY row adds 840 -> ~18.1k; #20 LODESTONE row adds 700 -> ~18.8k).
 # ext_from/ext_level: ranks at/after ext_from are gated on Meta.best_level (the
 # deepest player level ever saved) - long-term sinks for deep runs.
 const UPGRADES := [
 	{"id": "hull",       "name": "HULL PLATING", "desc": "+1 max shield",          "max": 5, "base": 45, "ext_from": 3, "ext_level": 6},
 	{"id": "reactor",    "name": "REACTOR",      "desc": "+25 max stamina",        "max": 4, "base": 45},
+	{"id": "stamina_regen","name": "RECOVERY",    "desc": "+25% stamina regen",     "max": 3, "base": 60},
 	{"id": "overcharge", "name": "OVERCHARGE",   "desc": "+1 starting weapon lvl", "max": 2, "base": 135},
 	{"id": "damage",     "name": "DAMAGE CORE",  "desc": "+12% bullet damage",     "max": 6, "base": 50, "ext_from": 4, "ext_level": 9},
 	{"id": "secondwind", "name": "VITALITY",     "desc": "+1 life",                "max": 3, "base": 200},
@@ -27,6 +30,8 @@ const UPGRADES := [
 	{"id": "continuum",  "name": "CONTINUUM",    "desc": "+1 continue",            "max": 2, "base": 180},
 	{"id": "gravity",    "name": "GRAVITY WELL", "desc": "drops drift to you",     "max": 2, "base": 80},
 	{"id": "harvest",    "name": "HARVEST",      "desc": "+15% enemy drop chance", "max": 3, "base": 60},
+	{"id": "lodestone",  "name": "LODESTONE",    "desc": "+25% shard pickup radius", "max": 3, "base": 50},
+	{"id": "graviton",   "name": "GRAVITON LENS","desc": "+10% singularity radius", "max": 3, "base": 60},
 ]
 
 var essence := 0
@@ -44,9 +49,10 @@ var fuel_ranks := {}  # R5b: wid -> packs bought; scales pack size + price
 # as a grabbable "pow" drop just ahead of the spawn point. Deliberately pricey.
 var nuke_stock := 0
 var ship_hull := "sierpinski"  # N9: chosen fractal frame (an id from Game.SHIP_HULLS)
+var hole_pull_mult := 1.0  # #36: GRAVITON LENS singularity pull-radius scale
 const NUKE_MAX := 3
 # One-shot tutorial cards already shown this profile (ids from main.TUT_CARDS).
-# Deliberately per-save: a fresh NEW GAME gets its hints back.
+# Deliberately per-save: a fresh profile (launch or pause NEW GAME) gets its hints back.
 var tut_seen := {}
 const NUKE_PRICE := 400
 
@@ -68,6 +74,148 @@ func buy_overclock_token() -> bool:
 		return false
 	essence -= OVERCLOCK_TOKEN_PRICE
 	overclock_tokens += 1
+	return true
+
+# --- #22 (2026-12-16): rotating shop stock / sale rows -------------------------
+# Every rotation picks SALE_COUNT catalog upgrades and puts them on sale for
+# SALE_DISCOUNT_PCT off. The offer set is a pure deterministic function of the
+# rotation id, so every screen and save sees the same deals. A reroll costs
+# SHOP_REROLL_PRICE essence and advances the rotation.
+const SALE_COUNT := 3
+const SALE_DISCOUNT_PCT := 25
+const SHOP_REROLL_PRICE := 40
+const SHOP_ROTATION_MAX := 99999
+var shop_rotation := 0
+
+func rotation_offers(rot: int = -1) -> Array:
+	var r: int = shop_rotation if rot < 0 else rot
+	var n: int = UPGRADES.size()
+	var want: int = mini(SALE_COUNT, n)
+	var out: Array = []
+	if want <= 0:
+		return out
+	var state: int = (absi(r) * 104729 + 17) & 0x7fffffff
+	var guard := 0
+	while out.size() < want and guard < 64:
+		guard += 1
+		state = (state * 1103515245 + 12345) & 0x7fffffff
+		var idx: int = (state >> 8) % n
+		var id: String = str(UPGRADES[idx]["id"])
+		if not out.has(id):
+			out.append(id)
+	if out.size() < want:
+		for u in UPGRADES:
+			var id2: String = str(u["id"])
+			if not out.has(id2):
+				out.append(id2)
+				if out.size() >= want:
+					break
+	return out
+
+func rotation_has(id: String, rot: int = -1) -> bool:
+	return rotation_offers(rot).has(id)
+
+func sale_price(id: String) -> int:
+	var base := cost_of(id)
+	if base <= 0 or not rotation_has(id):
+		return base
+	return maxi(1, (base * (100 - SALE_DISCOUNT_PCT) + 99) / 100)
+
+func can_buy_shop(id: String) -> bool:
+	if rank_of(id) >= max_of(id):
+		return false
+	if is_gated(id):
+		return false
+	return essence >= sale_price(id)
+
+func buy_shop(id: String) -> bool:
+	if not can_buy_shop(id):
+		return false
+	essence = maxi(0, essence - sale_price(id))
+	ranks[id] = rank_of(id) + 1
+	return true
+
+func reroll_shop() -> bool:
+	if essence < SHOP_REROLL_PRICE:
+		return false
+	essence -= SHOP_REROLL_PRICE
+	shop_rotation = (shop_rotation + 1) % (SHOP_ROTATION_MAX + 1)
+	return true
+
+# --- #22 (2026-12-16): build slot-locker ---------------------------------------
+# Three saved loadouts (favorite builds) per profile. Each slot stores up to
+# BUILD_MAX_MODS mod ids ("" = empty). Rides the save with junk discipline.
+const BUILD_SLOTS := 3
+const BUILD_MAX_MODS := 4
+var builds: Array = []
+
+func _ensure_builds() -> void:
+	if typeof(builds) != TYPE_ARRAY:
+		builds = []
+	while builds.size() < BUILD_SLOTS:
+		builds.append([])
+	if builds.size() > BUILD_SLOTS:
+		builds = builds.slice(0, BUILD_SLOTS)
+
+func _norm_build(loadout) -> Array:
+	var out: Array = []
+	if typeof(loadout) != TYPE_ARRAY:
+		return out
+	for i in mini(loadout.size(), BUILD_MAX_MODS):
+		var m = loadout[i]
+		if typeof(m) == TYPE_STRING and Game.MOD_NAME.has(str(m)):
+			out.append(str(m))
+		else:
+			out.append("")
+	return out
+
+func build_slot(i: int) -> Array:
+	_ensure_builds()
+	if i < 0 or i >= BUILD_SLOTS:
+		return []
+	var b = builds[i]
+	if typeof(b) != TYPE_ARRAY:
+		return []
+	return b.duplicate()
+
+func build_slot_filled(i: int) -> bool:
+	for m in build_slot(i):
+		if str(m) != "" and Game.MOD_NAME.has(str(m)):
+			return true
+	return false
+
+func save_build(i: int, loadout) -> bool:
+	_ensure_builds()
+	if i < 0 or i >= BUILD_SLOTS:
+		return false
+	var norm := _norm_build(loadout)
+	var any := false
+	for m in norm:
+		if str(m) != "":
+			any = true
+	if not any:
+		return false
+	while norm.size() < BUILD_MAX_MODS:
+		norm.append("")
+	builds[i] = norm
+	return true
+
+func apply_build(i: int, p) -> bool:
+	_ensure_builds()
+	if p == null or i < 0 or i >= BUILD_SLOTS:
+		return false
+	var slot := build_slot(i)
+	if slot.is_empty() or not build_slot_filled(i):
+		return false
+	var n: int = int(p.equip_slots()) if p.has_method("equip_slots") else 3
+	var unlocked: Array = Game.unlocked_mods(int(p.level))
+	while p.loadout.size() < n:
+		p.loadout.append("")
+	for k in n:
+		var m: String = str(slot[k]) if k < slot.size() else ""
+		if m != "" and not unlocked.has(m):
+			m = ""
+		p.loadout[k] = m
 	return true
 var weapon_up := {}  # R5c: wid -> {"power": rank, "charge": rank} (bought with cells)
 var continues_bought := 0  # R4: essence-bought continues this run (scales the price)
@@ -187,7 +335,10 @@ func new_game() -> void:
 	fuel_ranks = {}
 	nuke_stock = 0
 	overclock_tokens = 0
+	shop_rotation = 0  # #22: fresh profile starts on rotation 0
+	builds = [[], [], []]  # #22: empty build locker
 	ship_hull = "sierpinski"  # N9: a brand-new profile flies the default frame
+	hole_pull_mult = 1.0  # #36: no ranks = base singularity radius
 	tut_seen = {}
 	weapon_up = {}
 	continues_bought = 0
@@ -390,6 +541,8 @@ func _capture(game) -> Dictionary:
 		"fuel_ranks": fuel_ranks,
 		"nuke_stock": nuke_stock,
 		"overclock_tokens": overclock_tokens,  # #24
+		"shop_rotation": shop_rotation,  # #22 rotating sale stock
+		"builds": builds,  # #22 build slot-locker
 		"ship_hull": ship_hull,  # N9
 		"tut_seen": tut_seen,
 		"weapon_up": weapon_up,
@@ -628,6 +781,25 @@ func _apply(parsed: Dictionary, game) -> void:
 		overclock_tokens = clampi(int(ock), 0, OVERCLOCK_TOKENS_MAX)
 	else:
 		overclock_tokens = 0
+	# #22: shop rotation + build locker ride the save, junk-tolerant
+	var sr = parsed.get("shop_rotation", 0)
+	if typeof(sr) == TYPE_INT or typeof(sr) == TYPE_FLOAT:
+		shop_rotation = clampi(int(sr), 0, SHOP_ROTATION_MAX)
+	else:
+		shop_rotation = 0
+	var raw_b = parsed.get("builds", [])
+	var clean_b: Array = []
+	if typeof(raw_b) == TYPE_ARRAY:
+		for bi in mini(raw_b.size(), BUILD_SLOTS):
+			var ent = raw_b[bi]
+			var cb: Array = []
+			if typeof(ent) == TYPE_ARRAY:
+				cb = _norm_build(ent)
+				while cb.size() < BUILD_MAX_MODS:
+					cb.append("")
+			clean_b.append(cb)
+	builds = clean_b
+	_ensure_builds()
 	# Tutorial seen-list rides the save the same way (junk-tolerant)
 	var ts = parsed.get("tut_seen", {})
 	tut_seen = ts if ts is Dictionary else {}
@@ -767,6 +939,7 @@ func diagnose_save(path: String) -> Array:
 		"run_buffs": true, "weapon_mastery": true, "xp": true, "xp_to_next": true, "unlocked_weapons": true,
 		"equipped_weapon": true, "fuel": true, "fuel_ranks": true, "nuke_stock": true,
 		"overclock_tokens": true, "ship_hull": true, "tut_seen": true, "weapon_up": true,
+		"shop_rotation": true, "builds": true,
 		"continues_bought": true, "ng_plus": true, "best_level": true,
 		"timestamp": true, "ver": true}
 	for k in p:
@@ -787,6 +960,26 @@ func diagnose_save(path: String) -> Array:
 		out.append("NUKE_STOCK OUT OF RANGE")
 	if p.has("overclock_tokens") and not (_is_num(p["overclock_tokens"]) and int(p["overclock_tokens"]) >= 0 and int(p["overclock_tokens"]) <= OVERCLOCK_TOKENS_MAX):
 		out.append("OVERCLOCK_TOKENS OUT OF RANGE")
+	if p.has("shop_rotation") and not (_is_num(p["shop_rotation"]) and int(p["shop_rotation"]) >= 0 and int(p["shop_rotation"]) <= SHOP_ROTATION_MAX):
+		out.append("SHOP_ROTATION OUT OF RANGE")
+	if p.has("builds"):
+		var bd = p["builds"]
+		if typeof(bd) != TYPE_ARRAY:
+			out.append("BUILDS IS NOT A LIST")
+		else:
+			var bad_b := 0
+			for ent in bd:
+				if typeof(ent) != TYPE_ARRAY:
+					bad_b += 1
+					continue
+				if ent.size() > BUILD_MAX_MODS:
+					bad_b += 1
+				for m in ent:
+					if typeof(m) != TYPE_STRING or (str(m) != "" and not Game.MOD_NAME.has(str(m))):
+						bad_b += 1
+						break
+			if bad_b > 0:
+				out.append("BUILDS: %d BAD ENTRIES" % bad_b)
 	if p.has("ng_plus") and not (_is_num(p["ng_plus"]) and int(p["ng_plus"]) >= 0 and int(p["ng_plus"]) <= Game.NG_MAX):
 		out.append("NG_PLUS OUT OF RANGE")
 	if p.has("ship_hull") and not (typeof(p["ship_hull"]) == TYPE_STRING and Game.hull_valid(str(p["ship_hull"]))):
@@ -970,8 +1163,10 @@ func recompute(p) -> void:
 	# R1/F1: dual shields, both capped. AEGIS (always-on pips) base 3; the
 	# DEFLECTOR (hold-RMB front arc) base 6. Only HULL PLATING grows them —
 	# the old +(level-1) term is gone (F1: ~19 aegis pips by LV14).
-	p.shield_max = 3 + int(round(rank_of("hull") * lf))
-	p.proj_max = 6 + int(round(rank_of("hull") * lf))
+	# N9 v2: the chosen hull frame contributes a shield trait (THORN -1).
+	var hb: int = int(p.hull_shield_bonus()) if p.has_method("hull_shield_bonus") else 0
+	p.shield_max = maxi(1, 3 + int(round(rank_of("hull") * lf)) + hb)
+	p.proj_max = maxi(2, 6 + int(round(rank_of("hull") * lf)) + hb)
 	# T1: loadout tradeoffs that change stat ceilings (glass/heavy)
 	if p.has_mod("glass"):
 		p.shield_max = maxi(1, p.shield_max - 1)
@@ -979,12 +1174,21 @@ func recompute(p) -> void:
 	if p.has_mod("heavy"):
 		p.shield_max += 2
 		p.proj_max += 2
+	# #13: FORTRESS synergy (2+ DEFENSE-tagged mods) adds +1 max shield
+	if Game.synergy_active(p.loadout, "fortress"):
+		p.shield_max += Game.SYNERGY_SHIELD_BONUS
 	p.proj_hp = minf(p.proj_hp, p.proj_max)   # proj_hp is FLOAT: mini() would truncate it
 	p.stamina_max = 100.0 + 10.0 * (p.level - 1) + 25.0 * rank_of("reactor") * lf
+	# #9: RECOVERY meta rank scales the post-boost stamina regen rate (+25%/rank)
+	p.stamina_regen = p.STAMINA_REGEN_BASE * (1.0 + 0.25 * rank_of("stamina_regen"))
 	p.weapon_level = 1 + rank_of("overcharge") + p.weapon_powerup
 	p.damage_mult = 1.0 + 0.12 * rank_of("damage") * lf
 	# time dilation (chrono) meter + rates (R2/D2: 180 pool, 20/s drain = ~9s full bar)
 	p.chrono_max = 180.0 + 25.0 * rank_of("chrono_core")
+	# #20: LODESTONE meta rank widens the shard pickup radius (+25%/rank)
+	p.shard_pickup_mult = 1.0 + 0.25 * rank_of("lodestone")
+	# #36: GRAVITON LENS meta rank widens the singularity pull radius (+10%/rank)
+	hole_pull_mult = 1.0 + 0.10 * rank_of("graviton")
 	p.chrono_recharge = 16.0 * (1.0 + 0.30 * rank_of("chrono_flow"))
 	p.chrono_drain = 20.0 * (1.0 - 0.15 * rank_of("chrono_drag"))
 	# T1: chronovore widens the meter but slows its recovery
@@ -997,14 +1201,16 @@ func recompute(p) -> void:
 	p.shield_max += int(p.run_buffs.get("aegis", 0))
 	p.stamina_max += 20.0 * float(p.run_buffs.get("stamina", 0))
 	p.chrono_max += 25.0 * float(p.run_buffs.get("chrono", 0))
+	p.shield_max = maxi(1, p.shield_max)
+	p.proj_max = maxi(2, p.proj_max)
 
 # Run start: reset pickup counters, apply stats, full heal, set revives.
 func apply_to_player(p) -> void:
 	p.weapon_powerup = 0
+	p.hull = ship_hull  # N9 v2: set BEFORE recompute so hull shield trait applies
 	recompute(p)
 	p.shield_hp = p.shield_max
 	p.proj_hp = p.proj_max   # R1: run starts with a full deflector too
 	p.stamina = p.stamina_max
 	p.chrono = p.chrono_max  # start the run with a full chrono meter
 	p.equipped_weapon = equipped_weapon
-	p.hull = ship_hull  # N9: main also sets this BEFORE add_world (mesh bakes at registration)

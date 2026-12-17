@@ -50,8 +50,8 @@ func update() -> void:
 	scale = Vector2(st.x, st.x)
 	modulate = Color(1.0, 1.0, 1.0, st.y)
 
-func check_collect(p: Vector2) -> bool:
-	if p.distance_to(position) < 32.0:
+func check_collect(p: Vector2, radius: float = 32.0) -> bool:
+	if p.distance_to(position) < radius:
 		active = false
 		return true
 	return false

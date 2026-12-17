@@ -5,6 +5,7 @@ var game
 var high_score := 0  # best ever saved (save slots + autosave), never persisted on its own
 var new_record := false
 var vignette_tex: ImageTexture
+var damage_vignette_tex: ImageTexture   # #29: red edge pulse after damage
 var scan_tex: ImageTexture
 var bt_mat: ShaderMaterial
 var bt_time := 0.0
@@ -103,6 +104,7 @@ func _make_vignette() -> void:
 	var w := 160
 	var h := 128
 	var img := Image.create_empty(w, h, false, Image.FORMAT_RGBA8)
+	var img_dmg := Image.create_empty(w, h, false, Image.FORMAT_RGBA8)
 	var cx := (w - 1) / 2.0
 	var cy := (h - 1) / 2.0
 	var maxd := sqrt(cx * cx + cy * cy)
@@ -115,7 +117,9 @@ func _make_vignette() -> void:
 			var v := clampf((d - inner) / (1.0 - inner), 0.0, 1.0)
 			v = v * v
 			img.set_pixel(x, y, Color(0.0, 0.0, 0.05, v * 0.62))
+			img_dmg.set_pixel(x, y, Color(1.0, 0.12, 0.08, v * 0.72))
 	vignette_tex = ImageTexture.create_from_image(img)
+	damage_vignette_tex = ImageTexture.create_from_image(img_dmg)
 
 func _process(delta: float) -> void:
 	bt_time += delta
@@ -184,11 +188,15 @@ func _draw() -> void:
 				# #37: re-read screen for the one-time hint cards
 				_draw_title_bg()
 				_draw_hints()
+			elif game.menu_mode == "challenge":
+				# #24: toggle custom challenge rules
+				_draw_title_bg()
+				_draw_challenge()
 			else:
 				_draw_title_screen()
 		"hangar":
 			# live run behind the bay (dimmed); from the title there is no run
-			if game.player != null:
+			if hangar_shows_game(game.player != null, bool(game.hangar_from_title)):
 				_draw_game()
 			_draw_hangar()
 		"game":
@@ -212,7 +220,7 @@ func _draw() -> void:
 			_draw_game()
 			_draw_levelup_card()
 	# mouse crosshair: the OS cursor is hidden during gameplay, so draw our own
-	if game.state == "game" and game.mouse_seen:
+	if game.state == "game" and game.mouse_seen and not game.minimal_hud:
 		_draw_crosshair()
 	# R6: menu cursor - same motif, drawn whenever a menu screen hides the OS cursor
 	if _menu_state() and game.mouse_seen:
@@ -222,6 +230,10 @@ func _draw() -> void:
 	# vignette over gameplay + hud, under the banner
 	if vignette_tex:
 		draw_texture_rect(vignette_tex, Rect2(0, 0, float(Game.WIDTH), float(Game.HEIGHT)), false)
+	# #29: red damage vignette pulse (after the dark vignette, under banners)
+	if damage_vignette_tex and game.damage_vignette > 0.001:
+		var dva := clampf(game.damage_vignette, 0.0, 1.0)
+		draw_texture_rect(damage_vignette_tex, Rect2(0, 0, float(Game.WIDTH), float(Game.HEIGHT)), false, Color(1.0, 1.0, 1.0, dva))
 	# Wormhole transition sits UNDER the banner/toast/card so the wave
 	# banner reads over the blackout phase (2026-12-14 rework).
 	if game.warp_t > 0.0:
@@ -229,23 +241,30 @@ func _draw() -> void:
 	# banner always on top
 	_draw_banner()
 	# small autosave toast: top of screen, fades out, never a giant banner.
-	# Sits BELOW the run track (ends ~y46) and any boss bars (60 / 86) so it
-	# never covers them: 66 no boss, 82 one boss, 104 duo.
 	if game.toast_t > 0.0:
 		var tf := ThemeDB.fallback_font
 		var tc: Color = game.toast_col
 		tc.a = clampf(game.toast_t / 0.5, 0.0, 1.0)  # fade over the last 0.5s
-		var ty := 66.0
-		if game.boss != null:
-			ty = 82.0
-		if game.boss2 != null:
-			ty = 104.0
-		_center(tf, float(Game.WIDTH) / 2.0, ty, game.toast_text, 13, tc)
+		_center(tf, float(Game.WIDTH) / 2.0, toast_y(), game.toast_text, 13, tc)
 	# one-time tutorial card: over everything
 	if game.tut_show != "":
 		_draw_tut_card(ThemeDB.fallback_font)
 	# R6: hover-select runs last, against the rects registered this frame
 	_hover_apply()
+
+# D2 F12: toast baseline. Gameplay keeps it BELOW the run track (ends ~y46) and
+# any boss bars (60 / 86) so it never covers them: 66 no boss, 82 one boss,
+# 104 duo. Menu screens (title, hangar, shop, hull picker) draw the big logo
+# at the top centre, so the toast sits in the clear strip ABOVE the logo (34).
+func toast_y() -> float:
+	if game.state == "menu" or game.state == "hangar":
+		return 34.0
+	var ty := 66.0
+	if game.boss != null:
+		ty = 82.0
+	if game.boss2 != null:
+		ty = 104.0
+	return ty
 
 # --- wormhole transition + tutorial card (2026-12-14) --------------------------------
 func _draw_warp(f: Font) -> void:
@@ -597,9 +616,15 @@ func _draw_frame_rect(inset: float, col: Color) -> void:
 	draw_line(r.position, Vector2(r.position.x, r.end.y), col, 8.0)
 	draw_line(Vector2(r.end.x, r.position.y), Vector2(r.end.x, r.end.y), col, 8.0)
 
+# D2 F6: the frozen run HUD only belongs behind the hangar when the hangar was
+# opened from a live run. From the title screen a stale player from the last
+# run must not bleed ghost HUD through the translucent panels.
+func hangar_shows_game(has_player: bool, from_title: bool) -> bool:
+	return has_player and not from_title
+
 func _draw_hangar() -> void:
 	# mid-run overlay: dim the paused game behind the menu
-	if game.state == "hangar" and game.player != null:
+	if game.state == "hangar" and hangar_shows_game(game.player != null, bool(game.hangar_from_title)):
 		_draw_screen_frame()
 		draw_rect(Rect2(0, 0, float(Game.WIDTH), Game.HEIGHT), Color(0.0, 0.0, 0.05, 0.82))
 	match game.menu_mode:
@@ -664,7 +689,7 @@ func _draw_title_screen() -> void:
 	_center(f, cx, 132.0, "A  retro  sacred-geometry  shooter", 16, Color(0.7, 0.75, 1.0))
 	var opts: Array = game.title_options()
 	var labels := {
-		"new_game": ["NEW GAME", "start fresh  -  0 essence, 0 upgrades"],
+		"new_game": ["NEW GAME", "start a new run  -  keeps essence + upgrades"],
 		"load": ["LOAD GAME", "restore a saved run"],
 		"hangar": ["HANGAR", "ship bay: equipment / weapons / upgrades"],
 		"record": ["RECORD", "achievements + lifetime service record"],
@@ -672,9 +697,10 @@ func _draw_title_screen() -> void:
 		"difficulty": ["DIFFICULTY", "cycle: easy / normal / hard"],
 		"mode": ["MODE", "cycle: standard / hyper"],
 		"overclock": ["OVERCLOCK", "hyper only: push the speed further"],
+		"challenge": ["CHALLENGE RULES", "toggle optional run modifiers"],
 		"settings": ["SETTINGS", "graphics: bloom / nebulae / shake / particles / fps"],
 	}
-	_draw_option_rows(opts, labels, 214.0, 42.0, "main")   # #37: 9 rows incl. HINT CARDS
+	_draw_option_rows(opts, labels, 200.0, 38.0, "main")   # #24: 10 rows incl. CHALLENGE RULES
 	var c := Color(1.0, 1.0, 1.0)
 	c.a = pulse
 	_center(f, cx, 592.0, "%s/%s  select      %s  confirm" % [Controls.key_label("move_up"), Controls.key_label("move_down"), Controls.key_label("confirm")], 18, c)
@@ -711,6 +737,9 @@ func _draw_option_rows(opts: Array, labels: Dictionary, y0: float, row_h: float,
 			desc = ("ON" if Game.overclock else "OFF") + ("  \u00b7  hyper" if Game.mode == "hyper" else "  \u00b7  standard")
 			if Meta.overclock_tokens > 0:
 				desc += "  \u00b7  %d token%s next run" % [Meta.overclock_tokens, "" if Meta.overclock_tokens == 1 else "s"]
+		elif opt == "challenge":
+			var cn: int = Game.challenge_count()
+			desc = "no rules active" if cn <= 0 else "%d active: %s" % [cn, Game.challenge_summary()]
 		elif opt == "settings":
 			desc = "bloom %s  \u00b7  nebulae %s  \u00b7  shake %s  \u00b7  particles %s  \u00b7  %s  \u00b7  fullscreen %s" % [
 				("on" if game.set_bloom else "off"),
@@ -781,6 +810,46 @@ func _draw_hints() -> void:
 	var hc := Color(1.0, 1.0, 1.0)
 	hc.a = pulse
 	_center(f, cx, 640.0, "%s/%s  select      %s / ESC  back" % [Controls.key_label("move_up"), Controls.key_label("move_down"), Controls.key_label("confirm")], 16, hc)
+
+# #24: CHALLENGE RULES screen (title -> CHALLENGE RULES). Each row is one
+# optional run rule: UP/DOWN selects, CONFIRM toggles ON/OFF, ESC leaves.
+# Every active rule pays bonus essence (Game.challenge_essence_bonus).
+func _draw_challenge() -> void:
+	var f := ThemeDB.fallback_font
+	var w := float(Game.WIDTH)
+	var cx := w / 2.0
+	var pulse := 0.6 + 0.4 * sin(Time.get_ticks_msec() * 0.003)
+	var tc := Color(1.0, 1.0, 1.0)
+	tc.a = pulse
+	_center(f, cx, 76.0, "C H A L L E N G E   R U L E S", 34, tc)
+	var bonus_pct := int(round(Game.CHALLENGE_ESSENCE_BONUS * 100.0))
+	var n_act: int = Game.challenge_count()
+	_center(f, cx, 106.0, "optional run modifiers  -  each active rule pays +%d%% essence" % bonus_pct, 14, Color(0.7, 0.75, 1.0))
+	var rules: Array = Game.CHALLENGE_RULES
+	var y0 := 142.0
+	var row_h := 78.0
+	for i in rules.size():
+		var r: Dictionary = rules[i]
+		var id: String = str(r["id"])
+		var on: bool = Game.challenge_active(id)
+		var sel: bool = i == int(game.challenge_index)
+		var rect := Rect2(200.0, y0 + float(i) * row_h, w - 400.0, row_h - 10.0)
+		_hot_add(rect, {"list": "challenge", "index": i})
+		if sel:
+			draw_rect(rect, Color(0.0, 0.0, 0.09, 0.55))
+			_diamond(188.0, rect.position.y + 26.0, 5.0, Color(0.0, 1.0, 1.0))
+		var col: Color = r.get("color", Color(0.8, 0.9, 1.0))
+		var ncol: Color = col if on else Color(0.78, 0.84, 1.0)
+		draw_string(f, Vector2(222.0, rect.position.y + 26.0), str(r["name"]), HORIZONTAL_ALIGNMENT_LEFT, 420, 19, ncol)
+		_right(f, rect.end.x - 16.0, rect.position.y + 26.0, "ON" if on else "OFF", 13, Color(0.4, 0.95, 0.6) if on else Color(0.5, 0.55, 0.68))
+		draw_string(f, Vector2(222.0, rect.position.y + 48.0), str(r["desc"]), HORIZONTAL_ALIGNMENT_LEFT, w - 480.0, 12, Color(0.62, 0.7, 0.85))
+		if on:
+			draw_rect(Rect2(rect.position.x, rect.position.y, 4.0, rect.size.y), col)
+	var sum_txt: String = "NO RULES ACTIVE" if n_act == 0 else "%d ACTIVE: %s   +%d%% ESSENCE" % [n_act, Game.challenge_summary(), n_act * bonus_pct]
+	_center(f, cx, 566.0, sum_txt, 14, Color(1.0, 0.85, 0.35) if n_act > 0 else Color(0.6, 0.66, 0.78))
+	var hc := Color(1.0, 1.0, 1.0)
+	hc.a = pulse
+	_center(f, cx, 640.0, "%s/%s  select      %s  toggle      ESC  back" % [Controls.key_label("move_up"), Controls.key_label("move_down"), Controls.key_label("confirm")], 16, hc)
 
 func _draw_record() -> void:
 	# B8: ACHIEVEMENTS + SERVICE RECORD (title -> RECORD). Read-only; BACK
@@ -860,7 +929,7 @@ func _draw_menu_main() -> void:
 		"resume": ["RESUME RUN", "continue where you left off"],
 		"save": ["SAVE GAME", "store this run in a slot"],
 		"back": ["BACK", "return to the title screen"],
-		"loadout": ["EQUIPMENT", "3 slots  -  cycle the mods on your ship"],
+		"loadout": ["EQUIPMENT", "wire mods - tags trigger synergies (4th slot via MOD CORE)"],
 		"hull": ["HULLS", "choose your ship's fractal frame"],
 		"refund": ["REFUND ALL", "return spent essence to reallocate"],
 		"weapons": ["WEAPONS", "select your blaster"],
@@ -884,33 +953,75 @@ func _draw_menu_loadout() -> void:
 	var cx := float(Game.WIDTH) / 2.0
 	var pulse := 0.6 + 0.4 * sin(Time.get_ticks_msec() * 0.003)
 	_draw_title(f, cx)
-	_center(f, cx, 132.0, "EQUIPMENT  -  three slots wired into the ship", 16, Color(0.7, 0.75, 1.0))
 	var p: Player = game.player
-	var y := 250.0
-	var slot_w := 260.0
-	var total := 3.0 * slot_w + 2.0 * 26.0
+	var n: int = p.equip_slots()   # #13: 3 normally, 4 with a MOD CORE
+	var sub := "EQUIPMENT  -  %d slots wired into the ship" % n
+	if n > 3:
+		sub += "  (MOD CORE active)"
+	_center(f, cx, 132.0, sub, 16, Color(0.7, 0.75, 1.0))
+	var y := 180.0
+	var slot_w := 260.0 if n <= 3 else 206.0
+	var gap := 26.0 if n <= 3 else 16.0
+	var total := float(n) * slot_w + float(n - 1) * gap
 	var x0 := cx - total / 2.0
-	for i in 3:
-		var sx := x0 + float(i) * (slot_w + 26.0)
+	for i in n:
+		var sx := x0 + float(i) * (slot_w + gap)
 		_hot_add(Rect2(sx, y, slot_w, 110.0), {"list": "equip", "index": i})
 		var sel: bool = i == game.equip_index
 		var border := Color(0.3, 1.0, 1.0) if sel else Color(0.3, 0.4, 0.6)
 		draw_rect(Rect2(sx, y, slot_w, 110), border)
 		draw_rect(Rect2(sx + 3, y + 3, slot_w - 6, 104), Color(0.04, 0.07, 0.13, 0.96))
-		_center(f, sx + slot_w / 2.0, y + 26.0, "SLOT %d" % (i + 1), 13, Color(0.5, 0.6, 0.75))
-		var modid: String = p.loadout[i]
+		_center(f, sx + slot_w / 2.0, y + 24.0, "SLOT %d" % (i + 1), 13, Color(0.5, 0.6, 0.75))
+		var modid: String = p.loadout[i] if i < p.loadout.size() else ""
 		var label: String = "EMPTY" if modid == "" else Game.MOD_NAME[modid]
 		var lcol := Color(0.35, 0.45, 0.55) if modid == "" else Color(1, 1, 1)
-		_center(f, sx + slot_w / 2.0, y + 58.0, label, 17, lcol)
+		_center(f, sx + slot_w / 2.0, y + 52.0, label, 17, lcol)
 		if modid != "":
-			_center(f, sx + slot_w / 2.0, y + 86.0, Game.MOD_DESC[modid], 12, Color(0.7, 0.8, 0.9))
-	y += 150.0
+			_center(f, sx + slot_w / 2.0, y + 76.0, Game.MOD_DESC[modid], 11, Color(0.7, 0.8, 0.9))
+			_center(f, sx + slot_w / 2.0, y + 98.0, " / ".join(PackedStringArray(Game.mod_tags(modid))), 10, Color(0.55, 0.75, 0.95))
+	y += 126.0
+	# #13: synergy tags - active bonuses matched by the equipped mods
+	var syns: Array = Game.active_synergies(p.loadout)
+	if syns.is_empty():
+		_center(f, cx, y, "No active synergies - match mod tags to trigger one.", 13, Color(0.5, 0.6, 0.7))
+	else:
+		for s in syns:
+			_center(f, cx, y, "SYNERGY  %s  -  %s" % [str(s["name"]), str(s["desc"])], 14, s["color"])
+			y += 20.0
+	y += 18.0
+	# #22: build slot-locker - 3 saved loadouts (lock / load / select)
+	_center(f, cx, y + 4.0, "BUILD LOCKER  -  %s lock this build  ·  %s load selected build  ·  %s select" % [Controls.key_label("delete"), Controls.key_label("confirm"), Controls.key_label("phase")], 13, Color(0.55, 0.85, 0.95))
+	y += 16.0
+	var bw := 200.0
+	var bgap := 16.0
+	var btotal := float(Meta.BUILD_SLOTS) * bw + float(Meta.BUILD_SLOTS - 1) * bgap
+	var bx0 := cx - btotal / 2.0
+	for i in Meta.BUILD_SLOTS:
+		var bx := bx0 + float(i) * (bw + bgap)
+		_hot_add(Rect2(bx, y, bw, 58.0), {"list": "builds", "index": i})
+		var bsel: bool = i == game.build_index
+		var bborder := Color(0.3, 1.0, 1.0) if bsel else Color(0.3, 0.4, 0.6)
+		draw_rect(Rect2(bx, y, bw, 58.0), bborder)
+		draw_rect(Rect2(bx + 3.0, y + 3.0, bw - 6.0, 52.0), Color(0.04, 0.07, 0.13, 0.96))
+		_center(f, bx + bw / 2.0, y + 16.0, "BUILD %d" % (i + 1), 11, Color(0.5, 0.6, 0.75))
+		var bslot: Array = Meta.build_slot(i)
+		var blabel := "EMPTY"
+		if Meta.build_slot_filled(i):
+			var bnames := []
+			for m in bslot:
+				if str(m) == "":
+					bnames.append("--")
+				else:
+					bnames.append(str(Game.MOD_NAME.get(str(m), str(m))).split(" ")[0])
+			blabel = " / ".join(PackedStringArray(bnames.slice(0, 4)))
+		_center(f, bx + bw / 2.0, y + 38.0, blabel, 11, Color(0.4, 0.5, 0.6) if blabel == "EMPTY" else Color(1, 1, 1))
+	y += 74.0
 	var c := Color(1.0, 1.0, 1.0)
 	c.a = pulse
-	_center(f, cx, y, "%s / %s  select slot      %s / %s  cycle mod" % [Controls.key_label("move_left"), Controls.key_label("move_right"), Controls.key_label("move_up"), Controls.key_label("move_down")], 18, c)
+	_center(f, cx, y, "%s / %s  select slot      %s / %s  cycle mod" % [Controls.key_label("move_left"), Controls.key_label("move_right"), Controls.key_label("move_up"), Controls.key_label("move_down")], 17, c)
+	y += 26.0
+	_center(f, cx, y, "%s / ESC  back" % Controls.key_label("hangar"), 14, Color(0.6, 0.7, 0.85))
 	y += 30.0
-	_center(f, cx, y, "%s / ESC  back" % Controls.key_label("hangar"), 15, Color(0.6, 0.7, 0.85))
-	y += 34.0
 	var unlocked := Game.unlocked_mods(p.level)
 	if unlocked.is_empty():
 		_center(f, cx, y, "Reach higher levels to unlock more mods.", 15, Color(0.5, 0.6, 0.7))
@@ -938,8 +1049,12 @@ func _draw_menu_hull() -> void:
 	for i in Game.SHIP_HULLS.size():
 		var h: Dictionary = Game.SHIP_HULLS[i]
 		var sel: bool = str(h["id"]) == Meta.ship_hull
+		# D2 F11: draw the cursor separately from the equipped ACTIVE frame
+		var cur: bool = i == int(game.hull_menu_index)
 		var ry := y0 + float(i) * row_h
-		var border := Color(0.3, 1.0, 1.0) if sel else Color(0.3, 0.4, 0.6)
+		var border := Color(0.3, 1.0, 1.0) if sel else (Color(1.0, 0.82, 0.35) if cur else Color(0.3, 0.4, 0.6))
+		if cur:
+			_diamond(cx - 260.0 - 16.0, ry + 42.0, 6.0, Color(1.0, 0.85, 0.3))
 		draw_rect(Rect2(cx - 260.0, ry, 520.0, 84.0), border)
 		draw_rect(Rect2(cx - 257.0, ry + 3.0, 514.0, 78.0), Color(0.04, 0.07, 0.13, 0.96))
 		# live 2-D silhouette preview (same primitives the fallback draw uses)
@@ -952,8 +1067,11 @@ func _draw_menu_hull() -> void:
 				Fx3d.stellated(self, pv, 26.0, spin_v, 0.0, spin_v * 0.5, col, 1.2, 0.5)
 			_:
 				Fx3d.sierp(self, pv, 26.0, spin_v, 0.0, 0.47, 0.85, 0.82, 1.2, 0.5, 0.6, 0.11, 2)
-		_center(f, cx + 46.0, ry + 32.0, str(h["name"]), 18, Color(1, 1, 1) if sel else Color(0.7, 0.8, 0.9))
-		_center(f, cx + 46.0, ry + 58.0, str(h["desc"]), 12, Color(0.6, 0.7, 0.85))
+		_center(f, cx + 46.0, ry + 30.0, str(h["name"]), 18, Color(1, 1, 1) if (sel or cur) else Color(0.7, 0.8, 0.9))
+		var hdesc: String = str(h["desc"])
+		_center(f, cx + 46.0, ry + 50.0, hdesc, 12, Color(0.6, 0.7, 0.85))
+		# N9 v2: per-hull stats/traits line
+		_center(f, cx + 46.0, ry + 69.0, Game.hull_trait_summary(str(h["id"])), 11, Color(0.95, 0.82, 0.45))
 		if sel:
 			_center(f, cx + 208.0, ry + 32.0, "ACTIVE", 12, Color(0.3, 1.0, 0.6))
 	var yb := y0 + float(Game.SHIP_HULLS.size()) * row_h + 6.0
@@ -976,6 +1094,9 @@ func _draw_menu_shop() -> void:
 	eg.a = 0.25
 	_center(f, cx, 172.0, "ESSENCE   %d" % Meta.essence, 24, eg)
 	_center(f, cx, 172.0, "ESSENCE   %d" % Meta.essence, 24, Color(0.85, 0.95, 1.0))
+	# #22: rotating stock header — current rotation and sale depth
+	var offers: Array = Meta.rotation_offers()
+	_center(f, cx, 198.0, "ROTATING STOCK  ·  rotation %d  ·  %d SALE ROWS  -%d%%" % [Meta.shop_rotation, offers.size(), Meta.SALE_DISCOUNT_PCT], 12, Color(0.55, 0.95, 0.7))
 	var list := Meta.UPGRADES
 	var forge: Array = game._forge_rows()
 	var row_h := 45.0
@@ -993,7 +1114,7 @@ func _draw_menu_shop() -> void:
 	if not forge.is_empty():
 		fo0 = cur + 40.0
 		cur = fo0 + forge.size() * row_h
-	var arsenal_n := 2  # ARSENAL rows: NUKE + #24 OVERCLOCK TOKEN — always present
+	var arsenal_n := 3  # ARSENAL rows: NUKE + #24 OVERCLOCK TOKEN + #22 REROLL STOCK
 	var nu0 := cur + 40.0
 	var content_bot := nu0 + row_h * arsenal_n + 16.0
 	var view_top := 208.0
@@ -1039,18 +1160,27 @@ func _draw_menu_shop() -> void:
 			_diamond(float(Game.WIDTH) - 160.0, y, 6.0, Color(0.0, 1.0, 1.0))
 		var nc := Color(1.0, 1.0, 1.0) if sel else Color(0.88, 0.92, 1.0)
 		draw_string(f, Vector2(192.0, y - 2.0), u["name"], HORIZONTAL_ALIGNMENT_LEFT, 320, 18, nc)
-		draw_string(f, Vector2(192.0, y + 16.0), u["desc"], HORIZONTAL_ALIGNMENT_LEFT, 320, 13, Color(0.6, 0.7, 0.85))
+		# #22: sale rows show -25% on the desc line and their discounted price
+		var on_sale: bool = Meta.rotation_has(id)
+		var desc_txt: String = str(u["desc"])
+		if on_sale:
+			desc_txt += "  ·  SALE -%d%%" % Meta.SALE_DISCOUNT_PCT
+		draw_string(f, Vector2(192.0, y + 16.0), desc_txt, HORIZONTAL_ALIGNMENT_LEFT, 370, 13, Color(0.6, 0.7, 0.85))
 		for k in mx:
 			var filled := k < rk
 			var pc := Color(0.2, 0.25, 0.35) if not filled else Color(0.4, 0.9, 1.0)
 			_diamond(560.0 + k * 18.0, y - 2.0, 5.0, pc)
-		var affordable := Meta.can_buy(id)
+		var price: int = Meta.sale_price(id)
+		var affordable: bool = Meta.can_buy_shop(id) if on_sale else Meta.can_buy(id)
 		var gated := Meta.is_gated(id)
 		var rc := Color(1.0, 0.85, 0.3) if affordable else (
 				Color(0.5, 0.55, 0.65) if maxed else
 				(Color(0.6, 0.5, 0.95) if gated else Color(0.9, 0.4, 0.4)))
+		if on_sale and not maxed and not gated:
+			rc = Color(0.5, 1.0, 0.6) if affordable else Color(0.9, 0.4, 0.4)
 		# R4: extended ranks show the wave gate instead of a price while locked
-		var rtxt := "MAX" if maxed else (("WAVE %d" % Meta.gate_of(id)) if gated else ("BUY  %d" % Meta.cost_of(id)))
+		# #22: sale rows show SALE + the discounted price
+		var rtxt := "MAX" if maxed else (("WAVE %d" % Meta.gate_of(id)) if gated else (("SALE  %d" % price) if on_sale else ("BUY  %d" % price)))
 		_right(f, 792.0, y - 2.0, rtxt, 16, rc)
 		y += row_h
 	# R5b: fuel rows continue the same list — buy packs of cells for the boss
@@ -1194,6 +1324,26 @@ func _draw_menu_shop() -> void:
 		for k in Meta.OVERCLOCK_TOKENS_MAX:
 			_diamond(560.0 + k * 18.0, y - 2.0, 5.0, Color(0.25, 0.2, 0.25) if k >= Meta.overclock_tokens else ocol)
 	y += row_h
+	# #22: REROLL STOCK row (shop index nidx + 2) — advance the rotating sales
+	var rvis: bool = y - 21.0 >= view_top - 4.0 and y + 24.0 <= view_bot + 8.0
+	if rvis:
+		var ridx := nidx + 2
+		_hot_add(Rect2(170.0, y - 21.0, float(Game.WIDTH) - 340.0, row_h), {"list": "shop", "index": ridx})
+		var rsel: bool = (ridx == game.shop_index)
+		var rcol := Color(0.5, 0.95, 0.7)
+		if rsel:
+			var rband := Color(0.0, 0.08, 0.05)
+			rband.a = 0.55
+			draw_rect(Rect2(170.0, y - 21.0, float(Game.WIDTH) - 340.0, row_h), rband)
+			_diamond(160.0, y, 6.0, rcol)
+			_diamond(float(Game.WIDTH) - 160.0, y, 6.0, rcol)
+		var rnc := Color(1.0, 1.0, 1.0) if rsel else Color(0.88, 0.92, 1.0)
+		draw_string(f, Vector2(192.0, y - 2.0), "REROLL STOCK", HORIZONTAL_ALIGNMENT_LEFT, 320, 18, rnc)
+		draw_string(f, Vector2(192.0, y + 16.0), "rotates the sale rows  ·  rotation %d" % Meta.shop_rotation, HORIZONTAL_ALIGNMENT_LEFT, 370, 13, Color(0.6, 0.7, 0.85))
+		var rafford: bool = Meta.essence >= Meta.SHOP_REROLL_PRICE
+		var rrc := Color(1.0, 0.85, 0.3) if rafford else Color(0.9, 0.4, 0.4)
+		_right(f, 792.0, y - 2.0, "BUY  %d" % Meta.SHOP_REROLL_PRICE, 16, rrc)
+	y += row_h
 	# Scroll thumb: the list always overflows at 12 upgrades, but keep it honest
 	if content_bot > view_bot:
 		var span := view_bot - view_top
@@ -1301,7 +1451,27 @@ func _draw_level_pulse() -> void:
 		draw_line(ctr + d * (6.0 + 26.0 * k), ctr + d * (12.0 + 40.0 * k),
 				Color(1.0, 0.85, 0.35, 0.8 * a), 2.0)
 
+# D2 F1: bottom-left AEGIS row geometry (shared by the HUD draw + tests).
+# Hexes start at x=90, 18 px apart; overshield hexes stack right after the
+# shield hexes; SLAM label + recharge bar sit clear of the LAST hex, so 3+
+# pips (or an overshield buffer) can never cover the "SL" text or the bar.
+const AEGIS_HEX_X0 := 90.0
+const AEGIS_HEX_STEP := 18.0
+const AEGIS_HEX_R := 6.5
+const SLAM_LABEL_W := 34.0
+const AEGIS_BAR_GAP := 44.0
+
+func aegis_row_layout(shield_max: int, overshield: int) -> Dictionary:
+	var n: int = maxi(1, shield_max) + maxi(0, overshield)
+	var hex_end: float = AEGIS_HEX_X0 + float(n - 1) * AEGIS_HEX_STEP + AEGIS_HEX_R
+	var slam_x: float = hex_end + 9.5
+	return {"hex_end": hex_end, "slam_x": slam_x, "slam_end": slam_x + SLAM_LABEL_W,
+		"bar_x": slam_x + AEGIS_BAR_GAP, "bar_w": 40.0}
+
 func _draw_game() -> void:
+	# #30: clean-shot minimal HUD (F10) hides the whole gameplay HUD overlay
+	if game.minimal_hud:
+		return
 	var f := ThemeDB.fallback_font
 	var p: Player = game.player
 	var w := float(Game.WIDTH)
@@ -1372,13 +1542,14 @@ func _draw_game() -> void:
 	var khint := Color(0.45, 0.6, 0.8) if not defl_up else Color(1.0, 0.85, 0.5)
 	draw_string(f, Vector2(262.0, py + 32), "HOLD " + Controls.key_label("shield"), HORIZONTAL_ALIGNMENT_LEFT, 120, 12, khint)
 	draw_string(f, Vector2(16, py + 14), "AEGIS", HORIZONTAL_ALIGNMENT_LEFT, 120, 13, lbl)
+	var arow: Dictionary = aegis_row_layout(p.shield_max, p.overshield)
 	for i in p.shield_max:
 		var filled: bool = i < p.shield_hp
 		var hc := Color(0.15, 0.4, 0.6) if not filled else Color(0.2, 0.8, 1.0)
-		_hex(90.0 + i * 18.0, py + 9.0, 6.5, hc, filled)
-	# B11: overshield buffer — white-blue hexes parked past the recharge bar
+		_hex(AEGIS_HEX_X0 + float(i) * AEGIS_HEX_STEP, py + 9.0, AEGIS_HEX_R, hc, filled)
+	# B11: overshield buffer — white-blue hexes stack right after the shield pips
 	for i in p.overshield:
-		_hex(136.0 + p.shield_max * 18.0 + i * 18.0, py + 9.0, 6.5, Color(0.75, 0.95, 1.0), true)
+		_hex(AEGIS_HEX_X0 + float(p.shield_max + i) * AEGIS_HEX_STEP, py + 9.0, AEGIS_HEX_R, Color(0.75, 0.95, 1.0), true)
 	# B11 part 2: shield-slam armed light — brightens once the AEGIS is full
 	# AND the stamina price is affordable; the release of the shield key then
 	# detonates the ring. Dim grey = not armed.
@@ -1386,10 +1557,10 @@ func _draw_game() -> void:
 	var scol := Color(0.5, 0.9, 1.0) if slam_armed else Color(0.3, 0.35, 0.42)
 	if slam_armed:
 		scol = scol.lerp(Color.WHITE, 0.25 + 0.2 * sin(float(Time.get_ticks_msec()) * 0.008))
-	draw_string(f, Vector2(16.0 + p.shield_max * 18.0 + 52.0, py + 14.0), "SLAM", HORIZONTAL_ALIGNMENT_LEFT, 60, 12, scol)
+	draw_string(f, Vector2(float(arow["slam_x"]), py + 14.0), "SLAM", HORIZONTAL_ALIGNMENT_LEFT, 60, 12, scol)
 	if p.shield_hp < p.shield_max:
 		var rc := clampf(float(p.shield_recharge) / float(p.shield_recharge_max), 0.0, 1.0)
-		_bar(54.0 + p.shield_max * 18.0 + 6.0, py + 3.0, 40.0, 9.0, rc, Color(0.3, 0.9, 0.6))
+		_bar(float(arow["bar_x"]), py + 3.0, float(arow["bar_w"]), 9.0, rc, Color(0.3, 0.9, 0.6))
 	draw_string(f, Vector2(16, py + 50), "WEAPON", HORIZONTAL_ALIGNMENT_LEFT, 120, 13, lbl)
 	var wname := "DEFAULT BLASTER"
 	if Meta.equipped_weapon != "" and Game.BOSS_WEAPONS.has(Meta.equipped_weapon):
@@ -1435,6 +1606,9 @@ func _draw_game() -> void:
 		_pip(412.0 + i * 16.0, py + 64.0, 5.0, Color(0.25, 0.2, 0.35) if not phf else Color(0.75, 0.5, 1.0), phf)
 	if ph_on:
 		_bar(462.0, py + 59.0, 44.0, 9.0, clampf(p.phase_timer / p.PHASE_DUR, 0.0, 1.0), Color(0.75, 0.5, 1.0))
+	else:
+		# #11: graze meter fills toward the next phase charge
+		_bar(462.0, py + 59.0, 44.0, 9.0, clampf(p.graze_meter / float(Game.GRAZE_NEED), 0.0, 1.0), Color(0.55, 0.4, 0.85))
 	# NUKE stock (2026-12-14, user request): gold pips + the live detonate key,
 	# right of PHASE on the same row. Dim grey when the hold is empty - the key
 	# still answers the press with a "buy one in the ARSENAL" toast, so the
@@ -1459,9 +1633,14 @@ func _draw_game() -> void:
 	_right(f, w - 254.0, py + 32.0, "3x TAP: SLAM", 12, Color(0.45, 0.6, 0.8))
 	# --- bottom-right panel: lives / chrono / stamina (compact slab) ---
 	var qx := w - 232.0
-	draw_string(f, Vector2(qx + 6, py + 14), "LIVES", HORIZONTAL_ALIGNMENT_LEFT, 120, 13, lbl)
+	# #14: last-life adrenaline aura readout — hot red label + tag
+	var adr: bool = game.adrenaline_active() if game.has_method("adrenaline_active") else false
+	var lcol: Color = Color(1.0, 0.35, 0.25) if adr else lbl
+	draw_string(f, Vector2(qx + 6, py + 14), "LIVES", HORIZONTAL_ALIGNMENT_LEFT, 120, 13, lcol)
 	for i in game.lives:
-		_tri(qx + 72.0 + i * 20.0, py + 9.0, 7.0, Color(0.75, 0.95, 1.0))
+		_tri(qx + 72.0 + i * 20.0, py + 9.0, 7.0, Color(1.0, 0.45, 0.3) if adr else Color(0.75, 0.95, 1.0))
+	if adr:
+		draw_string(f, Vector2(qx + 6, py + 32), "ADRENALINE", HORIZONTAL_ALIGNMENT_LEFT, 110, 11, lcol)
 	draw_string(f, Vector2(qx + 6, py + 50), "CHRONO", HORIZONTAL_ALIGNMENT_LEFT, 120, 13, lbl)
 	var ch_f := clampf(float(p.chrono) / float(p.chrono_max), 0.0, 1.0)
 	var chc := Color(0.35, 0.75, 1.0)
@@ -1503,7 +1682,59 @@ func _draw_game() -> void:
 		_bar(w / 2.0 - 250.0, 80.0, 500.0, 6.0, b2f, b2col)
 		_diamond(w / 2.0 - 258.0, 83.0, 4.0, b2col)
 		_diamond(w / 2.0 + 258.0, 83.0, 4.0, b2col)
+	# #16: boss entrance name-card (below the boss bars, above the field)
+	_draw_boss_card()
+	# #17: pacing debug overlay (F3), top-left under the run track
+	_draw_pacing_debug()
 
+# #16: boss entrance name-card. Gold glass plate under the boss bars: big boss
+# name (with NG+ affix tag) + the drop weapon line. Fades in, holds, fades out;
+# slides in from the left during the first 10%.
+func _draw_boss_card() -> void:
+	if game.boss_card_t <= 0.0 or game.boss_card_name == "":
+		return
+	var a: float = game.boss_card_alpha()
+	if a <= 0.0:
+		return
+	var f := ThemeDB.fallback_font
+	var cx := float(Game.WIDTH) / 2.0
+	var slide: float = (1.0 - game.boss_card_slide()) * -36.0
+	var cy := 152.0
+	var col: Color = game.boss_card_col
+	draw_rect(Rect2(cx - 260.0 + slide, cy - 38.0, 520.0, 76.0), Color(0.02, 0.02, 0.06, 0.62 * a))
+	var lc := col
+	lc.a = a * 0.75
+	draw_line(Vector2(cx - 240.0 + slide, cy - 38.0), Vector2(cx + 240.0 + slide, cy - 38.0), lc, 2.0)
+	draw_line(Vector2(cx - 240.0 + slide, cy + 38.0), Vector2(cx + 240.0 + slide, cy + 38.0), lc, 2.0)
+	_diamond(cx - 240.0 + slide, cy - 38.0, 4.0, lc)
+	_diamond(cx + 240.0 + slide, cy - 38.0, 4.0, lc)
+	_diamond(cx - 240.0 + slide, cy + 38.0, 4.0, lc)
+	_diamond(cx + 240.0 + slide, cy + 38.0, 4.0, lc)
+	var nc := col
+	nc.a = a
+	_center(f, cx + slide, cy - 5.0, game.boss_card_name, 30, nc)
+	if game.boss_card_sub != "":
+		var sc := Color(0.78, 0.86, 1.0)
+		sc.a = a * 0.9
+		_center(f, cx + slide, cy + 25.0, game.boss_card_sub, 13, sc)
+
+# #17: pacing debug overlay (toggle with F3). Small monospace-style readout at
+# the top-left under the run track: wave/score/boss distance, field counts, the
+# difficulty band and live spawn interval, director timer, world speed.
+func _draw_pacing_debug() -> void:
+	if not game.pacing_debug:
+		return
+	var f := ThemeDB.fallback_font
+	var lines: Array = game.pacing_debug_lines()
+	var x := 16.0
+	var y0 := 132.0
+	var h := 12.0 + 17.0 * float(lines.size())
+	draw_rect(Rect2(x - 6.0, y0 - 16.0, 452.0, h), Color(0.0, 0.02, 0.06, 0.74))
+	var i := 0
+	for ln in lines:
+		var c := Color(1.0, 0.85, 0.35) if i == 0 else Color(0.7, 1.0, 0.85)
+		draw_string(f, Vector2(x, y0 + 17.0 * float(i)), str(ln), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, c)
+		i += 1
 
 func _draw_pause() -> void:
 	var f := ThemeDB.fallback_font
@@ -1540,7 +1771,8 @@ func _draw_pause() -> void:
 	var c := Color(1.0, 1.0, 1.0)
 	c.a = pulse
 	_center(f, cx, 548.0, "%s/%s  select      %s  confirm      %s  hangar (equipment)" % [Controls.key_label("move_up"), Controls.key_label("move_down"), Controls.key_label("confirm"), Controls.key_label("hangar")], 17, c)
-	_center(f, cx, 576.0, "%s / %s  resume      %s  fullscreen" % [Controls.key_label("pause"), Controls.key_label("pause") if Controls.matches("pause", Controls.K_KEY, KEY_P) else "P", Controls.key_label("fullscreen")], 14, Color(0.6, 0.7, 0.85))
+	# D2 F4: list the live pause bindings (ESC / P) instead of repeating ESC
+	_center(f, cx, 576.0, "%s  resume      %s  fullscreen" % [Controls.binding_names("pause"), Controls.key_label("fullscreen")], 14, Color(0.6, 0.7, 0.85))
 
 # --- graphics settings overlay: drawn by settings_ui.gd (#4 extraction, 2026-12-16) ---
 func _draw_settings() -> void:
@@ -1592,41 +1824,143 @@ func _draw_menu_weapons() -> void:
 	_center(f, cx, y + 18.0, "%s/%s  select      %s  equip" % [Controls.key_label("move_up"), Controls.key_label("move_down"), Controls.key_label("confirm")], 18, c)
 	_center(f, cx, y + 44.0, "H / ESC  back to hangar", 14, Color(0.6, 0.7, 0.85))
 
+# #23: rows shown in the end-of-run summary panel (label -> value text).
+func run_summary_rows(sum: Dictionary) -> Array:
+	var rows: Array = []
+	rows.append(["KILLS", str(int(sum.get("kills", 0)))])
+	rows.append(["BOSSES", str(int(sum.get("bosses", 0)))])
+	rows.append(["WAVE", str(int(sum.get("wave", 1)))])
+	rows.append(["SHARDS", str(int(sum.get("shards", 0)))])
+	rows.append(["ESSENCE", "+%d" % int(sum.get("essence", 0))])
+	var secs := maxi(0, int(sum.get("time", 0)))
+	rows.append(["TIME", "%d:%02d" % [secs / 60, secs % 60]])
+	rows.append(["BEST CHAIN", str(int(sum.get("combo", 0)))])
+	rows.append(["NEW ACHIEVEMENTS", str(int(sum.get("unlocks", 0)))])
+	return rows
+
+# #23: map a score history into plot points inside rect (oldest left, newest
+# right). Flat histories sit on the vertical centre; one sample is a point.
+func sparkline_points(rect: Rect2, hist: Array) -> PackedVector2Array:
+	var pts := PackedVector2Array()
+	var n := hist.size()
+	if n <= 0:
+		return pts
+	var lo := 1e18
+	var hi := -1e18
+	for v in hist:
+		var fv := float(int(v))
+		lo = minf(lo, fv)
+		hi = maxf(hi, fv)
+	var span := hi - lo
+	for i in n:
+		var x := rect.position.x
+		if n > 1:
+			x = rect.position.x + rect.size.x * float(i) / float(n - 1)
+		var y := rect.position.y + rect.size.y * 0.5
+		if span > 0.0:
+			y = rect.end.y - rect.size.y * (float(int(hist[i])) - lo) / span
+		pts.append(Vector2(x, y))
+	return pts
+
+func _draw_sparkline(f: Font, rect: Rect2, hist: Array, col: Color) -> void:
+	draw_rect(rect, Color(0.0, 0.02, 0.06, 0.75))
+	for g in range(1, 4):
+		var gy := rect.position.y + rect.size.y * float(g) / 4.0
+		draw_line(Vector2(rect.position.x, gy), Vector2(rect.end.x, gy), Color(0.25, 0.35, 0.55, 0.28), 1.0)
+	draw_rect(rect, Color(0.3, 0.45, 0.7, 0.55), false, 1.5)
+	var pts := sparkline_points(rect, hist)
+	if pts.size() >= 2:
+		draw_polyline(pts, Color(col.r, col.g, col.b, 0.25), 5.0, true)
+		draw_polyline(pts, col, 2.0, true)
+	if pts.size() >= 1:
+		var tip: Vector2 = pts[pts.size() - 1]
+		_diamond(tip.x, tip.y, 4.0, col)
+	var lo := 0
+	var hi := 0
+	if hist.size() > 0:
+		lo = int(hist[0])
+		hi = lo
+		for v in hist:
+			lo = mini(lo, int(v))
+			hi = maxi(hi, int(v))
+	draw_string(f, Vector2(rect.position.x, rect.position.y - 6.0), "LOW %d   HIGH %d" % [lo, hi], HORIZONTAL_ALIGNMENT_LEFT, rect.size.x, 11, Color(0.55, 0.7, 0.9))
+
 func _draw_gameover() -> void:
 	var f := ThemeDB.fallback_font
 	var cx := float(Game.WIDTH) / 2.0
-	draw_rect(Rect2(0, 0, Game.WIDTH, Game.HEIGHT), Color(0.0, 0.0, 0.05, 0.55))
+	draw_rect(Rect2(0, 0, Game.WIDTH, Game.HEIGHT), Color(0.0, 0.0, 0.05, 0.62))
 	var t := Color(1.0, 0.2, 0.3)
 	t.a = 0.7 + 0.3 * sin(Time.get_ticks_msec() * 0.004)
-	_center(f, cx, 360.0, "S H I P   L O S T", 46, t)
+	_center(f, cx, 92.0, "S H I P   L O S T", 44, t)
 	var mode_tag := Game.mode_name() + (" +OC" if Game.overclock else "") + ((" OC×%d" % Game.overclock_tokens) if Game.overclock_tokens > 0 else "")
-	_center(f, cx, 420.0, "SCORE  %d   [%s \u00b7 %s]" % [game.score, Game.diff_name(), mode_tag], 24, Color.WHITE)
-	var ec := Color(0.5, 0.85, 1.0)
-	_center(f, cx, 452.0, "+%d ESSENCE" % game.last_essence_earned, 18, ec)
-	_center(f, cx, 476.0, "TOTAL ESSENCE  %d" % Meta.essence, 14, Color(0.6, 0.7, 0.85))
-	# B8: this run's deltas + how many achievements it just unlocked
-	var nnew := Rec.run_unlocked.size()
-	var sum := "KILLS %d   WAVE %d   BEST CHAIN %d" % [int(Rec.run.get("kills_run", 0)), int(Rec.run.get("level_peak", 0)), int(Rec.run.get("combo_peak", 0))]
-	if nnew > 0:
+	_center(f, cx, 166.0, "SCORE  %d   [%s \u00b7 %s]" % [game.score, Game.diff_name(), mode_tag], 24, Color.WHITE)
+	# #23: personal-best toast - slides in under the title, gold border, fades out
+	if game.pb_toast_t > 0.0 or new_record:
+		var ptxt: String = game.pb_toast_text
+		if ptxt == "":
+			ptxt = "NEW PERSONAL BEST  %d" % game.score
+		var dur: float = maxf(0.001, game.pb_toast_dur)
+		var left: float = clampf(game.pb_toast_t, 0.0, dur)
+		var shown: float = dur - left
+		var a: float = clampf(shown / 0.25, 0.0, 1.0) * clampf(left / 0.35, 0.0, 1.0)
+		if game.pb_toast_t <= 0.0:
+			a = 0.65 + 0.35 * sin(Time.get_ticks_msec() * 0.006)
+		var slide := -12.0 * (1.0 - clampf(shown / 0.25, 0.0, 1.0))
+		var tw: float = f.get_string_size(ptxt, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x + 56.0
+		var tr := Rect2(cx - tw * 0.5, 120.0 + slide, tw, 30.0)
 		var gold := Color(1.0, 0.85, 0.3)
-		gold.a = 0.6 + 0.4 * sin(Time.get_ticks_msec() * 0.006)
-		sum += "   \u2605 %d NEW" % nnew
-		_center(f, cx, 500.0, sum, 15, gold)
-	else:
-		_center(f, cx, 500.0, sum, 15, Color(0.7, 0.85, 1.0))
-	if new_record:
-		# banner sits ABOVE the score line - 460 collided with the essence rows
-		var r := Color(1.0, 0.85, 0.0)
-		r.a = 0.6 + 0.4 * sin(Time.get_ticks_msec() * 0.006)
-		_center(f, cx, 392.0, "* NEW HIGH SCORE *", 20, r)
-	_center(f, cx, 520.0, "PRESS  %s  TO  RETURN  TO  HANGAR" % Controls.key_label("confirm").to_upper(), 20, Color(0.8, 0.8, 1.0))
-	_center(f, cx, 548.0, "%s  for  instant  retry" % Controls.key_label("retry").to_upper(), 15, Color(0.6, 0.7, 0.85))
-	_center(f, cx, 576.0, "run  autosaved  -  recover  it  from  LOAD  GAME", 13, Color(0.55, 0.65, 0.8))
+		draw_rect(tr, Color(0.16, 0.11, 0.02, 0.9 * a))
+		draw_rect(tr, Color(gold.r, gold.g, gold.b, 0.85 * a), false, 2.0)
+		_center(f, cx, 141.0 + slide, ptxt, 16, Color(gold.r, gold.g, gold.b, a))
+	# #23: end-of-run summary panel + score sparkline
+	var sum: Dictionary = game.last_run_summary
+	if sum.is_empty():
+		sum = {
+			"kills": int(Rec.run.get("kills_run", 0)),
+			"bosses": game.boss_count,
+			"wave": maxi(game.level, int(Rec.run.get("level_peak", 0))),
+			"shards": int(Rec.run.get("shards", 0)),
+			"essence": game.last_essence_earned,
+			"time": game.run_seconds,
+			"combo": maxi(game.combo_max, int(Rec.run.get("combo_peak", 0))),
+			"unlocks": Rec.run_unlocked.size(),
+			"hist": game.score_hist,
+		}
+	var px := cx - 470.0
+	var py := 194.0
+	var pw := 940.0
+	var ph := 326.0
+	draw_rect(Rect2(px, py, pw, ph), Color(0.02, 0.04, 0.10, 0.86))
+	draw_rect(Rect2(px, py, pw, ph), Color(0.32, 0.48, 0.72, 0.6), false, 2.0)
+	_center(f, px + 240.0, py + 26.0, "RUN SUMMARY", 16, Color(0.55, 0.82, 1.0))
+	var rows: Array = run_summary_rows(sum)
+	var lx := px + 30.0
+	var col_w := 220.0
+	for i in rows.size():
+		var col := i % 2
+		var row_i := i / 2
+		var bx := lx + float(col) * col_w
+		var ry := py + 66.0 + float(row_i) * 44.0
+		draw_string(f, Vector2(bx, ry), str(rows[i][0]), HORIZONTAL_ALIGNMENT_LEFT, col_w - 14.0, 12, Color(0.55, 0.68, 0.86))
+		draw_string(f, Vector2(bx, ry + 20.0), str(rows[i][1]), HORIZONTAL_ALIGNMENT_LEFT, col_w - 14.0, 19, Color(0.95, 0.98, 1.0))
+	_center(f, px + 240.0, py + 272.0, "+%d ESSENCE   \u00b7   TOTAL %d" % [int(sum.get("essence", 0)), Meta.essence], 14, Color(0.5, 0.85, 1.0))
+	_center(f, px + 240.0, py + 300.0, "BEST SCORE  %d" % maxi(int(sum.get("prev_best", 0)), int(sum.get("score", game.score))), 13, Color(0.65, 0.75, 0.9))
+	_center(f, px + 710.0, py + 26.0, "SCORE OVER TIME", 16, Color(0.55, 0.82, 1.0))
+	var grect := Rect2(px + 520.0, py + 74.0, 390.0, 190.0)
+	var hist_v = sum.get("hist", game.score_hist)
+	var hist_arr: Array = hist_v if typeof(hist_v) == TYPE_ARRAY else game.score_hist
+	_draw_sparkline(f, grect, hist_arr, Color(0.35, 0.95, 1.0))
+	var secs := maxi(0, int(sum.get("time", 0)))
+	draw_string(f, Vector2(grect.position.x, grect.end.y + 18.0), "0:00", HORIZONTAL_ALIGNMENT_LEFT, 80.0, 11, Color(0.55, 0.68, 0.86))
+	draw_string(f, Vector2(grect.end.x - 80.0, grect.end.y + 18.0), "%d:%02d" % [secs / 60, secs % 60], HORIZONTAL_ALIGNMENT_RIGHT, 80.0, 11, Color(0.55, 0.68, 0.86))
+	_center(f, cx, 552.0, "PRESS  %s  TO  RETURN  TO  HANGAR" % Controls.key_label("confirm").to_upper(), 19, Color(0.8, 0.8, 1.0))
+	_center(f, cx, 578.0, "%s  for  instant  retry" % Controls.key_label("retry").to_upper(), 15, Color(0.6, 0.7, 0.85))
+	_center(f, cx, 602.0, "run  autosaved  -  recover  it  from  LOAD  GAME", 13, Color(0.55, 0.65, 0.8))
 	# R6: mouse buttons mirroring the two keyboard exits (confirm -> hangar,
 	# retry key -> instant retry)
 	var bw := 200.0
-	var bh := 34.0
-	var by := 598.0
+	var bh := 32.0
+	var by := 616.0
 	var bx0 := cx - bw - 14.0
 	var mp := to_local(game.mouse_screen)
 	for b in 2:
@@ -1839,6 +2173,10 @@ func _draw_title(f: Font, cx: float) -> void:
 # the Background so it always matches the backdrop on screen). A needle marks
 # the current wave; the bar underneath charges toward the next boss threshold;
 # the right cap is the NG+ door - ASCEND READY pulses once you can ascend.
+# D2 F3: true while the run-track BOSS charge row may draw (no boss bar up).
+func run_track_show_boss_bar() -> bool:
+	return game.boss == null and game.boss2 == null
+
 func _draw_run_track(f: Font, w: float) -> void:
 	var track_w := 420.0
 	var x0 := w * 0.5 - track_w * 0.5
@@ -1859,17 +2197,18 @@ func _draw_run_track(f: Font, w: float) -> void:
 	var nx: float = x0 + float(cw - 1) * cell + cell * 0.5
 	draw_colored_polygon(PackedVector2Array([Vector2(nx, y0 + 12.0), Vector2(nx - 4.0, y0 + 18.0), Vector2(nx + 4.0, y0 + 18.0)]), Color(0.95, 0.97, 1.0, 0.95))
 	draw_string(f, Vector2(nx, y0 - 4.0), "LV %d" % lvl, HORIZONTAL_ALIGNMENT_CENTER, 60, 10, Color(0.85, 0.92, 1.0))
-	# boss-charge bar: score window [next_boss_from, next_boss_score)
-	var bar_w := track_w - 70.0
-	var bx := x0
-	var by := y0 + 22.0
-	var frac: float = Game.boss_charge(game.score, game.next_boss_from, game.next_boss_score)
-	var bcol := Color(0.95, 0.45, 0.35)
-	if game.boss != null or game.boss2 != null:
-		bcol = Color(1.0, 0.9, 0.4) if fmod(float(Engine.get_frames_drawn()), 40.0) < 20.0 else Color(0.95, 0.45, 0.35)
-	draw_string(f, Vector2(bx, by + 8.0), "BOSS", HORIZONTAL_ALIGNMENT_LEFT, 40, 10, Color(0.95, 0.55, 0.45, 0.9))
-	draw_rect(Rect2(bx + 38.0, by, bar_w, 5.0), Color(0.13, 0.18, 0.3, 0.85))
-	draw_rect(Rect2(bx + 38.0, by, bar_w * frac, 5.0), Color(bcol.r, bcol.g, bcol.b, 0.9))
+	# D2 F3: the boss-charge row (score window) draws only when NO boss bar is
+	# up. A boss bar draws its name at y44 + bar at y54; the run-track row at
+	# y38..46 collided with that name. Hidden during a fight, back afterwards.
+	if run_track_show_boss_bar():
+		var bar_w := track_w - 70.0
+		var bx := x0
+		var by := y0 + 22.0
+		var frac: float = Game.boss_charge(game.score, game.next_boss_from, game.next_boss_score)
+		var bcol := Color(0.95, 0.45, 0.35)
+		draw_string(f, Vector2(bx, by + 8.0), "BOSS", HORIZONTAL_ALIGNMENT_LEFT, 40, 10, Color(0.95, 0.55, 0.45, 0.9))
+		draw_rect(Rect2(bx + 38.0, by, bar_w, 5.0), Color(0.13, 0.18, 0.3, 0.85))
+		draw_rect(Rect2(bx + 38.0, by, bar_w * frac, 5.0), Color(bcol.r, bcol.g, bcol.b, 0.9))
 	# NG+ door on the right cap
 	var chip := ""
 	var ccol := Color(0.75, 0.82, 1.0)

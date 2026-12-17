@@ -10,6 +10,8 @@ var boss_count := 0
 var fallen_bosses: Array = []  # N2: roster indices (0..7) of bosses killed THIS
 							   # run - they may return as elite "fallen champions"
 							   # (persisted in the autosave; cleared on start_game)
+var fallen_feed := 0.0   # N2 v2: essence fed toward a forced fallen-champion visit
+var hull_swaps := 0      # N9 v2: mid-run hull swaps this run (stats/tests)
 var duo_count := 0  # duos fought so far - the FIRST duo is escort-free
 var next_boss_score := 1400  # synced with Game.BOSS_FIRST
 var next_boss_from := 0      # B13: score the current boss window STARTED at
@@ -38,6 +40,7 @@ var tut_show := ""          # one-time tutorial card currently on screen
 var tut_queue: Array = []   # tutorial ids waiting to be shown
 var tut_at := 0             # wall-clock ms the current card opened
 var hint_index := 0         # #37: selected row on the HINTS re-read screen
+var challenge_index := 0    # #24: selected row on the CHALLENGE RULES screen
 var tut_wipe_level := 0     # #37: wave of the last wipe (game over)
 var tut_wipe_count := 0     # #37: wipes on that wave in a row
 var tut_retrigger := ""     # #37: hint re-armed by 2 wipes, shown on resume
@@ -50,6 +53,7 @@ var levelup_index := 0
 var levelup_force: Array = []
 var levelup_at := 0         # wall-clock ms the current card opened
 var elite_force := ""       # B6 test hook: pin the elite kind, "" = roll
+var elite_affix_force := "" # #15 test hook: pin the elite affix (with an elite)
 # Boss-entrance transition: enemies caught on screen when a boss arrives are
 # handed here instead of being poofed instantly - they glide off the right
 # edge while fading, then free themselves. See the boss-trigger block.
@@ -118,6 +122,9 @@ const VOL_DB_FLOOR := -60.0
 # forwards the old property names so existing call sites and tests keep working.
 const _SettingsUIScript = preload("res://settings_ui.gd")
 var settings_ui = null
+# #30 (ROADMAP S2): shop acts live in shop_ui.gd (split out of main.gd)
+const _ShopUIScript = preload("res://shop_ui.gd")
+var shop_ui = null
 var vol_master: int:
 	get: return settings_ui.vol_master if settings_ui != null else 100
 	set(v):
@@ -141,6 +148,13 @@ var heat_player: AudioStreamPlayer
 var heat_tracks: Array = []   # parallel to music_tracks; slot 0 is null
 var heat_on := false
 var heat_level := 0.0         # smoothed 0..1 follower for the crossfade
+# --- ROADMAP §2 (#27/#29/#30): presentation-only state ---
+var damage_vignette := 0.0    # #29: red edge pulse after hull/shield damage (0..1)
+var boss_phase_kick := 0.0    # #29: chromatic kick on boss phase changes (0..1)
+var minimal_hud := false      # #30: F10 clean-shot HUD toggle
+var particle_budget := 1.0    # #27: cosmetic particle budget from smoothed FPS
+var _particle_budget_i := 0
+var _particle_fps := 60.0
 # Overlapping voices allowed per SFX (item 6): at max_polyphony 1 (the default)
 # rapid fire restarts the shot and clips its tail; sized per sound as
 # length / shortest trigger gap, rounded up.
@@ -287,6 +301,7 @@ var ctrl_slot: int:
 			settings_ui.ctrl_slot = v
 const MOUSE_AIM_IDLE := 2.5        # keyboard facing takes over after this much mouse silence
 var equip_index := 0
+var build_index := 0   # #22: selected build-locker slot in the loadout screen
 var hangar_from_title := false  # hangar opened from the title (no live run behind it)
 var pu_drought := 0
 var shop_index := 0
@@ -297,6 +312,19 @@ var confirm_opt := ""  # option awaiting a second press (destructive actions)
 var weapon_menu_index := 0
 var hull_menu_index := 0  # N9: hull-frame picker cursor (title hangar)
 var last_essence_earned := 0
+# #23: end-of-run summary + sparkline + personal-best (PB) toast
+const RUN_HIST_MAX := 80          # score samples kept for the gameover sparkline
+const RUN_HIST_STEP := 60         # fixed steps between samples (1 s)
+const PB_TOAST_DUR := 3.2         # gameover PB toast lifetime (seconds)
+var score_hist: Array[int] = []   # per-second score snapshots (compressed past MAX)
+var run_seconds := 0              # whole seconds of active play this run
+var last_run_summary := {}        # built at game over; HUD renders it + sparkline
+var last_run_pb := false          # this run beat the previous saved best
+var pb_toast_text := ""
+var pb_toast_t := 0.0
+var pb_toast_dur := PB_TOAST_DUR
+var run_prev_best := 0            # saved best when the run began (live PB toast)
+var pb_crossed := false           # live PB toast fired once per run
 var banner_text := ""
 var banner_sub := ""
 var banner_col := Color.WHITE
@@ -318,7 +346,38 @@ var chrono_on := false       # R2: the TOGGLE state — set by pressing F, clear
 # #8: shield-break slow-mo beat (see _shield_break_beat / slowmo_target)
 var break_slowmo_t := 0.0
 var break_slowmo_count := 0   # triggered beats (tests / stats)
+# #16: boss death cinematic beat (0.3 s slow-mo + shard burst)
+var boss_cine_t := 0.0
+var boss_cine_count := 0   # triggered beats (tests / stats)
+# #16: boss entrance name-card (drawn by the HUD over the play field)
+var boss_card_name := ""
+var boss_card_sub := ""
+var boss_card_col := Color(1.0, 0.82, 0.35)
+var boss_card_t := 0.0
+var boss_card_dur := 2.4
+var boss_card_count := 0   # cards shown (tests / stats)
+# #17: soft dynamic difficulty band + pacing debug overlay (F3)
+var dda_rating := 1.0
+var dda_kill_count := 0
+var pacing_debug := false
+# #19: Hyper density patterns — shot counter for the ring-bloom cadence
+var hyper_shot_count := 0
+# #20: essence shard pickup streak
+var shard_streak := 0
+var shard_streak_t := 0.0
+var shard_streak_best := 0
+# #21: support powerup timers — orbital drone + static field
+var drone_t := 0.0
+var drone_angle := 0.0
+var drone_fire_cd := 0
+var drone_fire_total := 0
+var field_t := 0.0
+var field_tick := 0
+var field_zap_total := 0
 var chrono_blend := 0.0   # 0..1 smoothed fade for the bullet-time look
+# #10: chrono kill-streak refund + time-trail afterimages
+var chrono_trail_tick := 0
+var chrono_refund_total := 0.0   # chrono units refunded by kills this run
 
 # --- Combo / kill-streak -------------------------------------------------------
 # Chain kills inside the window to build a score multiplier; getting hit drops it.
@@ -351,17 +410,55 @@ func combo_mult() -> int:
 func boss_gap() -> int:
 	return mini(Game.BOSS_GAP_CAP, Game.BOSS_GAP_BASE + Game.BOSS_GAP_STEP * level)
 
+# --- #17 (2026-12-16): soft dynamic difficulty band ---------------------------
+# The band is a plain multiplier in [DDA_MIN, DDA_MAX] that starts at 1.0 every
+# run. Kills push it up, a lost life drops it, a boss kill pushes it up. It
+# feeds only regular-enemy hp and the spawn interval (never boss hp/rewards).
+func dda_hp_mult() -> float:
+	return clampf(dda_rating, Game.DDA_MIN, Game.DDA_MAX)
+
+func dda_spawn_mult() -> float:
+	return clampf(dda_rating, Game.DDA_MIN, Game.DDA_MAX)
+
+# Steps between ambient spawns at the current level and band (higher band ->
+# shorter wait, lower band -> longer breather). Always at least 1 step.
+func spawn_interval_steps() -> int:
+	var base := float(maxi(80, 140 - level * 6)) * Game.total_mult("spawn_rate") / maxf(dda_spawn_mult(), 0.01)
+	return maxi(1, int(base))
+
+func _dda_reset() -> void:
+	dda_rating = 1.0
+	dda_kill_count = 0
+
+func _dda_note_kill() -> void:
+	dda_kill_count += 1
+	if dda_kill_count % Game.DDA_KILL_STEP == 0:
+		dda_rating = clampf(dda_rating + Game.DDA_RISE, Game.DDA_MIN, Game.DDA_MAX)
+
+func _dda_note_life_lost() -> void:
+	dda_rating = clampf(dda_rating - Game.DDA_LIFE_DROP, Game.DDA_MIN, Game.DDA_MAX)
+
+func _dda_note_boss_kill() -> void:
+	dda_rating = clampf(dda_rating + Game.DDA_BOSS_RISE, Game.DDA_MIN, Game.DDA_MAX)
+
 func register_kill(base_points: int, at: Vector2, col: Color) -> void:
+	_dda_note_kill()   # #17: kills nudge the difficulty band up
 	combo += 1
 	combo_timer = COMBO_WINDOW
 	combo_pop = 1.0
 	combo_max = maxi(combo_max, combo)
+	_refund_chrono_on_kill()   # #10: kills during bullet-time give drain back
 	score += base_points * combo_mult()
 	# B8: chains and score peaks feed the RECORD's achievements live
 	Rec.peak("combo_peak", combo)
 	Rec.peak("score_peak", score)
 	# R3: sanity-clamp so score can never overflow or run away
 	score = mini(score, Game.SCORE_CAP)
+	# #23: live PB toast the one time this run passes the saved personal best
+	if not pb_crossed and run_prev_best > 0 and score > run_prev_best:
+		pb_crossed = true
+		show_toast("NEW PERSONAL BEST  %d" % score, Color(1.0, 0.85, 0.3), 2.4)
+		play_sound("level_up")
 	# pitch climbs with the chain so escalation is audible, not just numeric
 	play_sound("combo", lerpf(0.85, 1.6, clampf(float(combo) / 35.0, 0.0, 1.0)))
 	# P6: the arena rim answers every kill - small fry a flick, bosses a flare
@@ -404,6 +501,8 @@ func _ready() -> void:
 	watchdog_repairs = Meta.boot_watchdog()
 	# #4: the settings model + overlay UI now lives in its own script node
 	settings_ui = _SettingsUIScript.new()
+	shop_ui = _ShopUIScript.new()
+	shop_ui.game = self
 	settings_ui.game = self
 	add_child(settings_ui)
 	_setup_bullet_time()
@@ -467,10 +566,14 @@ func _ready() -> void:
 		"hole": Sfx.hole(),                # #36: singularity unfold groan
 		"hole_collapse": Sfx.hole_collapse(),  # #36: collapse gulp + thump
 		"ship_death": Sfx.ship_death(),        # N5: deep hull-collapse death boom
+		"ui_hover": Sfx.ui_hover(),            # #31: menu hover tick
+		"ui_click": Sfx.ui_click(),            # #31: menu confirm click
+		"hole_infall": Sfx.hole_infall(),      # #36: singularity infall groan
 	}
 	for k in defs:
 		var sp := AudioStreamPlayer.new()
 		sp.stream = defs[k]
+		sp.set_meta("base_stream", sp.stream)
 		sp.volume_db = -6.0
 		sp.bus = AudioBus.SFX_BUS
 		# voices overlap instead of cutting each other off (item 6); the
@@ -487,6 +590,7 @@ func _ready() -> void:
 		for v in range(1, int(SFX_VARIANTS[n])):
 			var vp := AudioStreamPlayer.new()
 			vp.stream = Sfx.variant(String(n))
+			vp.set_meta("base_stream", vp.stream)
 			vp.volume_db = -6.0
 			vp.bus = AudioBus.SFX_BUS
 			vp.max_polyphony = POLYPHONY.get(n, 1)
@@ -537,6 +641,7 @@ func _setup_bullet_time() -> void:
 	bt_mat.set_shader_parameter("radial", 0.0)
 	bt_mat.set_shader_parameter("center", Vector2(0.5, 0.5))
 	bt_mat.set_shader_parameter("ca", 0.012)   # radial CA; shader scales it by intensity
+	bt_mat.set_shader_parameter("chroma", 0.0) # #29: boss phase chromatic kick
 
 	# --- the world viewport ---
 	bt_vp = SubViewport.new()
@@ -724,6 +829,56 @@ func apply_display() -> void:
 func toggle_fullscreen() -> void:
 	set_fullscreen(not fullscreen_on)
 
+# #29: decay presentation pulses (vignette + boss chromatic kick).
+func decay_presentation(delta: float) -> void:
+	if damage_vignette > 0.0:
+		damage_vignette = maxf(0.0, damage_vignette - delta * 2.6)
+	if boss_phase_kick > 0.0:
+		boss_phase_kick = maxf(0.0, boss_phase_kick - delta * 2.4)
+
+# #25: F4 wireframe/perf toggle (delegates to world3d).
+func toggle_wireframe() -> bool:
+	if world3d == null:
+		return false
+	return bool(world3d.toggle_wireframe())
+
+# #30: F10 minimal-HUD clean-shot toggle.
+func toggle_minimal_hud() -> bool:
+	minimal_hud = not minimal_hud
+	return minimal_hud
+
+# N9 v2: mid-run hull swap. Rebuilds the 3-D proxy with the new fractal frame,
+# recomputes stats (hull shield trait included) and keeps current hp clamped.
+func swap_ship_hull(id: String) -> bool:
+	if state != "game" or player == null:
+		return false
+	if not player.apply_hull_swap(id):
+		return false
+	Meta.ship_hull = id
+	if world3d != null:
+		world3d.unregister_entity(player)
+		world3d.register_entity_as(player, "ship", 60.0)
+	Meta.recompute(player)
+	player.shield_hp = mini(player.shield_hp, player.shield_max)
+	player.proj_hp = minf(player.proj_hp, player.proj_max)
+	hull_swaps += 1
+	spawn_ring(player.position, Color(1.0, 0.85, 0.35), 10.0)
+	spawn_sparks(player.position, Color(1.0, 0.85, 0.35), 8)
+	play_sound("powerup")
+	show_toast("HULL SWAPPED - %s" % Game.hull_name(id), Color(1.0, 0.85, 0.35), 1.8)
+	return true
+
+func cycle_ship_hull() -> bool:
+	if player == null:
+		return false
+	var n: int = Game.SHIP_HULLS.size()
+	var ci := 0
+	for i in n:
+		if str(Game.SHIP_HULLS[i]["id"]) == player.hull:
+			ci = i
+			break
+	return swap_ship_hull(str(Game.SHIP_HULLS[(ci + 1) % n]["id"]))
+
 func set_fullscreen(on: bool) -> void:
 	var headless := DisplayServer.get_name() == "headless"
 	if on and not fullscreen_on:
@@ -776,6 +931,10 @@ func _update_bullet_time() -> void:
 	if bt_quad != null:
 		# P1: quad follows the active world render (2-D canvas retired in floor mode)
 		bt_quad.texture = bg3d_vp.get_texture() if p1_3d else bt_vp.get_texture()
+	# #29: boss phase chromatic kick (independent of bullet-time blend)
+	var ck := clampf(boss_phase_kick, 0.0, 1.0) * 0.010
+	if absf(float(bt_mat.get_shader_parameter("chroma")) - ck) > 0.00005:
+		bt_mat.set_shader_parameter("chroma", ck)
 	if chrono_blend <= 0.0:
 		# nothing to do; skip the uniform writes so the normal frame is untouched
 		if bt_mat.get_shader_parameter("intensity") != 0.0:
@@ -877,15 +1036,183 @@ func _decay_break_slowmo(delta: float) -> void:
 	if state == "game" and break_slowmo_t > 0.0:
 		break_slowmo_t = maxf(0.0, break_slowmo_t - delta)
 
+# --- #16 (2026-12-16): boss death cinematic beat --------------------------------
+# When a boss falls: a short free slow-mo beat at BOSS_DEATH_SLOW_SCALE plus a
+# radial shard burst at the kill site. Play only; chrono meter untouched.
+func boss_cine_active() -> bool:
+	return state == "game" and boss_cine_t > 0.0
+
+func _boss_death_beat(pos: Vector2, weapon: String) -> bool:
+	if state != "game":
+		return false
+	boss_cine_t = maxf(boss_cine_t, Game.BOSS_DEATH_SLOW_DUR)
+	boss_cine_count += 1
+	var wc: Color = Game.BOSS_WEAPONS[weapon]["color"] \
+			if Game.BOSS_WEAPONS.has(weapon) else Color(1.0, 0.85, 0.5)
+	spawn_shards(pos, Game.BOSS_DEATH_SHARD_VALUE, Game.BOSS_DEATH_SHARDS, Game.BOSS_DEATH_SHARD_SPREAD)
+	spawn_ring(pos, Color(1.0, 1.0, 1.0), 12.0)
+	spawn_ring(pos, wc, 22.0)
+	spawn_sparks(pos, wc, 16)
+	if world3d != null:
+		world3d.flash_light(pos, wc, 0.8, 0.7, 1.8)
+	return true
+
+func _decay_boss_cine(delta: float) -> void:
+	if state == "game" and boss_cine_t > 0.0:
+		boss_cine_t = maxf(0.0, boss_cine_t - delta)
+
+# --- #16 (2026-12-16): boss entrance name-card ----------------------------------
+# A short gold name plate with the boss name (plus the NG+ affix tag) and the
+# weapon it drops. Shown when the boss trigger fires; the HUD draws it below
+# the boss bar. Play only.
+func _boss_weapon_name(wid: String) -> String:
+	if Game.BOSS_WEAPONS.has(wid):
+		return str(Game.BOSS_WEAPONS[wid]["name"])
+	return wid.to_upper()
+
+func _show_boss_card(cname: String, sub: String, col: Color, dur: float = Game.BOSS_CARD_DUR) -> bool:
+	if state != "game":
+		return false
+	boss_card_name = cname
+	boss_card_sub = sub
+	boss_card_col = col
+	boss_card_dur = maxf(dur, 0.01)
+	boss_card_t = boss_card_dur
+	boss_card_count += 1
+	return true
+
+func boss_card_active() -> bool:
+	return state == "game" and boss_card_t > 0.0
+
+# 0 at the very start / end, 1 in the hold. Fades in over the first 10% and
+# out over the last 20% of the card timer (same shape as the banner, mirrored).
+func boss_card_alpha() -> float:
+	if boss_card_t <= 0.0 or boss_card_dur <= 0.0:
+		return 0.0
+	var p := clampf(boss_card_t / boss_card_dur, 0.0, 1.0)  # 1 start -> 0 end
+	var a := 1.0
+	if p > 0.90:
+		a = (1.0 - p) / 0.10
+	elif p < 0.20:
+		a = p / 0.20
+	return clampf(a, 0.0, 1.0)
+
+# 0 at the start -> 1 after the first 10%: drives the slide-in offset (HUD).
+func boss_card_slide() -> float:
+	if boss_card_t <= 0.0 or boss_card_dur <= 0.0:
+		return 1.0
+	var p := clampf(boss_card_t / boss_card_dur, 0.0, 1.0)
+	return clampf((1.0 - p) / 0.10, 0.0, 1.0)
+
+func _decay_boss_card(delta: float) -> void:
+	if state == "game" and boss_card_t > 0.0:
+		boss_card_t = maxf(0.0, boss_card_t - delta)
+
+# --- #17 (2026-12-16): pacing debug overlay (F3) -------------------------------
+# A small read-only text panel drawn by the HUD: wave/score/boss distance,
+# field counts, the difficulty band and the live spawn interval, the director
+# timer and world speed. Toggle with F3; off by default.
+func toggle_pacing_debug() -> void:
+	pacing_debug = not pacing_debug
+
+func pacing_debug_lines() -> Array:
+	var to_boss: int = maxi(0, next_boss_score - score)
+	var out: Array = []
+	out.append("PACING DEBUG  [F3]")
+	out.append("wave %d   score %d   next boss in %d   bosses %d" % [level, score, to_boss, boss_count])
+	out.append("enemies %d   shots %d   lives %d   time %.0fs" % [enemies.size(), enemy_bullets.size(), lives, float(play_tick) / 60.0])
+	out.append("dda %.2f   hp x%.2f   spawn rate x%.2f   interval %d" % [dda_rating, dda_hp_mult(), dda_spawn_mult(), spawn_interval_steps()])
+	out.append("director %d   setpiece %s   world x%.2f" % [director_cd, setpiece if setpiece != "" else "-", time_scale])
+	return out
+
+# --- #14 (2026-12-16): last-life adrenaline aura --------------------------------
+# On the LAST life the ship runs hot: a slight world slow + damage boost, with
+# a red-orange aura ring around the hull (player._draw). Play only.
+func adrenaline_active() -> bool:
+	return state == "game" and player != null and lives <= 1
+
 # World-speed target: chrono keeps its own 0.35, the break beat uses
-# Game.BREAK_SLOWMO_SCALE while it lasts, otherwise real time.
+# Game.BREAK_SLOWMO_SCALE while it lasts, #14 adrenaline uses a slight slow on
+# the last life, otherwise real time.
 func slowmo_target() -> float:
 	if break_slowmo_active() and not chrono_active:
 		return Game.BREAK_SLOWMO_SCALE
-	return 0.35 if chrono_active else 1.0
+	if boss_cine_active() and not chrono_active:
+		return Game.BOSS_DEATH_SLOW_SCALE
+	if chrono_active:
+		return 0.35
+	if adrenaline_active():
+		return Game.ADRENALINE_SLOW
+	return 1.0
+
+# --- #10 (2026-12-16): chrono kill-streak refund + time trails ----------------
+# Kills landed while bullet-time is active give part of the drain back: a base
+# refund per kill plus a bonus per combo tier (combo_mult - 1). Play only.
+func chrono_kill_refund() -> float:
+	if state != "game" or player == null or not chrono_active:
+		return 0.0
+	return Game.CHRONO_KILL_REFUND + Game.CHRONO_KILL_REFUND_TIER * float(combo_mult() - 1)
+
+func _refund_chrono_on_kill() -> float:
+	var amt := chrono_kill_refund()
+	if amt <= 0.0:
+		return 0.0
+	var before: float = player.chrono
+	player.chrono = minf(player.chrono_max, player.chrono + amt)
+	var added: float = player.chrono - before
+	chrono_refund_total += added
+	return added
+
+# Time-trail visuals: while bullet-time is active, moving enemies, hostile shots
+# and the ship leave faded cyan afterimage puffs at a fixed cadence. Pure FX.
+func _step_chrono_trails() -> void:
+	if state != "game" or player == null or not chrono_active:
+		chrono_trail_tick = 0
+		return
+	chrono_trail_tick += 1
+	if chrono_trail_tick % Game.CHRONO_TRAIL_EVERY != 0:
+		return
+	var col: Color = Game.CHRONO_TRAIL_COLOR
+	if player.vel.length() > 3.0:
+		spawn_trail(player.position, col, Game.CHRONO_TRAIL_SIZE, Game.CHRONO_TRAIL_LIFE)
+	for e in enemies:
+		if not is_instance_valid(e) or e is WaveWall:
+			continue
+		spawn_trail(e.position, col, Game.CHRONO_TRAIL_SIZE, Game.CHRONO_TRAIL_LIFE)
+	for eb in enemy_bullets:
+		if is_instance_valid(eb):
+			spawn_trail(eb.position, col, Game.CHRONO_TRAIL_SIZE, Game.CHRONO_TRAIL_LIFE)
+
+# D2 F7: fuel pickup toast colour - lift dark weapon hues toward white so
+# the "+N <WEAPON> CELLS" line stays readable over the black wormhole screen.
+func fuel_toast_color(base: Color) -> Color:
+	return base.lerp(Color.WHITE, 0.55)
+
+# #27 (ROADMAP S2): budget-aware particle quality. Pure, deterministic helper
+# (no RNG use) so cosmetic throttling never disturbs the fixed-step sim.
+func particle_budget_for_fps(fps: float) -> float:
+	if fps >= 55.0:
+		return 1.0
+	if fps >= 40.0:
+		return 0.7
+	return 0.45
+
+func budget_count(n: int) -> int:
+	if n <= 0:
+		return 0
+	if particle_budget >= 0.999:
+		return n
+	return maxi(1, int(ceil(float(n) * particle_budget)))
+
+func budget_take() -> bool:
+	if particle_budget >= 0.999:
+		return true
+	_particle_budget_i += 1
+	var step := maxi(1, int(round(1.0 / maxf(particle_budget, 0.05))))
+	return _particle_budget_i % step == 0
 
 func spawn_trail(x: Vector2, col: Color, sz: float = 1.6, lf: int = 35) -> void:
-	if not set_particles:
+	if not set_particles or not budget_take():
 		return
 	var p := Particle.new()
 	p.as_trail = true
@@ -912,7 +1239,7 @@ func spawn_ring(x: Vector2, col: Color, r: float = 8.0) -> void:
 func spawn_sparks(x: Vector2, col: Color, n: int = 4) -> void:
 	if not set_particles:
 		return
-	for _i in n:
+	for _i in budget_count(n):
 		var p := Particle.new()
 		p.as_spark = true
 		p.col = col
@@ -927,7 +1254,7 @@ func spawn_sparks(x: Vector2, col: Color, n: int = 4) -> void:
 func spawn_sparks_dir(x: Vector2, col: Color, n: int, dir: Vector2) -> void:
 	if not set_particles:
 		return
-	for _i in n:
+	for _i in budget_count(n):
 		var p := Particle.new()
 		p.as_spark = true
 		p.col = col
@@ -939,7 +1266,7 @@ func spawn_sparks_dir(x: Vector2, col: Color, n: int, dir: Vector2) -> void:
 
 # Implosion motes: `n` motes on a ring of `radius` around `center`, each
 # flying inward — the wind-up tell for a held charge shot.
-func spawn_converge(center: Vector2, col: Color, n: int = 6, radius: float = 30.0) -> void:
+func spawn_converge(center: Vector2, col: Color, n: int = 6, radius: float = 30.0, size: float = 4.0) -> void:
 	if not set_particles:
 		return
 	for _i in n:
@@ -947,9 +1274,10 @@ func spawn_converge(center: Vector2, col: Color, n: int = 6, radius: float = 30.
 		var pos := center + Vector2.from_angle(a) * radius
 		var p := Particle.new()
 		p.col = col
-		# 4.0 not 2.2: floor discs scale by FLOOR_S, so the old size landed at
-		# ~9px and read as a faint speck on the arena plane (cap27)
-		p.size = 4.0
+		# default 4.0 not 2.2: floor discs scale by FLOOR_S, so the old size
+		# landed at ~9px and read as a faint speck on the arena plane (cap27).
+		# D2 F8: callers may pass a smaller size for the charge wind-up.
+		p.size = size
 		p.life_override = 20
 		# decay 8 (the Particle default) killed a 20-life mote in 3 ticks — it
 		# died before ever crossing half the gap to the nose. decay 1 = full
@@ -961,7 +1289,8 @@ func spawn_converge(center: Vector2, col: Color, n: int = 6, radius: float = 30.
 		add_world(p)
 		particles.append(p)
 
-func play_sound(n: String, pitch: float = 0.0) -> void:
+# #31: pan = -1..+1 stereo position; 0 keeps the mono base stream.
+func play_sound(n: String, pitch: float = 0.0, pan: float = 0.0) -> void:
 	if sfx.has(n):
 		# B10: pitch <= 0 means "unspecified" -> jitter within +/- SFX_JITTER[n]
 		# (0.0 for unlisted sounds). Explicit pitches pass through untouched.
@@ -970,6 +1299,12 @@ func play_sound(n: String, pitch: float = 0.0) -> void:
 			pitch = 1.0 + (randf_range(-j, j) if j > 0.0 else 0.0)
 		var arr: Array = sfx_pool.get(n, [sfx[n]])
 		var p := arr[randi() % arr.size()] as AudioStreamPlayer
+		var base: AudioStreamWAV = p.get_meta("base_stream", null)
+		if base != null:
+			if absf(pan) > 0.001:
+				p.stream = Sfx.panned(base, clampf(pan, -1.0, 1.0), n)
+			elif p.stream != base:
+				p.stream = base
 		p.pitch_scale = pitch
 		p.play()
 		# big moments dip the Music bus so the hit reads through (item 6)
@@ -978,6 +1313,39 @@ func play_sound(n: String, pitch: float = 0.0) -> void:
 			"ship_death": duck_music(-6.0, 1.4)  # N5: death boom ducks deeper+longer
 			"level_up": duck_music(-4.0, 0.9)
 			"charge_shot": duck_music(-4.0, 0.7)
+
+# #31: world-space sound cue panned by screen x (positional stereo).
+func play_sound_at(n: String, x: float, pitch: float = 0.0) -> void:
+	play_sound(n, pitch, Sfx.pan_for_x(x, float(Game.WIDTH)))
+
+# --- #34 (ROADMAP S2): SFX sidechain duck under boss music stingers ----------
+var sfx_duck_left := 0.0
+var sfx_duck_dur := 0.0
+var sfx_duck_db := 0.0
+
+func sfx_base_db() -> float:
+	return AudioBus.SFX_TRIM_DB + _vol_db(vol_sfx)
+
+func duck_sfx(depth_db: float = AudioBus.SFX_DUCK_DB, dur: float = AudioBus.SFX_DUCK_TIME) -> void:
+	if sfx_duck_left <= 0.0 or depth_db < sfx_duck_db:
+		sfx_duck_db = clampf(depth_db, AudioBus.SFX_DUCK_MIN_DB, 0.0)
+		sfx_duck_dur = maxf(dur, 0.001)
+		sfx_duck_left = maxf(sfx_duck_left, dur)
+		_update_sfx_duck(0.0)
+
+func _update_sfx_duck(delta: float) -> void:
+	var si := AudioBus.bus_index(AudioBus.SFX_BUS)
+	if si < 0:
+		return
+	var base := sfx_base_db()
+	if sfx_duck_left > 0.0:
+		sfx_duck_left = maxf(0.0, sfx_duck_left - delta)
+		AudioServer.set_bus_volume_db(si, AudioBus.sfx_bus_db(base, sfx_duck_left, sfx_duck_dur, sfx_duck_db))
+		if sfx_duck_left == 0.0:
+			sfx_duck_db = 0.0
+	elif sfx_duck_db != 0.0 or absf(AudioServer.get_bus_volume_db(si) - base) > 0.001:
+		sfx_duck_db = 0.0
+		AudioServer.set_bus_volume_db(si, base)
 
 # --- music ducking: instant dip, linear release back to the bus trim ---
 var duck_left := 0.0   # seconds of duck remaining
@@ -1034,6 +1402,9 @@ func _update_music_heat(delta: float) -> void:
 	# B12: the mix DECISION (gating + Schmitt trigger) lives in music_director.gd;
 	# this function keeps the phase-lock, ramp and volume plumbing.
 	var want: bool = _music_dir().heat_target()
+	# N1(c): skill-adaptive intensity rides the heat layer (asymmetric ramp +
+	# a lingering floor / small dB lift when the player is performing well)
+	var skill: float = _music_dir().current_skill() if state == "game" else 0.0
 	# keep the stem phase-locked to the base loop (both share loop length)
 	if heat_player.stream != st:
 		if st == null:
@@ -1043,8 +1414,9 @@ func _update_music_heat(delta: float) -> void:
 			heat_player.stream = st
 			heat_player.play(music_player.get_playback_position() if music_player.playing else 0.0)
 	heat_on = want
-	heat_level = move_toward(heat_level, 1.0 if want else 0.0, delta / HEAT_RAMP)
-	heat_player.volume_db = lerpf(-60.0, MUSIC_VOL - 4.0, heat_level)
+	# #33 + N1(c): asymmetric ramp + skill floor / dB lift live in MusicDirector
+	heat_level = _music_dir().heat_step_skill(heat_level, want, delta, skill)
+	heat_player.volume_db = _music_dir().heat_volume_db(heat_level, skill)
 
 # Wave-clear ceremony: fires ONLY when the last boss of a wave falls (duo-aware).
 # Nukes the remaining field with a detonation, re-centers the player for the
@@ -1072,7 +1444,7 @@ func _clear_field() -> void:
 func _sweep_pickups() -> void:
 	for s in shards.duplicate():
 		if is_instance_valid(s) and s.active:
-			_collect_shard(s)
+			_collect_shard(s, false)   # #20: sweep payouts skip the streak
 	for pu in powerups.duplicate():
 		if is_instance_valid(pu) and pu.active:
 			_grant_powerup(pu)
@@ -1102,7 +1474,7 @@ func _absorb_pickups() -> void:
 		if is_instance_valid(s) and s.active:
 			var d: Vector2 = target - s.position
 			if d.length() < 28.0:
-				_collect_shard(s)
+				_collect_shard(s, false)   # #20: warp vacuum skips the streak
 			else:
 				s.position += d.normalized() * 12.0
 	for pu in powerups.duplicate():
@@ -1184,6 +1556,36 @@ func _grant_powerup(pu) -> void:
 			else:
 				score += 250 * m
 				show_toast("NUKE HOLD FULL  +%d" % (250 * m), Color(1.0, 0.85, 0.3), 1.4)
+		"core":
+			# #13: rare MOD CORE drop - unlocks the 4th equipment slot for this
+			# run. A duplicate pays score instead.
+			if player.unlock_extra_slot():
+				play_sound("level_up")
+				show_toast("4TH MOD SLOT UNLOCKED", Color(0.35, 1.0, 0.85), 2.2)
+				spawn_ring(player.position, Color(0.35, 1.0, 0.85), 14.0)
+			else:
+				score += 500 * m
+				show_toast("4TH SLOT ALREADY ACTIVE  +%d" % (500 * m), Color(0.35, 1.0, 0.85), 1.6)
+		"drone":
+			# #21: ORBITAL DRONE - a guardian circles the hull and fires at the
+			# nearest threat while the timer runs. Tier scales the duration;
+			# repeat pickups extend the timer (capped).
+			if drone_t <= 0.0:
+				drone_angle = 0.0
+				drone_fire_cd = 0
+			drone_t = minf(Game.ORBITAL_DRONE_MAX, drone_t + Game.ORBITAL_DRONE_DUR * float(m))
+			play_sound("level_up")
+			show_toast("ORBITAL DRONE  %ds" % int(round(drone_t)), Game.ORBITAL_DRONE_COLOR, 1.8)
+			spawn_ring(player.position, Game.ORBITAL_DRONE_COLOR, 14.0)
+		"field":
+			# #21: STATIC FIELD - an electric aura around the hull damages
+			# enemies and vaporises hostile shots while the timer runs.
+			if field_t <= 0.0:
+				field_tick = 0
+			field_t = minf(Game.FIELD_MAX, field_t + Game.FIELD_DUR * float(m))
+			play_sound("level_up")
+			show_toast("STATIC FIELD  %ds" % int(round(field_t)), Game.FIELD_COLOR, 1.8)
+			spawn_ring(player.position, Game.FIELD_COLOR, 16.0)
 		"hole":
 			# SINGULARITY - a pocket black hole unfolds at the SHIP's position
 			# (2026-12-14 user playtest: "doesnt seem to do anything" - the old
@@ -1279,6 +1681,10 @@ func _end_game(play_crash: bool) -> void:
 		last_continue_cost = 0  # free continue: nothing was spent
 		_enter_continue(play_crash)
 		return
+	# #24: ONE LIFE challenge rule - no free or essence continues
+	if Game.challenge_active("one_life"):
+		_game_over(play_crash)
+		return
 	# R4 essence sink: after the free continues run out, the NEXT confirmed
 	# continue costs CONTINUE_COST x (lifetime-bought + 1); the count rides the
 	# save (force-persisted), so reloads can't re-buy at the base price. NOTHING
@@ -1291,9 +1697,11 @@ func _end_game(play_crash: bool) -> void:
 	_game_over(play_crash)
 
 func _lose_life() -> void:
+	_dda_note_life_lost()   # #17: a lost life eases the band down
 	lives -= 1
 	player.shield_hp = player.shield_max
 	player.proj_hp = player.proj_max   # R1: deflector comes back full too
+	damage_vignette = 1.0   # #29: red edge pulse
 	player.invuln = 120
 	player.invincible = 120
 	player.visible = true
@@ -1433,6 +1841,51 @@ func _do_continue() -> void:
 	add_shake(10.0)
 	add_hit_stop(4)
 
+# #23: append the current score to the run sparkline. Past RUN_HIST_MAX the
+# history is halved (keep every other sample) so a long run still spans its
+# whole length in the graph.
+func _note_run_sample() -> void:
+	if score_hist.size() >= RUN_HIST_MAX:
+		var compact: Array[int] = []
+		var i := 0
+		while i < score_hist.size():
+			compact.append(score_hist[i])
+			i += 2
+		score_hist = compact
+	score_hist.append(mini(score, Game.SCORE_CAP))
+
+# #23: fixed-step play clock: 60 steps = 1 second -> time + sparkline sample +
+# lifetime playtime stat.
+func _step_play_tick() -> void:
+	play_tick += 1
+	if play_tick >= RUN_HIST_STEP:
+		play_tick = 0
+		run_seconds += 1
+		_note_run_sample()
+		Rec.note("play_seconds")
+
+# #23: the end-of-run summary row source rendered by the HUD gameover panel.
+func _build_run_summary(prev_best: int, new_pb: bool) -> Dictionary:
+	return {
+		"score": score,
+		"prev_best": prev_best,
+		"new_pb": new_pb,
+		"pb_margin": score - prev_best if new_pb else 0,
+		"kills": int(Rec.run.get("kills_run", 0)),
+		"bosses": boss_count,
+		"shards": int(Rec.run.get("shards", 0)),
+		"essence": run_essence,
+		"wave": maxi(level, int(Rec.run.get("level_peak", 0))),
+		"time": run_seconds,
+		"combo": maxi(combo_max, int(Rec.run.get("combo_peak", 0))),
+		"unlocks": Rec.run_unlocked.size(),
+		"hist": score_hist.duplicate(),
+	}
+
+func _decay_pb_toast(delta: float) -> void:
+	if pb_toast_t > 0.0:
+		pb_toast_t = maxf(0.0, pb_toast_t - delta)
+
 func _game_over(play_crash: bool) -> void:
 	if play_crash:
 		_note_wipe()
@@ -1446,15 +1899,30 @@ func _game_over(play_crash: bool) -> void:
 		# region) subsumes the old G3.4 light-only crash burst
 		_death_explosion()
 	last_essence_earned = run_essence
+	# #23: make sure the sparkline ends on the final score
+	if score_hist.is_empty() or int(score_hist[score_hist.size() - 1]) != score:
+		_note_run_sample()
 	Rec.run_end()   # B8: run tally + persistence (give-up counts as a finished run)
 	Meta.save_autosave(self)  # safety net: keep the last state recoverable
 	# R3: the run autosaves just above, so refresh the derived high score from
 	# the save slots + autosave; beating the previous saved best flags the record.
 	var prev_best := hud.high_score
 	hud.load_high_score()
+	hud.new_record = false
+	last_run_pb = false
+	pb_toast_text = ""
+	pb_toast_t = 0.0
 	if score > prev_best:
 		hud.high_score = maxi(hud.high_score, score)
 		hud.new_record = true
+		last_run_pb = true
+		pb_toast_text = "NEW PERSONAL BEST  %d" % score
+		if prev_best > 0:
+			pb_toast_text += "   +%d" % (score - prev_best)
+		pb_toast_dur = PB_TOAST_DUR
+		pb_toast_t = PB_TOAST_DUR
+	# #23: snapshot the summary so the HUD draws stable data after state changes
+	last_run_summary = _build_run_summary(prev_best, last_run_pb)
 
 # #12: level-up = pause + pick 1 of 3 run buffs (2026-12-15). The S10 sigil
 # flourish still fires, then the choice card opens and freezes the sim
@@ -1603,6 +2071,27 @@ func _unhandled_input(event: InputEvent) -> void:
 		var ka := event as InputEventKey
 		if ka.pressed and not ka.echo and ka.keycode == KEY_ENTER and ka.alt_pressed:
 			toggle_fullscreen()
+			get_viewport().set_input_as_handled()
+			return
+		# #17: F3 toggles the pacing debug overlay (works in any state, also
+		# while a tutorial card is up).
+		if ka.pressed and not ka.echo and ka.keycode == KEY_F3:
+			toggle_pacing_debug()
+			get_viewport().set_input_as_handled()
+			return
+		# #25: F4 wireframe / perf toggle; #30: F10 minimal-HUD clean shots
+		if ka.pressed and not ka.echo and ka.keycode == KEY_F4:
+			toggle_wireframe()
+			get_viewport().set_input_as_handled()
+			return
+		if ka.pressed and not ka.echo and ka.keycode == KEY_F10:
+			toggle_minimal_hud()
+			get_viewport().set_input_as_handled()
+			return
+		# N9 v2: F6 cycles the ship hull frame live during a run
+		if ka.pressed and not ka.echo and ka.keycode == KEY_F6:
+			if state == "game":
+				cycle_ship_hull()
 			get_viewport().set_input_as_handled()
 			return
 	# A tutorial card swallows every input while it is up (no accidental closes
@@ -1838,6 +2327,7 @@ func _dispatch_acts(acts: Array, pressed: bool, released: bool) -> void:
 			player.charge = 0.0
 			_cancel_sec_charge()
 			state = "hangar"
+			hangar_from_title = false
 			menu_mode = "main"
 			confirm_opt = ""
 	elif acts.has("pause"):
@@ -1883,14 +2373,16 @@ func _handle_pause_acts(acts: Array) -> void:
 	if acts.has("move_up"):
 		confirm_opt = ""
 		menu_index = (menu_index + opts.size() - 1) % opts.size()
+		play_sound("ui_hover")
 	elif acts.has("move_down"):
 		confirm_opt = ""
 		menu_index = (menu_index + 1) % opts.size()
+		play_sound("ui_hover")
 	elif acts.has("confirm"):
 		match opts[menu_index]:
 			"resume":
 				state = "game"
-				play_sound("pickup")
+				play_sound("ui_click")
 			"options":
 				open_settings("paused")
 			"new_game":
@@ -2032,7 +2524,7 @@ func _apply_loadout_stats() -> void:
 # Title-screen options: entering a run + global settings. The hangar (ship
 # systems) is reached via the HANGAR entry, not mixed in here.
 func title_options() -> Array:
-	return ["new_game", "load", "hangar", "record", "hints", "difficulty", "mode", "overclock", "settings"]
+	return ["new_game", "load", "hangar", "record", "hints", "difficulty", "mode", "overclock", "challenge", "settings"]
 
 # Hangar options: ship-side management only. Mid-run (state "hangar") you can
 # also resume + save the live run; EQUIPMENT only exists while a run is live
@@ -2067,6 +2559,9 @@ func _handle_hangar_acts(acts: Array) -> void:
 	if menu_mode == "hints":
 		_handle_hints_acts(acts)
 		return
+	if menu_mode == "challenge":
+		_handle_challenge_acts(acts)
+		return
 	if menu_mode == "shop":
 		_handle_shop_acts(acts)
 		return
@@ -2087,15 +2582,19 @@ func _handle_hangar_acts(acts: Array) -> void:
 	if acts.has("move_up"):
 		confirm_opt = ""
 		menu_index = (menu_index + opts.size() - 1) % opts.size()
+		play_sound("ui_hover")
 	elif acts.has("move_down"):
 		confirm_opt = ""
 		menu_index = (menu_index + 1) % opts.size()
+		play_sound("ui_hover")
 	elif acts.has("confirm") or acts.has("move_right"):
+		play_sound("ui_click")
 		_select_option(opts[menu_index])
 	elif acts.has("back"):
 		if hangar_from_title:
 			# leave the bay and return to the title screen
 			state = "menu"
+			hangar_from_title = false
 			menu_mode = "main"
 			menu_index = 0
 			confirm_opt = ""
@@ -2123,6 +2622,7 @@ func _select_option(opt: String) -> void:
 		"loadout":
 			confirm_opt = ""
 			menu_mode = "loadout"
+			build_index = 0
 			play_sound("pickup")
 		"hull":
 			# N9: hull-frame picker (title hangar only - applies to the NEXT run)
@@ -2136,7 +2636,11 @@ func _select_option(opt: String) -> void:
 		"new_game":
 			if confirm_opt == "new_game":
 				confirm_opt = ""
-				Meta.new_game()
+				# D2 F9: title NEW GAME starts a new run with the CURRENT profile.
+				# Title HANGAR purchases (upgrades, fuel, hull, ARSENAL tokens,
+				# weapons) therefore apply to the next run instead of being wiped.
+				# A fresh profile is zero on launch (Meta._ready) or via the pause
+				# menu's NEW GAME ("abandon this run and start fresh").
 				play_sound("buy")
 				start_game()
 			else:
@@ -2193,6 +2697,12 @@ func _select_option(opt: String) -> void:
 			menu_mode = "hints"
 			hint_index = 0
 			play_sound("pickup")
+		"challenge":
+			# #24: toggle custom challenge rules for the next run
+			confirm_opt = ""
+			menu_mode = "challenge"
+			challenge_index = 0
+			play_sound("pickup")
 		"save":
 			confirm_opt = ""
 			menu_mode = "save"
@@ -2213,16 +2723,17 @@ func _handle_hull_acts(acts: Array) -> void:
 	var n := Game.SHIP_HULLS.size()
 	if acts.has("move_up"):
 		hull_menu_index = (hull_menu_index + n - 1) % n
-		play_sound("pickup")
+		play_sound("ui_hover")
 	elif acts.has("move_down"):
 		hull_menu_index = (hull_menu_index + 1) % n
-		play_sound("pickup")
+		play_sound("ui_hover")
 	elif acts.has("confirm") or acts.has("move_right"):
 		var id: String = str(Game.SHIP_HULLS[hull_menu_index]["id"])
 		if id == Meta.ship_hull:
-			play_sound("pickup")
+			play_sound("ui_click")
 		elif Game.hull_valid(id):
 			Meta.ship_hull = id
+			play_sound("ui_click")
 			play_sound("level_up")
 	elif acts.has("back"):
 		menu_mode = "main"
@@ -2233,15 +2744,35 @@ func _handle_loadout_input(kc: int) -> void:
 
 # R6: acts core (see _handle_pause_acts)
 func _handle_loadout_acts(acts: Array) -> void:
+	# #13: the slot count is 4 when a MOD CORE unlocked the extra slot
+	var n: int = player.equip_slots() if player != null else 3
 	if acts.has("move_left"):
-		equip_index = (equip_index + 2) % 3
+		equip_index = (equip_index + n - 1) % n
 		play_sound("pickup")
 	elif acts.has("move_right"):
-		equip_index = (equip_index + 1) % 3
+		equip_index = (equip_index + 1) % n
 		play_sound("pickup")
 	elif acts.has("move_up") or acts.has("move_down"):
 		var dir := 1 if acts.has("move_down") else -1
 		_cycle_equip(dir)
+	elif acts.has("confirm"):
+		# #22: load the selected build-locker slot into the ship
+		if player != null and Meta.apply_build(build_index, player):
+			_apply_loadout_stats()
+			play_sound("level_up")
+			show_toast("BUILD %d LOADED" % (build_index + 1), Color(0.5, 0.9, 1.0), 1.4)
+		else:
+			play_sound("denied")
+	elif acts.has("delete"):
+		# #22: lock the current loadout into the selected build-locker slot
+		if player != null and Meta.save_build(build_index, player.loadout):
+			play_sound("buy")
+			show_toast("BUILD %d LOCKED" % (build_index + 1), Color(0.5, 0.9, 1.0), 1.4)
+		else:
+			play_sound("denied")
+	elif acts.has("phase"):
+		build_index = (build_index + 1) % Meta.BUILD_SLOTS
+		play_sound("pickup")
 	elif acts.has("back"):
 		menu_mode = "main"
 		play_sound("pickup")
@@ -2280,72 +2811,13 @@ func _handle_shop_input(kc: int) -> void:
 	_handle_shop_acts(Controls.actions_for_key(kc))
 
 # R6: acts core (see _handle_pause_acts)
-# R5c: the FORGE — one POWER row + one CHARGE row per UNLOCKED boss weapon,
-# bought with CELLS (never essence). Order follows FUEL_ROWS so the list is
-# stable as weapons unlock mid-campaign.
+# #30: shop acts + forge row list live in shop_ui.gd; these are thin delegates.
 func _forge_rows() -> Array:
-	var rows: Array = []
-	for r in Game.FUEL_ROWS:
-		var wid: String = str(r["id"])
-		if Meta.unlocked_weapons.has(wid):
-			rows.append({"id": wid, "kind": "power"})
-			rows.append({"id": wid, "kind": "charge"})
-	return rows
+	return shop_ui.forge_rows() if shop_ui != null else []
 
 func _handle_shop_acts(acts: Array) -> void:
-	# R5b/R5c: the shop is one list — the 12 upgrades, the fuel rows, then the
-	# forge rows for whatever boss weapons are unlocked, then the 2 ARSENAL rows
-	# (NUKE, then #24 OVERCLOCK TOKEN)
-	var n := Meta.UPGRADES.size() + Game.FUEL_ROWS.size() + _forge_rows().size() + 2
-	shop_index = clampi(shop_index, 0, n - 1)
-	if acts.has("move_up"):
-		shop_index = (shop_index + n - 1) % n
-	elif acts.has("move_down"):
-		shop_index = (shop_index + 1) % n
-	elif acts.has("move_right") or acts.has("confirm"):
-		if shop_index < Meta.UPGRADES.size():
-			var id: String = Meta.UPGRADES[shop_index]["id"]
-			if Meta.buy(id):
-				play_sound("buy")
-				if state == "hangar" and player:
-					Meta.recompute(player)  # apply live to the paused run
-			else:
-				play_sound("denied")
-		elif shop_index < Meta.UPGRADES.size() + Game.FUEL_ROWS.size():
-			var row: Dictionary = Game.FUEL_ROWS[shop_index - Meta.UPGRADES.size()]
-			if Meta.buy_fuel(str(row["id"])):
-				play_sound("buy")
-			else:
-				play_sound("denied")
-		elif shop_index < Meta.UPGRADES.size() + Game.FUEL_ROWS.size() + _forge_rows().size():
-			var frow: Dictionary = _forge_rows()[shop_index - Meta.UPGRADES.size() - Game.FUEL_ROWS.size()]
-			var fid: String = str(frow["id"])
-			var kind: String = str(frow["kind"])
-			if Meta.buy_weapon_up(fid, kind):
-				play_sound("buy")
-				show_toast("%s %s RANK %d" % [Game.BOSS_WEAPONS[fid]["name"], kind.to_upper(), Meta.weapon_up_rank(fid, kind)], Game.BOSS_WEAPONS[fid]["color"], 1.8)
-			else:
-				play_sound("denied")
-		else:
-			var ai := shop_index - (Meta.UPGRADES.size() + Game.FUEL_ROWS.size() + _forge_rows().size())
-			if ai == 0:
-				# NUKE: stock a consumable arena-clearer
-				if Meta.buy_nuke():
-					play_sound("buy")
-					show_toast("NUKE STOCKED  %d/%d — press [%s] in flight" % [Meta.nuke_stock, Meta.NUKE_MAX, Controls.key_label("nuke")], Color(1.0, 0.85, 0.3), 2.2)
-					_tut("pu_pow")   # teach the detonate key the moment one is bought
-				else:
-					play_sound("denied")
-			else:
-				# #24 OVERCLOCK TOKEN: stocked here, armed + spent at next start_game
-				if Meta.buy_overclock_token():
-					play_sound("buy")
-					show_toast("OVERCLOCK TOKEN STOCKED  %d/%d — armed on your next run" % [Meta.overclock_tokens, Meta.OVERCLOCK_TOKENS_MAX], Color(1.0, 0.45, 0.9), 2.2)
-				else:
-					play_sound("denied")
-	elif acts.has("back"):
-		menu_mode = "main"
-		play_sound("pickup")
+	if shop_ui != null:
+		shop_ui.handle_acts(acts)
 
 # --- save/load tree: slot -> its single autosave -----------------------------
 # Each save slot branches to ONE sub-row: its own autosave lane (autosave_N).
@@ -2527,10 +2999,14 @@ func _list_index(list: String) -> int:
 			return weapon_menu_index
 		"equip":
 			return equip_index
+		"builds":
+			return build_index
 		"levelup":
 			return levelup_index
 		"hints":
 			return hint_index
+		"challenge":
+			return challenge_index
 	return -1
 
 func _list_select(list: String, idx: int) -> void:
@@ -2549,10 +3025,14 @@ func _list_select(list: String, idx: int) -> void:
 			weapon_menu_index = idx
 		"equip":
 			equip_index = idx
+		"builds":
+			build_index = idx
 		"levelup":
 			levelup_index = idx
 		"hints":
 			hint_index = idx
+		"challenge":
+			challenge_index = idx
 	confirm_opt = ""
 
 func _list_confirm(list: String) -> void:
@@ -2575,10 +3055,15 @@ func _list_confirm(list: String) -> void:
 			# the loadout screen has no confirm key: clicking the selected
 			# slot cycles its mod (the W/S path)
 			_handle_loadout_acts(["move_down"])
+		"builds":
+			# #22: clicking the selected build slot loads it into the ship
+			_handle_loadout_acts(["confirm"])
 		"levelup":
 			choose_levelup(levelup_index)
 		"hints":
 			pass
+		"challenge":
+			_handle_challenge_acts(["confirm"])
 
 # Snap the backdrop to the region for the current wave (new run / loaded save).
 func sync_region(instant: bool) -> void:
@@ -2588,6 +3073,8 @@ func sync_region(instant: bool) -> void:
 		if world3d != null:
 			world3d.set_region(bg.region_idx)
 			world3d.pulse_stars(1.0)
+		if player != null and player.has_method("sync_plume_tint"):
+			player.sync_plume_tint()   # #35: hover plume takes the region tint
 
 # --- region music: 4 movements crossfaded as regions cycle (region % 4) -----
 var world3d: Node3D            # G2.1: real-3-D backdrop layer (SubViewport)
@@ -2702,6 +3189,7 @@ func _init_boss_music_players() -> void:
 		add_child(p)
 
 func start_boss_music(boss_idx: int) -> void:   # boss_idx 1..3
+	duck_sfx()   # #34: sidechain the SFX bus under the boss sting
 	if not music_on:
 		return
 	if boss_music_idx >= 0:
@@ -2718,11 +3206,21 @@ func start_boss_music(boss_idx: int) -> void:   # boss_idx 1..3
 	duck_music(-7.0, 1.2)
 
 func boss_phase_music(phase: int) -> void:
+	if phase >= 2:
+		# #26 + #29 + #34: phase change punch (also fires for elite/no-music bosses)
+		boss_phase_kick = 1.0
+		if world3d != null:
+			world3d.boss_fov_kick(1.0)
+		duck_sfx()
 	if boss_music_idx < 0 or not music_on:
 		return
 	var nxt: AudioStreamPlayer = music_boss_b if music_boss_active == 0 else music_boss_a
 	var cur: AudioStreamPlayer = music_boss_a if music_boss_active == 0 else music_boss_b
-	var st: AudioStreamWAV = Music.load_wav("res://assets/music/boss_%d_%s.wav" % [boss_music_idx, "b" if phase >= 2 else "a"])
+	# N1(d): boss themes v2 - phase 3 uses the new "c" final-phase rendition,
+	# falling back to the "b" track if a c file is missing.
+	var st: AudioStreamWAV = Music.load_wav(_music_dir().boss_track_path(boss_music_idx, phase))
+	if st == null:
+		st = Music.load_wav(_music_dir().boss_track_path_fallback(boss_music_idx, phase))
 	if st == null:
 		return
 	nxt.stream = st
@@ -2794,6 +3292,9 @@ func _setup_world3d() -> void:
 
 func start_game() -> void:
 	state = "game"
+	# D2 F10: a title-opened hangar flag must not leak into the new run, or H
+	# mid-run reopens the title-style bay (no RESUME/SAVE, ESC leaves the run).
+	hangar_from_title = false
 	# #12: a pending choice card never leaks between runs
 	levelup_pending = 0
 	levelup_choices = []
@@ -2826,6 +3327,8 @@ func start_game() -> void:
 	sec_charge = 0.0
 	fuel_regen_t = 0.0
 	chrono_on = false   # R2: a fresh run never inherits a toggle
+	chrono_trail_tick = 0   # #10: fresh run resets the time-trail cadence
+	chrono_refund_total = 0.0   # #10: and the refund stat
 	hud.new_record = false
 	if player:
 		player.queue_free()
@@ -2843,6 +3346,9 @@ func start_game() -> void:
 	if armed > 0:
 		var ess_pct := int(round((pow(float(Game.OVERCLOCK_TOKEN_MULTS["essence"]), float(armed)) - 1.0) * 100.0))
 		show_toast("OVERCLOCK ×%d ARMED — HARDER FOES, +%d%% ESSENCE" % [armed, ess_pct], Color(1.0, 0.45, 0.9), 3.0)
+	# #24: active challenge rules announce themselves at run start
+	if Game.challenge_count() > 0:
+		show_toast(Game.challenge_intro(), Color(1.0, 0.75, 0.35), 3.0)
 	for arr in [bullets, enemies, powerups, fuel_pickups, particles, shards, enemy_bullets]:
 		for n in arr:
 			n.queue_free()
@@ -2866,8 +3372,26 @@ func start_game() -> void:
 	next_boss_score = 1400  # synced with Game.BOSS_FIRST
 	reset_combo()
 	level = 1
+	_dda_reset()   # #17: every run starts in the neutral band
+	hyper_shot_count = 0   # #19: fresh ring-bloom cadence
+	shard_streak = 0   # #20: fresh pickup streak
+	shard_streak_t = 0.0
+	shard_streak_best = 0
+	drone_t = 0.0   # #21: fresh support powerups
+	drone_angle = 0.0
+	drone_fire_cd = 0
+	drone_fire_total = 0
+	field_t = 0.0
+	field_tick = 0
+	field_zap_total = 0
 	elite_toasted = false   # B6
 	sync_region(true)
+	damage_vignette = 0.0
+	boss_phase_kick = 0.0
+	particle_budget = 1.0
+	_particle_budget_i = 0
+	fallen_feed = 0.0
+	hull_swaps = 0
 	spawn_timer = 0
 	director_cd = 600
 	last_setpiece = ""
@@ -2882,9 +3406,26 @@ func start_game() -> void:
 	run_essence = 0
 	last_continue_cost = 0
 	play_tick = 0
+	# #23: fresh end-of-run summary + sparkline + personal-best state
+	run_seconds = 0
+	score_hist.clear()
+	last_run_summary = {}
+	last_run_pb = false
+	pb_toast_text = ""
+	pb_toast_t = 0.0
+	pb_crossed = false
+	if hud != null:
+		hud.load_high_score()
+		run_prev_best = hud.high_score
+	else:
+		run_prev_best = 0
 	Rec.run_start()   # B8: fresh run counters for the game-over deltas
 	lives = int(Game.total_mult("lives")) + Meta.rank_of("secondwind")
 	continues = int(Game.total_mult("continues")) + Meta.rank_of("continuum")
+	if Game.challenge_active("one_life"):
+		# #24: ONE LIFE rule - a single life and no continues
+		lives = 1
+		continues = 0
 	var sb := int(Game.total_mult("shield_bonus"))
 	if sb != 0:
 		player.shield_max = maxi(2, player.shield_max + sb)
@@ -3207,9 +3748,13 @@ func fire_charge() -> void:
 	bullets.append(b)
 	# R6.5 + #7: launch flash from the blaster muzzle profile, charge-scaled,
 	# plus the forward cone so the shot punches through the bloom floor
+	# D2 F8: the old 10-spark forward cone stacked flat quad streaks into a column;
+	# a tight 4-spark burst + two clean rings reads as one muzzle flash.
 	var fwd := Vector2.from_angle(a)
 	_muzzle_fx(Game.MASTERY_BLASTER, a, 1.8)
-	spawn_sparks_dir(nose, Color(1.0, 0.9, 0.6), 10, fwd)
+	spawn_sparks_dir(nose, Color(1.0, 0.9, 0.6), 4, fwd)
+	spawn_ring(nose, Color(1.0, 0.95, 0.75), 9.0)
+	spawn_ring(nose, Color(1.0, 0.85, 0.4), 15.0)
 	add_shake(6.0)
 
 func add_bullet(x: Vector2, ang: float, t: String, dmg_override: float = -1.0) -> void:
@@ -3254,6 +3799,8 @@ func _sync_region() -> bool:
 	if world3d != null:
 		world3d.set_region(bg.region_idx)
 		world3d.pulse_stars(1.0)
+	if player != null and player.has_method("sync_plume_tint"):
+		player.sync_plume_tint()   # #35: hover plume takes the region tint
 	# region-family music change: crossfade + make the crossing felt
 	var mov := bg.region_for_wave(level) % MUSIC_MOVEMENTS
 	if mov != music_movement:
@@ -3295,11 +3842,20 @@ func ambient_pool() -> Array:
 func spawn_enemy() -> void:
 	# N2: when a champion has fallen this run, a small chance turns the ambient
 	# roll into its revenge visit (gate + chance live in spawn_director.gd).
-	if _dir().fallen_ok(level, fallen_bosses) and randf() < SpawnDirector.FALLEN_CHANCE:
-		var fidx: int = _dir().pick_fallen(fallen_bosses, randf())
-		if fidx >= 0:
-			_spawn_of("fallen", Vector2(-1.0, -1.0), fidx)
-			return
+	if _dir().fallen_ok(level, fallen_bosses):
+		# N2 v2: essence-fed trigger forces the next revenge visit; otherwise
+		# keep the original ambient chance roll.
+		if _dir().fallen_forced(fallen_feed >= SpawnDirector.FALLEN_FEED_NEED, fallen_bosses):
+			var pf: int = _dir().pick_fallen(fallen_bosses, randf())
+			if pf >= 0:
+				fallen_feed = float(_dir().feed_consume())
+				_spawn_of("fallen", Vector2(-1.0, -1.0), pf)
+				return
+		if randf() < SpawnDirector.FALLEN_CHANCE:
+			var fidx: int = _dir().pick_fallen(fallen_bosses, randf())
+			if fidx >= 0:
+				_spawn_of("fallen", Vector2(-1.0, -1.0), fidx)
+				return
 	# B12: weighted roll lives in spawn_director.gd
 	_spawn_of(_dir().roll(ambient_pool()))
 
@@ -3500,22 +4056,37 @@ func _spawn_of(kind: String, at := Vector2(-1.0, -1.0), fallen_idx := -1):
 	# B6: endless elite roll. The kind must be set BEFORE add_world — world3d
 	# bakes the elite tint into the proxy material at registration. Walls and
 	# roaming boss-elites (e.elite) are excluded.
+	# #15: elites can also roll an AFFIX (frenzy / vital / lucky). A pinned
+	# elite_force without elite_affix_force keeps the exact old stats (tests).
 	var ek := ""
+	var ea := ""
 	if not (e is WaveWall) and e.get("elite") != true:
 		ek = Game.elite_roll(level, randf(), elite_force)
+		if ek != "" and (elite_force == "" or elite_affix_force != ""):
+			ea = Game.roll_elite_affix(elite_affix_force, randf())
+		if ea != "":
+			e.set_meta("elite_affix", ea)   # before add_world: tint bakes here
 		e.elite_kind = ek
+		# N2 v2: fallen champions get the 3-D crown rig + the signature tell phase
+	# meta BEFORE add_world (the proxy/crown bake at registration).
+	if kind == "fallen":
+		e.set_meta("fallen_crown", true)
 	e.game = self
 	add_world(e)
 	enemies.append(e)
 	if at.x >= 0.0:
 		place_at(e, at)
+	# N2 v2: tell starts after _ready/place_at so edge spawns slide in and
+	# placed champions hold their post.
+	if kind == "fallen" and e.has_method("begin_fallen_tell"):
+		e.begin_fallen_tell()
 	# difficulty: scale enemy HP and drop chance
 	if e is not WaveWall:
-		e.hp = int(ceil(float(e.hp) * Game.total_mult("enemy_hp")))
+		e.hp = int(ceil(float(e.hp) * Game.total_mult("enemy_hp") * dda_hp_mult()))
 	if e.get("drop_chance") != null:
 		e.drop_chance = clampf(float(e.drop_chance) * Game.total_mult("drop_chance"), 0.0, 1.0)
 	if ek != "":
-		_apply_elite(e, ek)
+		_apply_elite(e, ek, ea)
 	if kind == "fallen":
 		_crowned_fallen(e)
 	# N7: hand the enemy to the tactics brain (retreat denominator, elite tier).
@@ -3530,20 +4101,31 @@ func _spawn_of(kind: String, at := Vector2(-1.0, -1.0), fallen_idx := -1):
 # Either way it pays double essence, and the spawn announces it in gold.
 # (Hitbox growth deferred: hit_radius() is a hardcoded per-archetype method,
 # not a field — the tint + hp are the elite identity for now.)
-func _apply_elite(e, kind: String) -> void:
+func _apply_elite(e, kind: String, affix := "") -> void:
 	if kind == "armored":
 		e.hp = int(ceil(float(e.hp) * Game.ELITE_ARMORED_HP))
 	elif kind == "champion":
 		e.hp = int(ceil(float(e.hp) * Game.ELITE_CHAMP_HP))
 		if e.get("elite_speed") != null:
 			e.elite_speed = Game.ELITE_CHAMP_SPEED
+	# #15: elite affix — generic stat modifiers on top of the kind
+	var label := kind.to_upper()
+	if affix != "" and Game.ELITE_AFFIXES.has(affix):
+		var af: Dictionary = Game.ELITE_AFFIXES[affix]
+		e.hp = int(ceil(float(e.hp) * float(af["hp"])))
+		if e.get("elite_speed") != null:
+			e.elite_speed = float(e.elite_speed) * float(af["speed"])
+		if e.get("drop_chance") != null:
+			e.drop_chance = clampf(float(e.drop_chance) * float(af["drop"]), 0.0, 1.0)
+		e.set_meta("elite_affix", affix)
+		label += " " + str(af["name"])
 	if e.get("shard_base") != null:
 		e.shard_base = int(e.shard_base) * 2
 	if world3d != null:
 		spawn_ring(e.position, Color(1.0, 0.8, 0.2), 10.0)
 	if not elite_toasted:
 		elite_toasted = true
-		show_toast("ELITE VARIANT - " + kind.to_upper(), Color(1.0, 0.8, 0.2), 2.5)
+		show_toast("ELITE VARIANT - " + label, Color(1.0, 0.8, 0.2), 2.5)
 
 # --- N2: the boss <-> enemy cycle --------------------------------------------
 
@@ -3556,7 +4138,10 @@ func _mark_fallen(idx: int) -> void:
 # The crown ceremony: a fallen champion's entrance reads gold and named.
 func _crowned_fallen(e) -> void:
 	var nm: String = str(e.boss_name) if "boss_name" in e else "CHAMPION"
-	spawn_ring(e.position, Color(1.0, 0.8, 0.2), 12.0)
+	var br: float = 12.0
+	if e.has_method("tell_ring_radius"):
+		br = maxf(12.0, float(e.tell_ring_radius()))
+	spawn_ring(e.position, Color(1.0, 0.8, 0.2), br)
 	spawn_sparks(e.position, Color(1.0, 0.85, 0.3), 8)
 	show_toast("FALLEN CHAMPION - " + nm, Color(1.0, 0.8, 0.2), 2.2)
 	play_sound("powerup")
@@ -3584,8 +4169,45 @@ func _promote_elite(e) -> void:
 	play_sound("powerup")
 	_tac().promoted(e)   # N7: tier-2 tactics (wider lanes, longer lead, harder push)
 
-func _collect_shard(s) -> void:
-	var val := int(float(s.value) * Game.total_mult("essence") * (player.essence_mult() if player else 1.0))
+# --- #20 (2026-12-16): essence shard pickup streak -----------------------------
+# Tiers come from the current streak count (0..SHARD_STREAK_MAX_TIER); the
+# bonus is +SHARD_STREAK_BONUS per tier on the shard's base value, rounded up.
+func shard_streak_tier() -> int:
+	return mini(shard_streak / Game.SHARD_STREAK_STEP, Game.SHARD_STREAK_MAX_TIER)
+
+func shard_streak_bonus_mult() -> float:
+	return 1.0 + Game.SHARD_STREAK_BONUS * float(shard_streak_tier())
+
+func _note_shard_pickup() -> void:
+	shard_streak = (shard_streak + 1) if shard_streak_t > 0.0 else 1
+	shard_streak_t = Game.SHARD_STREAK_WINDOW
+	shard_streak_best = maxi(shard_streak_best, shard_streak)
+
+func _decay_shard_streak(delta: float) -> void:
+	if state != "game" or shard_streak_t <= 0.0:
+		return
+	shard_streak_t = maxf(0.0, shard_streak_t - delta)
+	if shard_streak_t <= 0.0:
+		shard_streak = 0
+
+# Collect a shard. streak_ok=false is used by warp/sweep payouts: they bank
+# the base value and never touch the streak (so clusters don't inflate it).
+func _collect_shard(s, streak_ok: bool = true) -> void:
+	var base_val := int(float(s.value) * Game.total_mult("essence") * (player.essence_mult() if player else 1.0))
+	var bonus := 0
+	var counts: bool = streak_ok and state == "game" and warp_t <= 0.0
+	if counts:
+		_note_shard_pickup()
+		# integer percent math avoids float ceil() rounding jumps (1.1-1.0)x10
+		var pct: int = int(round(Game.SHARD_STREAK_BONUS * 100.0)) * shard_streak_tier()
+		if pct > 0:
+			bonus = (base_val * pct + 99) / 100
+	var val := base_val + bonus
+	# N2 v2: essence collected while a fallen champion awaits feeds the
+	# forced-visit trigger (clamped at FALLEN_FEED_NEED by feed_tick).
+	if _dir().fallen_ok(level, fallen_bosses):
+		var fed: Dictionary = _dir().feed_tick(fallen_feed, float(val))
+		fallen_feed = float(fed.get("total", fallen_feed))
 	Meta.essence += val
 	run_essence += val
 	# B8: shard + essence feed the RECORD (lifetime totals + run counters)
@@ -3594,17 +4216,112 @@ func _collect_shard(s) -> void:
 	Rec.note_run("shards")
 	Rec.note_run("essence_run", val)
 	play_sound("essence")
-	# celebratory burst: expanding ring + cyan sparks + white core flash
-	spawn_ring(s.position, Color(0.5, 0.9, 1.0), 6.0)
-	spawn_sparks(s.position, Color(0.5, 0.9, 1.0), 6)
+	# celebratory burst: expanding ring + sparks; gold once a streak tier is on
+	var rcol := Color(0.5, 0.9, 1.0) if (not counts or shard_streak_tier() <= 0) else Color(1.0, 0.85, 0.4)
+	spawn_ring(s.position, rcol, 6.0)
+	spawn_sparks(s.position, rcol, 6)
 	for _k in 5:
 		spawn_particle(s.position, Color(0.9, 1.0, 1.0))
 	s.queue_free()
 	if shards.has(s):
 		shards.erase(s)
 
+# --- #21 (2026-12-16): orbital drone + static field powerups ------------------
+# Both are timed support buffs stored on main (reset in start_game):
+#   drone_t  real seconds the orbital drone stays up
+#   field_t  real seconds the static field stays up
+# Timers tick down in real time in play only; firing / zapping runs in the
+# fixed step inside step_game.
+func drone_active() -> bool:
+	return state == "game" and player != null and drone_t > 0.0
+
+func field_active() -> bool:
+	return state == "game" and player != null and field_t > 0.0
+
+func orbital_drone_pos() -> Vector2:
+	var c: Vector2 = player.position if player != null else Vector2.ZERO
+	return c + Vector2.from_angle(drone_angle) * Game.ORBITAL_DRONE_RADIUS
+
+func _decay_superpowers(delta: float) -> void:
+	if state != "game":
+		return
+	if drone_t > 0.0:
+		drone_t = maxf(0.0, drone_t - delta)
+		if drone_t <= 0.0:
+			drone_fire_cd = 0
+	if field_t > 0.0:
+		field_t = maxf(0.0, field_t - delta)
+		if field_t <= 0.0:
+			field_tick = 0
+
+func _step_superpowers() -> void:
+	if state != "game" or player == null:
+		return
+	if drone_t > 0.0:
+		drone_angle = wrapf(drone_angle + Game.ORBITAL_DRONE_SPIN, -PI, PI)
+		if drone_fire_cd > 0:
+			drone_fire_cd -= 1
+		if drone_fire_cd <= 0:
+			drone_fire_cd = Game.ORBITAL_DRONE_EVERY
+			var from_pos: Vector2 = orbital_drone_pos()
+			var tgt: Vector2 = _nearest_target(from_pos)
+			if tgt != Vector2.ZERO:
+				add_bullet(from_pos, (tgt - from_pos).angle(), "normal", Game.ORBITAL_DRONE_DMG)
+				drone_fire_total += 1
+				spawn_sparks(from_pos, Game.ORBITAL_DRONE_COLOR, 2)
+	if field_t > 0.0:
+		field_tick += 1
+		if field_tick >= Game.FIELD_TICK_EVERY:
+			field_tick = 0
+			_field_pulse()
+
+func _field_pulse() -> int:
+	if player == null:
+		return 0
+	var c: Vector2 = player.position
+	var zaps := 0
+	# ships inside the ring take one bite per tick
+	for e in enemies.duplicate():
+		if not is_instance_valid(e) or e is WaveWall or not e.has_method("check_hit"):
+			continue
+		if e.position.distance_to(c) > Game.FIELD_RADIUS:
+			continue
+		var was: bool = e.active
+		e.check_hit(e.position)
+		zaps += 1
+		spawn_sparks(e.position, Game.FIELD_COLOR, 2)
+		if was and not e.active:
+			register_kill(10, e.position, Game.FIELD_COLOR)
+			spawn_ring(e.position, Game.FIELD_COLOR, 8.0)
+	# bosses inside reach take the tick bite
+	for bs in [boss, boss2]:
+		if bs == null or not is_instance_valid(bs) or not bs.has_method("check_hit"):
+			continue
+		if bs.position.distance_to(c) > Game.FIELD_RADIUS + 60.0:
+			continue
+		bs.check_hit(bs.position, Game.FIELD_TICK_DMG)
+		zaps += 1
+	# hostile fire inside the ring is vaporised
+	for eb in enemy_bullets.duplicate():
+		if is_instance_valid(eb) and eb.position.distance_to(c) <= Game.FIELD_RADIUS:
+			spawn_sparks(eb.position, Game.FIELD_COLOR, 2)
+			eb.queue_free()
+			enemy_bullets.erase(eb)
+			zaps += 1
+	field_zap_total += zaps
+	return zaps
+
 # Spawn a hostile bullet (StarNova).
+# #19: in Hyper mode each call expands into a density pattern (base + echoes,
+# every HYPER_RING_EVERY-th shot also blooms a radial ring). Standard mode is
+# one raw bullet per call, exactly as before.
 func spawn_enemy_bullet(pos: Vector2, vel: Vector2, homing: float = 0.0, life: int = 240) -> void:
+	if Game.mode == "hyper":
+		_spawn_hyper_pattern(pos, vel, homing, life)
+		return
+	_add_enemy_bullet(pos, vel, homing, life)
+
+func _add_enemy_bullet(pos: Vector2, vel: Vector2, homing: float = 0.0, life: int = 240) -> void:
 	var eb := EnemyBullet.new()
 	eb.game = self  # G3.3b: set before add_child so _ready can register the proxy
 	eb.position = pos
@@ -3613,6 +4330,24 @@ func spawn_enemy_bullet(pos: Vector2, vel: Vector2, homing: float = 0.0, life: i
 	eb.life = life
 	add_world(eb)
 	enemy_bullets.append(eb)
+
+func _spawn_hyper_pattern(pos: Vector2, vel: Vector2, homing: float, life: int) -> void:
+	hyper_shot_count += 1
+	_add_enemy_bullet(pos, vel, homing, life)
+	var spd := vel.length()
+	if spd <= 0.01:
+		return   # stationary shot: no direction to fan or ring around
+	var a := vel.angle()
+	# echo fan: HYPER_ECHO_EXTRA flanking shots, alternating right/left
+	for k in range(1, Game.HYPER_ECHO_EXTRA + 1):
+		var side := 1.0 if k % 2 == 1 else -1.0
+		var off := side * Game.HYPER_ECHO_SPREAD * float((k + 1) / 2)
+		_add_enemy_bullet(pos, Vector2.from_angle(a + off) * spd * Game.HYPER_ECHO_SPEED, homing, life)
+	# ring bloom: every HYPER_RING_EVERY-th hyper shot
+	if hyper_shot_count % Game.HYPER_RING_EVERY == 0:
+		for k in Game.HYPER_RING_COUNT:
+			var ang := TAU * float(k) / float(Game.HYPER_RING_COUNT)
+			_add_enemy_bullet(pos, Vector2.from_angle(ang) * spd * Game.HYPER_RING_SPEED, 0.0, maxi(life, 180))
 
 # #8: perfect-parry reflection — the caught hostile shot becomes a player-side
 # "parry" bolt flying at the nearest threat (walls don't shoot, so they're not
@@ -3668,9 +4403,47 @@ func _parry_reflect(from: Vector2, inc_vel: Vector2) -> void:
 	if world3d != null:
 		world3d.flash_light(from, Color(1.0, 0.95, 0.7), 0.3, 0.4, 1.0)
 
-# F4: phantom volley damage - fixed, loadout-independent.
+# F4: phantom volley damage - fixed, loadout-independent. #11: PHANTOM AIM
+# adds a flat bonus per stack (applied in _phantom_volley).
 func _phantom_bullet_dmg() -> float:
 	return float(Game.PHANTOM_DMG)
+
+# #11: graze phase meter — one near-miss shot adds one point; GRAZE_NEED
+# points bank a phase charge. FX only on top of player.add_graze().
+func _register_graze(at: Vector2) -> bool:
+	if state != "game" or player == null:
+		return false
+	var banked: bool = player.add_graze(1.0)
+	spawn_sparks(at, Color(0.85, 0.65, 1.0), 2)
+	if banked:
+		play_sound("pickup")
+		show_toast("GRAZE - PHASE CHARGE BANKED", Color(0.75, 0.5, 1.0), 1.4)
+		spawn_ring(player.position, Color(0.75, 0.5, 1.0), 11.0)
+	return banked
+
+# F4/#11: phantom volley. With no PHANTOM AIM stacks both phantoms aim at the
+# nearest threat to the player (F4 behaviour). With stacks, each phantom takes
+# its OWN nearest target and the volley hits harder + fires faster.
+func _phantom_volley() -> int:
+	if player == null:
+		return 0
+	var tgt := _nearest_target(player.position)
+	if tgt == Vector2.ZERO:
+		return 0
+	var aim_stacks: int = player.phantom_aim_stacks()
+	var dmg0: float = maxf(1.0, float(_phantom_bullet_dmg()) + player.phantom_dmg_bonus())
+	var fired := 0
+	for pp in player.phantom_positions():
+		var from_pos: Vector2 = pp
+		var fa: float = (tgt - player.position).angle()
+		if aim_stacks > 0:
+			var ptgt := _nearest_target(from_pos)
+			if ptgt != Vector2.ZERO:
+				fa = (ptgt - from_pos).angle()
+		spawn_sparks(from_pos, Color(0.75, 0.5, 1.0), 2)   # violet muzzle - reads as THEIR shot
+		add_bullet(from_pos, fa, "normal", dmg0)
+		fired += 1
+	return fired
 
 # Nearest enemy or boss to a point — the homing lance's target.
 # 2026-12-14 (#8): FIXED — `best = e.position` used to sit outside the `if`,
@@ -3741,6 +4514,9 @@ func _roll_tier(epic_pct: float = 0.0) -> int:
 	return 0
 
 func _spawn_drop(type: String, pos: Vector2, tier: int = 0) -> PowerUp:
+	# #24: FAMINE challenge rule - no powerup drops at all
+	if Game.challenge_active("famine"):
+		return null
 	var pu := PowerUp.new()
 	pu.type = type
 	pu.tier = tier   # B1: rarity roll happens at the spawn site
@@ -3826,6 +4602,27 @@ func _handle_hints_acts(acts: Array) -> void:
 		hint_index = (hint_index + 1) % n
 		play_sound("pickup")
 	elif acts.has("back") or acts.has("confirm"):
+		confirm_opt = ""
+		menu_mode = "main"
+		play_sound("pickup")
+
+# #24: CHALLENGE RULES screen (title -> CHALLENGE RULES). UP/DOWN walks the
+# rule rows, CONFIRM / RIGHT toggles the selected rule, BACK leaves to title.
+func _handle_challenge_acts(acts: Array) -> void:
+	var n: int = Game.CHALLENGE_RULES.size()
+	if n <= 0:
+		return
+	if acts.has("move_up"):
+		challenge_index = (challenge_index + n - 1) % n
+		play_sound("pickup")
+	elif acts.has("move_down"):
+		challenge_index = (challenge_index + 1) % n
+		play_sound("pickup")
+	elif acts.has("confirm") or acts.has("move_right"):
+		var id: String = str(Game.CHALLENGE_RULES[challenge_index]["id"])
+		var on: bool = Game.challenge_toggle(id)
+		play_sound("buy" if on else "pickup")
+	elif acts.has("back"):
 		confirm_opt = ""
 		menu_mode = "main"
 		play_sound("pickup")
@@ -3995,7 +4792,7 @@ func spawn_shards(pos: Vector2, base_value: int, count: int, spread: float = 14.
 		spawn_shard(pos + Vector2(randf_range(-spread, spread), randf_range(-spread, spread)), base_value)
 
 func spawn_particle(x: Vector2, col: Color) -> void:
-	if not set_particles:
+	if not set_particles or not budget_take():
 		return
 	var p := Particle.new()
 	p.position = x
@@ -4059,7 +4856,14 @@ func _process(delta: float) -> void:
 	if ws != last_win_size:
 		apply_display()
 	_update_duck(delta)
+	_update_sfx_duck(delta)
 	_update_music_heat(delta)
+	# #27 smooth FPS -> cosmetic particle budget; #29 pulses decay in real time
+	# (headless test runs keep the full budget so exact particle-count pins hold)
+	_particle_fps = lerpf(_particle_fps, 1.0 / maxf(delta, 0.0001), 0.05)
+	if set_particles and DisplayServer.get_name() != "headless":
+		particle_budget = particle_budget_for_fps(_particle_fps)
+	decay_presentation(delta)
 	# Lobby music: menu/hangar/gameover/continue get the calm hub track;
 	# paused/settings keep whatever was already playing (no fade thrash)
 	if state != "paused" and state != "settings":
@@ -4068,6 +4872,8 @@ func _process(delta: float) -> void:
 		banner_t -= delta
 	if toast_t > 0.0:
 		toast_t -= delta
+	if pb_toast_t > 0.0:
+		_decay_pb_toast(delta)
 	# timed autosave safety net: only ticks during ACTIVE play, so menus and
 	# menu-driven state changes never touch the autosave file
 	if state == "game" and player:
@@ -4082,8 +4888,15 @@ func _process(delta: float) -> void:
 	#     (chrono_boost). ---
 	chrono_active = false
 	if state == "game" and player:
+		# #24: NO CHRONO challenge rule locks bullet-time off
+		if Game.challenge_active("no_chrono"):
+			chrono_on = false
 		if Controls.just_pressed("chrono"):
-			chrono_on = (not chrono_on) and player.chrono > 0.5   # engage only with meter left
+			if Game.challenge_active("no_chrono"):
+				chrono_on = false
+				show_toast("CHRONO LOCKED - NO CHRONO CHALLENGE", Color(0.6, 0.8, 1.0), 1.4)
+			else:
+				chrono_on = (not chrono_on) and player.chrono > 0.5   # engage only with meter left
 		# R6: PHASE SHIFT — spend a banked charge (default Q) to summon phantom
 		# duplicates that absorb enemy fire for PHASE_DUR ticks.
 		if Controls.just_pressed("phase") and player.phase_charges > 0 and player.phase_timer <= 0.0:
@@ -4110,7 +4923,8 @@ func _process(delta: float) -> void:
 			_apply_thruster_event(player.take_buffered_thrust())
 		# hover exhaust: orange sparks streaming off the belly while thrusting
 		if player.thrusting and randf() < 0.55:
-			spawn_sparks(player.position + Vector2(0.0, 7.0), Color(1.0, 0.62, 0.22), 2)
+			# #35: region-tinted plume with an orange core
+			spawn_sparks(player.position + Vector2(0.0, 7.0), player.plume_tint.lerp(Color(1.0, 0.62, 0.22), 0.35), 2)
 		# landing: one-shot ring + sparks when the hop touches back down
 		if player.air_landed:
 			player.air_landed = false
@@ -4147,6 +4961,11 @@ func _process(delta: float) -> void:
 				_shield_break_beat()
 		# #8: the break beat ticks down in real time, only in play
 		_decay_break_slowmo(delta)
+		# #16: boss death beat + entrance name-card tick down in play only
+		_decay_boss_cine(delta)
+		_decay_boss_card(delta)
+		_decay_shard_streak(delta)   # #20
+		_decay_superpowers(delta)   # #21
 		# B11 part 2: SHIELD SLAM — letting go of the shield key with the AEGIS
 		# at full pips detonates a radial bolt burst for a stamina cost. The
 		# release edge is polled (Controls.released), so a tap longer than one
@@ -4159,6 +4978,8 @@ func _process(delta: float) -> void:
 	# bullet-time visual blend: eased on its own curve so the grade, speed lines
 	# and radial smear ramp in/out with the world slow-down (slightly behind it)
 	var bt_target := 1.0 if (chrono_active or break_slowmo_active()) else 0.0
+	if boss_cine_active():   # #16: boss death beat also drives the bullet-time look
+		bt_target = 1.0
 	chrono_blend = lerpf(chrono_blend, bt_target, 1.0 - exp(-delta * 9.0))
 	if chrono_blend < 0.002:
 		chrono_blend = 0.0
@@ -4347,11 +5168,8 @@ func step_game() -> void:
 		world3d.set_floor_flow(flow_px * 60.0)
 		world3d.step_floor_flow()
 
-	# B8: playtime (the sim is fixed-step, so 60 steps = exactly one second)
-	play_tick += 1
-	if play_tick >= 60:
-		play_tick = 0
-		Rec.note("play_seconds")
+	# B8 + #23: playtime + run clock + sparkline sample (60 fixed steps = 1 s)
+	_step_play_tick()
 	# B8: achievement unlocks answer with a golden toast (SMB's "you got it!"
 	# moment) - drained once per step so an unlock mid-firefight still lands
 	for ach in Rec.drain_unlocks():
@@ -4377,14 +5195,8 @@ func step_game() -> void:
 	if player.phase_timer > 0.0:
 		phantom_fire_cd -= 1
 		if phantom_fire_cd <= 0:
-			phantom_fire_cd = Game.PHANTOM_FIRE_EVERY
-			var tgt := _nearest_target(player.position)
-			if tgt != Vector2.ZERO:
-				var fa: float = (tgt - player.position).angle()
-				var dmg0: float = maxf(1.0, float(_phantom_bullet_dmg()))
-				for pp in player.phantom_positions():
-					spawn_sparks(pp, Color(0.75, 0.5, 1.0), 2)   # violet muzzle - reads as THEIR shot
-					add_bullet(pp, fa, "normal", dmg0)
+			phantom_fire_cd = player.phantom_fire_interval()   # #11 PHANTOM AIM
+			_phantom_volley()
 
 	# R5c: the secondary charge winds while E is held (same 0.9 s as the
 	# primary: 54 fixed steps to full)
@@ -4406,7 +5218,7 @@ func step_game() -> void:
 	# transition runs (2026-12-14 — see _wave_ceremony).
 	if boss == null and boss2 == null and warp_t <= 0.0:
 		_step_director()
-		var spawn_interval := int(float(maxi(80, 140 - level * 6)) * Game.total_mult("spawn_rate"))
+		var spawn_interval := spawn_interval_steps()   # #17: DDA folds in
 		if setpiece == "" and spawn_timer > spawn_interval:
 			spawn_timer = 0
 			spawn_enemy()
@@ -4426,7 +5238,7 @@ func step_game() -> void:
 		# which is a pure two-boss showcase. Set-pieces stay paused; the
 		# bosses own the spectacle. Escorts trickle in at 3x ambient.
 		if boss_count >= Game.BOSS_ESCORT_COUNT and (boss2 == null or duo_count > 1):
-			var escort_interval := int(float(maxi(80, 140 - level * 6)) * Game.total_mult("spawn_rate")) * 3
+			var escort_interval := spawn_interval_steps() * 3   # #17: DDA folds in
 			if spawn_timer > escort_interval:
 				spawn_timer = 0
 				spawn_enemy()
@@ -4491,8 +5303,17 @@ func step_game() -> void:
 		if boss2 != null:
 			boss_title = _boss_title(boss) + " & " + _boss_title(boss2) + " APPROACHING"
 		show_banner("WARNING", boss_title, Color(1.0, 0.3, 0.35), 2.4, true)
+		# #16: entrance name-card — boss name (plus affix tag) and drop weapon
+		var card_name: String = _boss_title(boss)
+		var card_sub: String = "DROPS " + _boss_weapon_name(boss.weapon_id)
+		if boss2 != null:
+			card_name += " & " + _boss_title(boss2)
+			card_sub += " + " + _boss_weapon_name(boss2.weapon_id)
+		_show_boss_card(card_name, card_sub, Color(1.0, 0.82, 0.35), Game.BOSS_CARD_DUR)
 		if world3d != null:
 			world3d.pulse_stars(0.6)
+			world3d.boss_fov_kick(1.0)   # #26: boss entrance FOV punch
+		boss_phase_kick = maxf(boss_phase_kick, 0.6)   # #29: chromatic kick
 		add_flash(Color(0.0, 0.0, 0.02), 0.55)
 		add_shake(12.0)
 
@@ -4531,14 +5352,14 @@ func step_game() -> void:
 			# charge shot pierces the boss
 			if b.type != "charge":
 				hit = true
-			play_sound("hit")
+			play_sound_at("hit", b.position.x)
 			spawn_sparks(b.position, Color(1.0, 0.9, 0.5), 3)
 		# duo fights: the second boss takes its own hits
 		if boss2 != null and boss2.check_hit(b.position, boss_damage_for(b), b.weapon_id):
 			_award_weapon_mastery(b, boss_damage_for(b))   # #7
 			if b.type != "charge":
 				hit = true
-			play_sound("hit")
+			play_sound_at("hit", b.position.x)
 			spawn_sparks(b.position, Color(1.0, 0.9, 0.5), 3)
 		# essence shards: shooting one collects it (charge pierces)
 		for s in shards:
@@ -4567,7 +5388,7 @@ func step_game() -> void:
 			if ebcp.distance_to(eb.position) < 16.0:
 				eb.queue_free()
 				enemy_bullets.erase(eb)
-				play_sound("hit")
+				play_sound_at("hit", eb.position.x)
 				spawn_sparks(eb.position, Color(1.0, 0.55, 0.65), 4)
 				spawn_ring(eb.position, Color(1.0, 0.45, 0.55), 4.0)
 				if b.type != "charge" and not b.pierce:
@@ -4662,6 +5483,14 @@ func step_game() -> void:
 					# NUKE — rarer still; pickup erupts an arena-wide ship-killer
 					if randf() < 0.022:
 						_spawn_drop("pow", e.position)
+					# #13: rare 4th-slot mod core drop
+					if randf() < 0.015:
+						_spawn_drop("core", e.position)
+					# #21: rare orbital drone / static field support drops
+					if randf() < 0.020:
+						_spawn_drop("drone", e.position)
+					if randf() < 0.020:
+						_spawn_drop("field", e.position)
 					# shockwave rings + white impact flash + colored burst
 					spawn_ring(e.position, Color(1.0, 1.0, 1.0), 8.0)
 					spawn_ring(e.position, Color(1.0, 0.0, 1.0), 14.0)
@@ -4691,6 +5520,13 @@ func step_game() -> void:
 			e.update(_tac().aim(e, player.position))
 		else:
 			e.update()
+		# N2 v2: a fallen champion's tell phase pulses gold closing rings.
+		if e.has_method("is_tell_phase") and bool(e.is_tell_phase()):
+			var tfi := int(e.get_meta("tell_fx", -1)) + 1
+			e.set_meta("tell_fx", tfi)
+			if tfi % 10 == 0:
+				var trr: float = float(e.tell_ring_radius()) if e.has_method("tell_ring_radius") else 40.0
+				spawn_ring(e.position, Color(1.0, 0.82, 0.28), trr)
 		_tac().post_step(e)
 		# N2: a long-surviving elite is promoted to mini-boss. The life timer rides
 		# node meta (enemy scripts share no base class) and integrates in FIXED step
@@ -4709,7 +5545,7 @@ func step_game() -> void:
 				# elite boss bounty: rich shard burst + a chance at a powerup
 				spawn_shards(dead_pos, 6, 6, 46.0)
 				if randf() < 0.30:
-					var btypes := ["shield", "health", "energy", "speed", "pow"]
+					var btypes := ["shield", "health", "energy", "speed", "pow", "drone", "field"]
 					_spawn_drop(btypes[randi() % btypes.size()], dead_pos, _roll_tier(10.0))
 		elif player.invuln == 0 and player.invincible == 0 and not player.airborne() and e.check_col(player.position):
 			# WaveWall tracks its face with its own `x` (the node itself stays
@@ -4725,7 +5561,7 @@ func step_game() -> void:
 			if player.try_deflect(hp, parried):
 				# R1: the deflector eats frontal hits — no i-frames, the combo
 				# survives, and the attacker still dies (a wall doesn't).
-				play_sound("parry" if parried else "break")
+				play_sound_at("parry" if parried else "break", hp.x)
 				var fcol := Color(1.0, 0.95, 0.7) if parried else Color(1.0, 0.8, 0.4)
 				spawn_sparks(hp, fcol, 6)
 				spawn_ring(hp, fcol, 13.0 if parried else 9.0)
@@ -4747,6 +5583,7 @@ func step_game() -> void:
 					enemies.erase(e)
 			elif player.shield_absorb():   # B11: overshield soaks first
 				break_combo()   # getting hit costs you the streak
+				damage_vignette = 1.0   # #29: red edge pulse
 				player.invuln = 60
 				play_sound("break")
 				add_shake(10.0)
@@ -4808,6 +5645,7 @@ func step_game() -> void:
 			spawn_sparks(eb.position, Color(1.0, 0.4, 0.5), 4)
 			if player.shield_absorb():   # B11: overshield soaks first
 				break_combo()   # enemy fire costs you the streak too
+				damage_vignette = 1.0   # #29: red edge pulse
 				player.invuln = 60
 				add_shake(10.0)
 				add_flash(Color(1.0, 0.25, 0.25), 0.30)
@@ -4821,6 +5659,11 @@ func step_game() -> void:
 				spawn_sparks(player.position, Color(0.3, 0.9, 1.0), 14)
 			else:
 				_end_game(true)
+			continue   # #11: a shot that hit is spent - it never also grazes
+		# #11: a shot that passed close without hitting is one graze (once per shot)
+		if is_instance_valid(eb) and not eb.has_meta("grazed") and eb.position.distance_to(player.position) < Game.GRAZE_RADIUS:
+			eb.set_meta("grazed", true)
+			_register_graze(eb.position)
 
 	# Boss
 	if boss != null:
@@ -4834,6 +5677,7 @@ func step_game() -> void:
 			boss.queue_free()
 			boss = null
 			register_kill(1000, boss_pos, Color(1.0, 0.9, 0.4))
+			_dda_note_boss_kill()   # #17
 			Rec.note("boss_kills")
 			_mark_fallen(boss_slot)
 			level += 1
@@ -4850,6 +5694,8 @@ func step_game() -> void:
 			play_sound("level_up")
 			add_shake(20.0)
 			add_hit_stop(8)
+			# #16: boss death cinematic beat (0.3 s slow-mo + shard burst)
+			_boss_death_beat(boss_pos, boss_weapon)
 			# Duo gate: the wave ceremony fires only when the LAST boss of the
 			# pair falls — not on the first of a duo kill. The ceremony itself
 			# nukes the field and re-centers the player for the blackout.
@@ -4869,6 +5715,7 @@ func step_game() -> void:
 			boss2.queue_free()
 			boss2 = null
 			register_kill(1000, b2_pos, Color(1.0, 0.9, 0.4))
+			_dda_note_boss_kill()   # #17
 			Rec.note("boss_kills")
 			_mark_fallen(b2_slot)
 			level += 1
@@ -4879,6 +5726,8 @@ func step_game() -> void:
 			play_sound("level_up")
 			add_shake(16.0)
 			add_hit_stop(6)
+			# #16: the duo partner gets its own death cinematic beat
+			_boss_death_beat(b2_pos, b2_weapon)
 			# Bounty BEFORE the ceremony (2026-12-14): the sweep at ceremony
 			# time used to run before these shards/fuel existed, so the duo
 			# boss's payout floated into the next level untouched.
@@ -4933,7 +5782,9 @@ func step_game() -> void:
 			Meta.add_fuel(fp.wid, fp.count)
 			var fcol: Color = Game.BOSS_WEAPONS[fp.wid]["color"] if Game.BOSS_WEAPONS.has(fp.wid) else Color(0.3, 0.8, 1.0)
 			play_sound("pickup")
-			show_toast("+%d %s CELLS" % [fp.count, Game.BOSS_WEAPONS[fp.wid]["name"] if Game.BOSS_WEAPONS.has(fp.wid) else fp.wid], fcol, 1.2)
+			# D2 F7: brighten the toast text so dark weapon hues stay readable on
+			# the black wormhole screen; the pickup ring keeps the true hue.
+			show_toast("+%d %s CELLS" % [fp.count, Game.BOSS_WEAPONS[fp.wid]["name"] if Game.BOSS_WEAPONS.has(fp.wid) else fp.wid], fuel_toast_color(fcol), 1.2)
 			spawn_ring(fp.position, fcol, 5.0)
 			fp.queue_free()
 			fuel_pickups.erase(fp)
@@ -4960,7 +5811,7 @@ func step_game() -> void:
 			var d: Vector2 = player.position - s.position
 			if d.length() < 260.0:
 				s.position += d.normalized() * 3.0
-		if s.check_collect(player.position):
+		if s.check_collect(player.position, player.shard_collect_radius()):   # #20: LODESTONE radius
 			if s.fake:
 				# B3: decoy lure — shimmer and pop, no essence
 				play_sound("break")
@@ -4972,6 +5823,10 @@ func step_game() -> void:
 			else:
 				_collect_shard(s)
 
+	# #21: orbital drone + static field ticks (before particles)
+	_step_superpowers()
+	# #10: chrono time-trail afterimages (before particles tick down)
+	_step_chrono_trails()
 	# Particles
 	for p in particles.duplicate():
 		p.update()

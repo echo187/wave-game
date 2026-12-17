@@ -126,6 +126,16 @@ const FALLEN_MIN_LEVEL := 6      # earliest level a fallen champion may roam
 const FALLEN_CHANCE := 0.14      # ambient-spawn override chance when one awaits
 const PROMOTE_AFTER := 18.0      # sim-seconds a elite must survive to promote
 const PROMOTE_HP_MULT := 1.6     # mini-boss max-HP multiplier (and full heal)
+# N2 v2 (ROADMAP §3b): essence-feeding trigger for a forced revenge visit.
+# main accumulates the essence value gained from shard pickups while
+# fallen_ok(level, fallen_bosses) is true; when the feed total reaches
+# FALLEN_FEED_NEED the NEXT ambient spawn forces a fallen-champion visit and
+# resets the accumulator to feed_consume(). Pure helpers so this stays testable.
+const FALLEN_FEED_NEED := 60.0
+# N2 v2 decision: a fallen revenge visit NEVER consumes or converts the boss
+# cadence slot. Bosses keep their own 8-cycle schedule; the visit is an
+# extra ambient champion (full boss archetype, elite-scaled).
+const FALLEN_REVISIT_CONVERTS_SLOT := false
 
 # Gate for the ambient fallen-champion override: enough runs depth for the
 # kill to matter, and at least one champion actually fallen.
@@ -143,6 +153,29 @@ func pick_fallen(fallen: Array, r: float) -> int:
 # survived PROMOTE_AFTER sim-seconds. `already` is the per-enemy meta flag.
 func should_promote(life_t: float, already: bool) -> bool:
 	return not already and life_t >= PROMOTE_AFTER
+
+# N2 v2 essence feeding: add `gained` (never negative) to the feed total and
+# report whether the next fallen visit is armed. Collected essence is clamped
+# to [0, need] so a big pickup cannot bank credit for a later visit.
+func feed_tick(total: float, gained: float, need: float = FALLEN_FEED_NEED) -> Dictionary:
+	var cap := maxf(need, 0.001)
+	var t := clampf(total + maxf(gained, 0.0), 0.0, cap)
+	return {"total": t, "ready": t >= cap}
+
+# Feed state after a forced visit fires: back to zero (next visit must be fed
+# from scratch). Returns the reset accumulator value for callers to assign.
+func feed_consume() -> float:
+	return 0.0
+
+# Forced fallback gate for the ambient-spawn override: a fed (ready) charge
+# only fires when at least one fallen champion exists to answer it. The level
+# gate stays with fallen_ok (main checks it before feeding/forcing).
+func fallen_forced(ready: bool, fallen: Array) -> bool:
+	return ready and not fallen.is_empty()
+
+# Explicit policy hook for the revisit-converts-slot question (see constant).
+func revisit_converts_slot() -> bool:
+	return FALLEN_REVISIT_CONVERTS_SLOT
 
 func banner(kind: String) -> Dictionary:
 	return BANNERS.get(kind, {"title": kind.to_upper(), "sub": "", "col": Color.WHITE})

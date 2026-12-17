@@ -95,6 +95,82 @@ const MOD_UNLOCK := {
 	"laststand": 14,
 }
 
+# --- #13 (2026-12-16): mod synergy tags + tooltip matrix ----------------------
+# Every mod carries 1-2 tags. Equipping enough mods of the tags a synergy row
+# asks for grants its bonus (see player.dmg_mult / player.essence_mult /
+# Meta.recompute). Ids in MOD_TAGS match MOD_NAME keys.
+const MOD_TAGS := {
+	"sharpshot": ["OFFENSE"],
+	"overdrive": ["OFFENSE"],
+	"aegis": ["DEFENSE"],
+	"afterburner": ["MOBILITY"],
+	"magnet": ["UTILITY"],
+	"glass": ["OFFENSE", "RISK"],
+	"heavy": ["DEFENSE"],
+	"chronovore": ["TIME"],
+	"berserk": ["OFFENSE", "RISK"],
+	"scavenger": ["ECONOMY"],
+	"scholar": ["ECONOMY", "UTILITY"],
+	"runner": ["MOBILITY"],
+	"laststand": ["DEFENSE"],
+}
+const SYNERGY_DMG_MULT := 1.10
+const SYNERGY_ESSENCE_MULT := 1.15
+const SYNERGY_SHIELD_BONUS := 1
+# tag reqs: tag name -> how many equipped mods must carry that tag.
+const MOD_SYNERGIES := [
+	{"id": "fortress", "name": "FORTRESS", "desc": "+1 max shield", "tags": {"DEFENSE": 2}, "color": Color(0.4, 1.0, 0.6)},
+	{"id": "overcharge", "name": "OVERCHARGE", "desc": "+10% damage", "tags": {"OFFENSE": 1, "UTILITY": 1}, "color": Color(1.0, 0.55, 0.3)},
+	{"id": "resonance", "name": "RESONANCE", "desc": "+15% essence", "tags": {"ECONOMY": 2}, "color": Color(0.85, 0.9, 0.4)},
+]
+
+func mod_tags(id: String) -> Array:
+	return MOD_TAGS.get(id, [])
+
+func mod_tag_count(loadout: Array, tag: String) -> int:
+	var n := 0
+	for id in loadout:
+		if str(id) != "" and mod_tags(str(id)).has(tag):
+			n += 1
+	return n
+
+func synergy_active(loadout: Array, id: String) -> bool:
+	for s in MOD_SYNERGIES:
+		if str(s["id"]) != id:
+			continue
+		var req: Dictionary = s["tags"]
+		for tag in req:
+			if mod_tag_count(loadout, str(tag)) < int(req[tag]):
+				return false
+		return true
+	return false
+
+func active_synergies(loadout: Array) -> Array:
+	var out := []
+	for s in MOD_SYNERGIES:
+		if synergy_active(loadout, str(s["id"])):
+			out.append(s)
+	return out
+
+# Tooltip matrix row for one mod: name, desc, tags and the synergies its tags
+# can contribute to.
+func mod_tooltip(id: String) -> Dictionary:
+	var syn := []
+	var tags: Array = mod_tags(id)
+	for s in MOD_SYNERGIES:
+		for tag in tags:
+			if (s["tags"] as Dictionary).has(tag):
+				syn.append(str(s["name"]))
+				break
+	return {"name": str(MOD_NAME.get(id, "")), "desc": str(MOD_DESC.get(id, "")), "tags": tags, "synergies": syn}
+
+# --- #14 (2026-12-16): last-life adrenaline aura --------------------------------
+# On the LAST life the ship runs hot: a slight world slow and a damage boost,
+# plus a red-orange aura ring drawn around the hull. Play only, lives <= 1.
+const ADRENALINE_SLOW := 0.85         # world-speed target on the last life
+const ADRENALINE_DMG_MULT := 1.20     # +20% bullet damage
+const ADRENALINE_COLOR := Color(1.0, 0.35, 0.25)
+
 # --- #12: level-up run buffs (2026-12-15) -----------------------------------
 # The level-up choice card offers 3 of these at random; the pick applies for
 # the rest of THIS run (stacks; cleared with the player on every new run/load).
@@ -113,17 +189,26 @@ const LEVEL_BUFFS := {
 	# bolts. charge_mod: +25% charge speed per stack (primary + secondary).
 	"burst":   {"name": "BURST MOD",  "desc": "every 3rd tap fires a fan of 3+ bolts", "color": Color(1.0, 0.7, 0.35)},
 	"charge_mod": {"name": "CHARGE MOD", "desc": "+25% charge speed per stack",     "color": Color(0.5, 0.9, 1.0)},
+	# #11 phantom aim upgrade (2026-12-16): while phasing, each phantom aims
+	# at its OWN nearest foe and the volley hits harder + fires faster.
+	"phantom_aim": {"name": "PHANTOM AIM", "desc": "phantoms aim on their own; +1 dmg, faster fire", "color": Color(0.8, 0.55, 1.0)},
 }
 
 # N9: ship hull table — the fractal frames selectable in the title hangar.
 # ids map onto world3d._ship_mesh(hull) (3-D proxy) and the player's 2-D draw
 # dispatch; save restore validates against these (junk -> default).
 const SHIP_HULLS := [
-	{"id": "sierpinski", "name": "LATTICE", "desc": "Sierpinski frame - the original, balanced"},
-	{"id": "merkaba", "name": "MERKABA", "desc": "Twin tetrahedra - the light sigil hull"},
-	{"id": "stellated", "name": "THORN", "desc": "Stellated dodeca - spiked attack frame"},
+	{"id": "sierpinski", "name": "LATTICE", "desc": "Sierpinski frame - the original, balanced",
+		"traits": {"speed_mult": 1.0, "dmg_mult": 1.0, "thrust_drain_mult": 1.0, "shield_bonus": 0}},
+	{"id": "merkaba", "name": "MERKABA", "desc": "Twin tetrahedra - the light sigil hull",
+		"traits": {"speed_mult": 1.08, "dmg_mult": 1.0, "thrust_drain_mult": 0.88, "shield_bonus": 0}},
+	{"id": "stellated", "name": "THORN", "desc": "Stellated dodeca - spiked attack frame",
+		"traits": {"speed_mult": 0.96, "dmg_mult": 1.12, "thrust_drain_mult": 1.0, "shield_bonus": -1}},
 ]
 const SHIP_HULL_DEFAULT := "sierpinski"
+# N9 v2: default per-hull trait block (used when a row/save is junk).
+const HULL_TRAITS_DEFAULT := {"speed_mult": 1.0, "dmg_mult": 1.0,
+		"thrust_drain_mult": 1.0, "shield_bonus": 0}
 
 func hull_valid(id: String) -> bool:
 	for h in SHIP_HULLS:
@@ -136,6 +221,63 @@ func hull_name(id: String) -> String:
 		if str(h["id"]) == id:
 			return str(h["name"])
 	return SHIP_HULL_DEFAULT.to_upper()
+
+# N9 v2: per-hull stats/traits. Returns a fresh normalized copy so callers
+# cannot mutate the SHIP_HULLS table; unknown/junk ids fall back to the
+# default hull (sierpinski, balanced baseline).
+static func hull_traits(id: String) -> Dictionary:
+	var out := HULL_TRAITS_DEFAULT.duplicate(true)
+	var row: Dictionary = {}
+	for h in SHIP_HULLS:
+		if str(h["id"]) == id:
+			row = h
+			break
+	if row.is_empty():
+		for h in SHIP_HULLS:
+			if str(h["id"]) == SHIP_HULL_DEFAULT:
+				row = h
+				break
+	var t = row.get("traits", {})
+	if typeof(t) == TYPE_DICTIONARY:
+		for k in out:
+			if t.has(k):
+				out[k] = t[k]
+	return out
+
+static func hull_trait(id: String, key: String, default_value: float) -> float:
+	for h in SHIP_HULLS:
+		if str(h["id"]) == id:
+			var t = h.get("traits", {})
+			if typeof(t) == TYPE_DICTIONARY and t.has(key):
+				return float(t[key])
+			return default_value
+	for h in SHIP_HULLS:
+		if str(h["id"]) == SHIP_HULL_DEFAULT:
+			var t = h.get("traits", {})
+			if typeof(t) == TYPE_DICTIONARY and t.has(key):
+				return float(t[key])
+	return default_value
+
+# Compact uppercase trait line for the HUD / toasts. Balanced hulls return a
+# plain "BALANCED FRAME" label; the others list each signed delta.
+static func hull_trait_summary(id: String) -> String:
+	var t: Dictionary = hull_traits(id)
+	var parts: Array = []
+	var sp := int(round((float(t["speed_mult"]) - 1.0) * 100.0))
+	if sp != 0:
+		parts.append("SPEED %s%d%%" % ["+" if sp > 0 else "", sp])
+	var dm := int(round((float(t["dmg_mult"]) - 1.0) * 100.0))
+	if dm != 0:
+		parts.append("DMG %s%d%%" % ["+" if dm > 0 else "", dm])
+	var dr := int(round((float(t["thrust_drain_mult"]) - 1.0) * 100.0))
+	if dr != 0:
+		parts.append("HOVER DRAIN %s%d%%" % ["+" if dr > 0 else "", dr])
+	var sb := int(round(float(t["shield_bonus"])))
+	if sb != 0:
+		parts.append("SHIELD %s%d" % ["+" if sb > 0 else "", sb])
+	if parts.is_empty():
+		return "BALANCED FRAME"
+	return "  ".join(parts)
 
 func unlocked_mods(level: int) -> Array:
 	# Data-driven off MOD_UNLOCK (single source of truth) instead of a
@@ -208,8 +350,90 @@ func overclock_mult(key: String) -> float:
 		m *= float(OVERCLOCK_MULTS.get(key, 1.0))
 	return m * overclock_token_mult(key)
 
+# --- #24 (2026-12-16): custom challenge rules --------------------------------
+# Optional run modifiers toggled on the title CHALLENGE RULES screen. Every
+# rule is OFF by default (challenge_rules is empty), so all multipliers are
+# neutral until the player opts in. Each active rule pays bonus essence.
+# Rules with empty "mults" are handled by explicit hooks in main.gd
+# (one_life -> start_game / _end_game, no_chrono -> chrono toggle,
+# famine -> _spawn_drop).
+const CHALLENGE_RULES := [
+	{"id": "one_life", "name": "ONE LIFE", "desc": "start with 1 life and no continues", "color": Color(1.0, 0.35, 0.35), "mults": {}},
+	{"id": "horde", "name": "HORDE", "desc": "spawns arrive 35% faster", "color": Color(1.0, 0.6, 0.25), "mults": {"spawn_rate": 1.35}},
+	{"id": "volatile", "name": "VOLATILE", "desc": "foes and enemy bullets move 25% faster", "color": Color(1.0, 0.45, 0.8), "mults": {"enemy_speed": 1.25, "bullet_speed": 1.25}},
+	{"id": "famine", "name": "FAMINE", "desc": "no powerup drops", "color": Color(0.75, 0.75, 0.5), "mults": {}},
+	{"id": "no_chrono", "name": "NO CHRONO", "desc": "chrono bullet-time is locked", "color": Color(0.55, 0.75, 1.0), "mults": {}},
+]
+const CHALLENGE_ESSENCE_BONUS := 0.15
+var challenge_rules := []   # active rule ids (ordered, unique)
+
+func challenge_valid(id: String) -> bool:
+	for r in CHALLENGE_RULES:
+		if str(r["id"]) == id:
+			return true
+	return false
+
+func challenge_active(id: String) -> bool:
+	return challenge_rules.has(id)
+
+# Toggle one rule on/off; returns the new state (false for junk ids).
+func challenge_toggle(id: String) -> bool:
+	if not challenge_valid(id):
+		return false
+	if challenge_rules.has(id):
+		challenge_rules.erase(id)
+		return false
+	challenge_rules.append(id)
+	return true
+
+func challenge_clear() -> void:
+	challenge_rules.clear()
+
+func challenge_count() -> int:
+	var n := 0
+	for r in CHALLENGE_RULES:
+		if challenge_rules.has(str(r["id"])):
+			n += 1
+	return n
+
+func challenge_mult(key: String) -> float:
+	var m := 1.0
+	for r in CHALLENGE_RULES:
+		if not challenge_rules.has(str(r["id"])):
+			continue
+		var mults: Dictionary = r.get("mults", {})
+		if mults.has(key):
+			m *= float(mults[key])
+	return m
+
+func challenge_essence_bonus() -> float:
+	return 1.0 + CHALLENGE_ESSENCE_BONUS * float(challenge_count())
+
+func challenge_names() -> Array:
+	var out := []
+	for r in CHALLENGE_RULES:
+		if challenge_rules.has(str(r["id"])):
+			out.append(str(r["name"]))
+	return out
+
+func challenge_summary() -> String:
+	var names := challenge_names()
+	if names.is_empty():
+		return "none"
+	return ", ".join(names)
+
+# One-line run-start banner text for active rules ("" when none are active).
+func challenge_intro() -> String:
+	if challenge_count() <= 0:
+		return ""
+	var pct := int(round((challenge_essence_bonus() - 1.0) * 100.0))
+	return "CHALLENGE: %s  -  +%d%% ESSENCE" % [challenge_summary(), pct]
+
 func total_mult(key: String) -> float:
-	return diff_mult(key) * mode_mult(key) * overclock_mult(key) * ng_mult(ng_plus, key)
+	var m: float = diff_mult(key) * mode_mult(key) * overclock_mult(key) * ng_mult(ng_plus, key) * challenge_mult(key)
+	if key == "essence":
+		m *= challenge_essence_bonus()
+	return m
 
 # --- B6 part 2 (v7 T10): NG+ / ascension. Ascending keeps the meta profile
 # (essence, ranks, weapons, fuel) but raises the baseline: enemy hp climbs
@@ -300,14 +524,40 @@ func elite_roll(level: int, r: float, force := "") -> String:
 		return ""
 	return "armored" if randf() < 0.5 else "champion"
 
+# --- #15 (2026-12-16): elite affixes ------------------------------------------
+# On top of the elite KIND (armored / champion) an elite may roll one AFFIX: a
+# bonus modifier that maps onto generic fields every archetype shares (hp,
+# elite_speed, drop_chance) and shifts the 3-D tint. ELITE_AFFIX_CHANCE per
+# elite spawn; tonic affix force hook pins one for tests.
+const ELITE_AFFIX_CHANCE := 0.5
+const ELITE_AFFIXES := {
+	"frenzy": {"name": "FRENZY", "desc": "moves 18% faster", "speed": 1.18, "hp": 1.0, "drop": 1.0, "tint": Color(1.0, 0.45, 0.2)},
+	"vital": {"name": "VITAL", "desc": "+30% hp", "speed": 1.0, "hp": 1.30, "drop": 1.0, "tint": Color(0.35, 1.0, 0.45)},
+	"lucky": {"name": "LUCKY", "desc": "double drop chance", "speed": 1.0, "hp": 1.0, "drop": 2.0, "tint": Color(0.25, 0.85, 1.0)},
+}
+
+# Pure roll: force (a valid affix id) pins it; a garbage force returns "";
+# r in [0,1) is the chance roll against ELITE_AFFIX_CHANCE.
+func roll_elite_affix(force := "", r: float = 0.0) -> String:
+	if force != "":
+		return force if ELITE_AFFIXES.has(force) else ""
+	if r >= ELITE_AFFIX_CHANCE:
+		return ""
+	var pool: Array = ELITE_AFFIXES.keys()
+	return str(pool[randi() % pool.size()])
+
 # B6 elite tint at the _ent_mat chokepoint: armored sinks to ember-red,
-# champion goes gold. Hue-shift only; luminance family stays readable.
-func elite_tint(base: Color, kind: String) -> Color:
+# champion goes gold. #15: an affix blends its own hue on top (0.35).
+# Hue-shift only; luminance family stays readable.
+func elite_tint(base: Color, kind: String, affix := "") -> Color:
+	var out := base
 	if kind == "armored":
-		return base.lerp(Color(0.55, 0.12, 0.12), 0.55)
-	if kind == "champion":
-		return base.lerp(Color(1.0, 0.78, 0.15), 0.60)
-	return base
+		out = base.lerp(Color(0.55, 0.12, 0.12), 0.55)
+	elif kind == "champion":
+		out = base.lerp(Color(1.0, 0.78, 0.15), 0.60)
+	if affix != "" and ELITE_AFFIXES.has(affix):
+		out = out.lerp(ELITE_AFFIXES[affix]["tint"], 0.35)
+	return out
 
 func cycle_mode() -> void:
 	var idx := MODE_ORDER.find(mode)
@@ -435,6 +685,89 @@ func muzzle_fx(id: String) -> Dictionary:
 const BREAK_SLOWMO_DUR := 0.45
 const BREAK_SLOWMO_SCALE := 0.35
 
+# --- #16 (2026-12-16): boss death cinematic beat + entrance name-card ----------
+# A boss kill gets a short automatic slow-motion beat (BOSS_DEATH_SLOW_DUR real
+# seconds at BOSS_DEATH_SLOW_SCALE world speed) plus a radial shard burst at the
+# kill site. Free: the chrono meter and toggle are untouched.
+const BOSS_DEATH_SLOW_DUR := 0.30
+const BOSS_DEATH_SLOW_SCALE := 0.35
+const BOSS_DEATH_SHARDS := 14
+const BOSS_DEATH_SHARD_VALUE := 5
+const BOSS_DEATH_SHARD_SPREAD := 95.0
+# Boss entrance name-card: how long the card holds on screen (real seconds).
+const BOSS_CARD_DUR := 2.4
+
+# --- #17 (2026-12-16): soft dynamic difficulty band (DDA) ---------------------
+# A bounded ±10% trim driven by run performance: every DDA_KILL_STEP kills
+# raises the band by DDA_RISE (capped at DDA_MAX), a boss kill raises it by
+# DDA_BOSS_RISE, and losing a life drops it by DDA_LIFE_DROP (floored at
+# DDA_MIN). It folds ONLY into regular-enemy hp and spawn rate — never boss
+# hp, rewards, drops or score.
+const DDA_MIN := 0.90
+const DDA_MAX := 1.10
+const DDA_KILL_STEP := 25
+const DDA_RISE := 0.01
+const DDA_BOSS_RISE := 0.03
+const DDA_LIFE_DROP := 0.06
+
+# --- #19 (2026-12-16): Hyper density patterns --------------------------------
+# In Hyper mode every hostile shot arrives in a denser pattern: the base shot
+# plus HYPER_ECHO_EXTRA flanking echoes at HYPER_ECHO_SPREAD radians (alternating
+# sides, same homing/life, HYPER_ECHO_SPEED of the base speed). Every
+# HYPER_RING_EVERY-th shot also blooms a radial ring of HYPER_RING_COUNT shots
+# at HYPER_RING_SPEED. Standard mode stays one bullet per call.
+const HYPER_ECHO_EXTRA := 2
+const HYPER_ECHO_SPREAD := 0.16
+const HYPER_ECHO_SPEED := 0.88
+const HYPER_RING_EVERY := 24
+const HYPER_RING_COUNT := 8
+const HYPER_RING_SPEED := 0.80
+
+# --- #20 (2026-12-16): essence shard pickup streak -----------------------------
+# Collecting shards in quick succession builds a streak. A pickup within
+# SHARD_STREAK_WINDOW real seconds of the last one extends it; every
+# SHARD_STREAK_STEP shards in the streak add a tier worth +SHARD_STREAK_BONUS of
+# the shard's value (rounded up), capped at SHARD_STREAK_MAX_TIER tiers.
+# Warp/sweep pickups never count toward the streak.
+const SHARD_STREAK_WINDOW := 0.75
+const SHARD_STREAK_STEP := 5
+const SHARD_STREAK_BONUS := 0.10
+const SHARD_STREAK_MAX_TIER := 3
+
+# --- #21 (2026-12-16): new powerup types (orbital drone / static field) --------
+# ORBITAL DRONE ("drone"): a small guardian circles the hull at
+# ORBITAL_DRONE_RADIUS and fires at the nearest threat every
+# ORBITAL_DRONE_EVERY fixed steps for ORBITAL_DRONE_DMG fixed damage. The
+# pickup adds ORBITAL_DRONE_DUR * tier mult seconds (capped at *_MAX).
+const ORBITAL_DRONE_DUR := 12.0
+const ORBITAL_DRONE_MAX := 60.0
+const ORBITAL_DRONE_RADIUS := 52.0
+const ORBITAL_DRONE_EVERY := 24
+const ORBITAL_DRONE_SPIN := 0.055
+const ORBITAL_DRONE_DMG := 1.0
+const ORBITAL_DRONE_COLOR := Color(0.45, 0.95, 1.0)
+# STATIC FIELD ("field"): an electric aura around the hull. Every
+# FIELD_TICK_EVERY fixed steps every enemy inside FIELD_RADIUS takes
+# FIELD_TICK_DMG and hostile shots inside the ring are vaporised. The pickup
+# adds FIELD_DUR * tier mult seconds (capped at FIELD_MAX).
+const FIELD_DUR := 10.0
+const FIELD_MAX := 60.0
+const FIELD_RADIUS := 96.0
+const FIELD_TICK_EVERY := 15
+const FIELD_TICK_DMG := 1
+const FIELD_COLOR := Color(0.8, 1.0, 0.45)
+
+# --- #10 (2026-12-16): chrono kill-streak refund + time trails ----------------
+# A kill landed while chrono is active gives part of the drain back: a base
+# refund per kill plus a bonus per combo tier (combo_mult - 1). Play only.
+const CHRONO_KILL_REFUND := 5.0
+const CHRONO_KILL_REFUND_TIER := 2.5
+# Time-trail afterimages while bullet-time is active (presentation only).
+const CHRONO_TRAIL_COLOR := Color(0.55, 0.85, 1.0)
+const CHRONO_TRAIL_EVERY := 4
+const CHRONO_TRAIL_SIZE := 1.3
+const CHRONO_TRAIL_LIFE := 16
+
 # --- #7 (2026-12-16): weapon mastery (per run) ---------------------------------
 # Using a weapon builds mastery xp for THAT weapon during a run: damage dealt
 # converts to xp (MASTERY_XP_PER_DMG), ranks up at the MASTERY_XP thresholds
@@ -493,6 +826,19 @@ const CHARGE_MAX := 3
 # with the player (fixed-step ticks between their volleys; 42 = ~0.7 s).
 const PHANTOM_FIRE_EVERY := 42
 const PHANTOM_DMG := 1     # each phantom bullet's fixed damage
+
+# --- #11 (2026-12-16): graze phase meter + PHANTOM AIM buff -------------------
+# A hostile shot that passes close to the hull but does not hit (between the
+# 18 px hit radius and GRAZE_RADIUS) counts as one graze. GRAZE_NEED grazes
+# bank one phase charge (capped at player.phase_max).
+const GRAZE_RADIUS := 34.0
+const GRAZE_NEED := 6
+# PHANTOM AIM (level-up buff, stacks): each phantom targets its own nearest
+# foe, +PHANTOM_AIM_DMG_BONUS bullet damage and -PHANTOM_AIM_CD_STEP steps of
+# volley interval per stack (floor PHANTOM_AIM_CD_MIN).
+const PHANTOM_AIM_DMG_BONUS := 1.0
+const PHANTOM_AIM_CD_STEP := 6
+const PHANTOM_AIM_CD_MIN := 18
 
 # --- B14: new enemy families (torus + stellated) -----------------------------
 # HALO (torus family): the ring warden's hole is GENUINE empty space - the

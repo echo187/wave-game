@@ -56,7 +56,7 @@ func run_tests() -> void:
 		check("pool[%s] all on Sfx bus" % n, all_bus, true)
 
 	# --- base dict contract (test_audio pins size 20: 15 + "hit" + "hole"/"hole_collapse" + #8 "parry" + N5 "ship_death") ---
-	check("base sfx dict now 21", sfx.size(), 21)  # + "powshot" (2026-12-14: shooting a powerup drop)
+	check("base sfx dict now 24", sfx.size(), 24)  # 21 + #31 ui_hover/ui_click + #36 hole_infall
 
 	# --- variant streams are genuine alternates (noise re-seed) ---
 	var booms: Array = pool["boom"]

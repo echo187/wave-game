@@ -362,6 +362,19 @@ func ctrl_cycle(dir: int) -> void:
 	if game != null:
 		game.play_sound("pickup")
 
+# D2 F2: settings overlay row geometry (shared by the draw + tests). 13 rows
+# pack at 34 px from y0 220 so the footer (baseline y0 + n*row_h + 12 = 674)
+# stays on screen; the description column is wide (560 px) so long lines like
+# the CONTROLS blurb are never clipped mid-word.
+const ROW_Y0 := 220.0
+const DESC_W := 560.0
+
+func settings_row_layout(n: int) -> Dictionary:
+	var row_h := 72.0 if n <= 7 else (44.0 if n <= 10 else (40.0 if n <= 12 else 34.0))
+	var last_y := ROW_Y0 + float(maxi(0, n - 1)) * row_h
+	return {"y0": ROW_Y0, "row_h": row_h, "desc_w": DESC_W, "last_y": last_y,
+		"last_desc_bottom": last_y + 18.0, "footer_y": ROW_Y0 + float(n) * row_h + 12.0}
+
 # --- drawing (called from hud._draw_settings; hud is the CanvasItem) -------------
 
 func draw_settings(hud) -> void:
@@ -389,9 +402,11 @@ func draw_settings(hud) -> void:
 		["INPUT PROFILE", "device priority: mouse + keyboard / keyboard / gamepad"],
 		["CONTROLS", "rebind keys, mouse buttons + gamepad  -  saved automatically"],
 	]
-	var y := 220.0
+	var y := ROW_Y0
 	# rows pack tighter as they multiply so the footer always stays on screen
-	var row_h := 72.0 if rows.size() <= 7 else (44.0 if rows.size() <= 10 else (40.0 if rows.size() <= 12 else 34.0))
+	var lay: Dictionary = settings_row_layout(rows.size())
+	var row_h := float(lay["row_h"])
+	var desc_w := float(lay["desc_w"])
 	for i in rows.size():
 		if not ctrl_page:
 			hud._hot_add(Rect2(215.0, y - 26.0, w - 430.0, row_h - 10.0), {"list": "settings", "index": i})
@@ -404,7 +419,7 @@ func draw_settings(hud) -> void:
 			hud._diamond(w - 203.0, y - 4.0, 6.0, Color(0.0, 1.0, 1.0))
 		var nc := Color(1.0, 1.0, 1.0) if sel else Color(0.88, 0.92, 1.0)
 		hud.draw_string(f, Vector2(245.0, y - 4.0), rows[i][0], HORIZONTAL_ALIGNMENT_LEFT, 340, 19, nc)
-		hud.draw_string(f, Vector2(245.0, y + 15.0), rows[i][1], HORIZONTAL_ALIGNMENT_LEFT, 340, 12, Color(0.6, 0.7, 0.85))
+		hud.draw_string(f, Vector2(245.0, y + 15.0), rows[i][1], HORIZONTAL_ALIGNMENT_LEFT, desc_w, 12, Color(0.6, 0.7, 0.85))
 		# value: green = on/unlimited/full, dim grey = off/muted, amber = partial
 		var v: String = settings_value(i)
 		var vcol := Color(0.45, 1.0, 0.65) if v in ["ON", "UNLIMITED", "100%"] else (Color(0.55, 0.62, 0.75) if v in ["OFF", "0%", "DEFAULT"] else Color(1.0, 0.85, 0.35))
@@ -412,7 +427,7 @@ func draw_settings(hud) -> void:
 		y += row_h
 	var c := Color(1.0, 1.0, 1.0)
 	c.a = pulse
-	hud._center(f, cx, y + 12.0, "%s/%s  select      %s  toggle      %s / ESC  back" % [Controls.key_label("move_up"), Controls.key_label("move_down"), Controls.key_label("confirm"), Controls.key_label("back")], 17, c)
+	hud._center(f, cx, float(lay["footer_y"]), "%s/%s  select      %s  toggle      %s / ESC  back" % [Controls.key_label("move_up"), Controls.key_label("move_down"), Controls.key_label("confirm"), Controls.key_label("back")], 17, c)
 	if ctrl_page:
 		draw_controls(hud)
 

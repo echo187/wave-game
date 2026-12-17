@@ -6,10 +6,27 @@ extends Node3D
 # backdrop node is retired while this runs.
 
 # N3: sky family per region, cycled by index - "aurora" shows the four
-# gradient curtains, "pulsar" the flashing beacon. More families (crystal
-# field, ion storm) slot in here later; tinting rides the region palette.
-const SKY_FAMILY := ["aurora", "pulsar", "aurora", "pulsar", "aurora",
-	"pulsar", "aurora", "pulsar", "aurora", "pulsar"]
+# gradient curtains, "pulsar" the flashing beacon, "crystal" the drifting
+# crystal field and "ion" the layered ion-storm sheets. Tinting rides the
+# region palette. Index 0 stays aurora and index 1 stays pulsar (tests pin
+# those two families).
+const SKY_FAMILY := ["aurora", "pulsar", "crystal", "aurora", "ion",
+	"pulsar", "crystal", "ion", "aurora", "crystal"]
+# S2 #28: decorative background props per region (purely cosmetic, no sim).
+# kind: "asteroid" = dull rock chunks, "ice" = bright crystal shards.
+const REGION_PROPS := [
+	{"kind": "asteroid", "count": 6, "color": Color(0.72, 0.58, 0.42)},
+	{"kind": "asteroid", "count": 5, "color": Color(0.78, 0.48, 0.36)},
+	{"kind": "ice",      "count": 6, "color": Color(0.55, 0.78, 1.00)},
+	{"kind": "asteroid", "count": 7, "color": Color(0.70, 0.66, 0.45)},
+	{"kind": "ice",      "count": 5, "color": Color(0.72, 0.65, 1.00)},
+	{"kind": "ice",      "count": 6, "color": Color(0.50, 0.68, 1.00)},
+	{"kind": "asteroid", "count": 5, "color": Color(0.80, 0.55, 0.34)},
+	{"kind": "ice",      "count": 7, "color": Color(0.45, 0.92, 0.86)},
+	{"kind": "asteroid", "count": 6, "color": Color(0.62, 0.70, 0.78)},
+	{"kind": "ice",      "count": 5, "color": Color(0.95, 0.55, 0.62)},
+]
+const REGION_PROP_SLOTS := 8
 const STAR_N := 160            # per palette cluster
 const STAR_PAL := [
 	Color(0.82, 0.88, 1.00),
@@ -52,6 +69,25 @@ var dash_t := 0.0            # 0..1 target while the player sprints
 var dash_k := 0.0            # eased dash lean/fov-widen (eases toward dash_t)
 var _focus_t := 0.0          # eased targets, set by set_mood()
 var _warp_t := 0.0
+# S2 #26: boss-scale FOV kick (boss spawn / phase turns) + idle breathing.
+const BOSS_FOV_KICK := 7.0
+const BOSS_FOV_DECAY := 1.8
+const BOSS_FOV_MAX := 2.0
+const IDLE_BREATH_FOV := 0.8
+const IDLE_BREATH_POS := 0.015
+var boss_fov_t := 0.0        # 1.0 = fresh boss FOV kick, decays in _process
+# S2 #25: distance LOD for edge cages + perf/wireframe mode toggle.
+const CAGE_LOD_DIST := 680.0  # arena px from screen centre; farther entities skip cages
+var wireframe := false
+var _wire_solid_mat: StandardMaterial3D = null
+var _wire_saved: Dictionary = {}   # node -> original proxy material (for toggle off)
+var _cages: Dictionary = {}        # node -> cage MeshInstance3D child
+# S2 #28: procedural region hazard props (built with the 3-D sky).
+var _p1_props: Node3D = null
+var _prop_nodes: Array = []
+var _prop_mat: StandardMaterial3D = null
+var _prop_region := -1
+var _base_bg := Color(0.006, 0.008, 0.024)
 # P1 textures (Poly Haven CC0, see assets/textures/CREDITS.txt): the floor slab
 # can wear a real PBR skin instead of the flat navy shader. "none" keeps the
 # old look; "metal_plate" / "granite_tile" load their diff/nor/rough 1K maps.
@@ -59,11 +95,15 @@ var _warp_t := 0.0
 # FLOOR_SKIN or direct assignment, e.g. the capture tools) forces one skin for
 # every region - "none" included.
 var floor_skin := OS.get_environment("FLOOR_SKIN")
-# N4 theme table: which skin each region wears (the 3 CC0 families cycle
-# across the 10 regions, never twice in a row); col_b tints the plate per key.
+# N4 theme table: which skin each region wears (the 3 CC0 families plus
+# 3 code-generated procedural families, never twice in a row); col_b tints the
+# plate per key. Indices 0..2 stay the 3 CC0 skins (tests pin those paths).
 const FLOOR_THEMES := ["granite_tile", "blue_metal_plate", "metal_plate",
-		"blue_metal_plate", "granite_tile", "metal_plate", "blue_metal_plate",
-		"granite_tile", "metal_plate", "blue_metal_plate"]
+		"circuit_plate", "granite_tile", "hex_basalt", "blue_metal_plate",
+		"ion_ice", "granite_tile", "circuit_plate"]
+# N4: new procedural floor families generated in code (no binary assets).
+const FLOOR_PROC_THEMES := ["circuit_plate", "hex_basalt", "ion_ice"]
+var _proc_floor_tex := {}   # family name -> generated albedo ImageTexture
 const FLOOR_TINT_BASE := Color(0.38, 0.47, 0.72)   # neutral navy base tint
 # Entity surface detail (2026-12-14): a neutralised baked map (luminance of Poly
 # Haven blue_metal_plate remapped to 0.70..1.06, grayscale) multiplies the
@@ -86,6 +126,11 @@ var _tw_data: Array = []   # per-star {mmi, i, pos, b, s, ph, spd}
 var _tw_i := 0               # twinkle cursor (TW_N stars re-phased per frame)
 var _auroras: Array = []     # per-curtain {mi, mat, ph, spd}
 var _pulsar := {}            # {core, cmat, beam, beam_mat}
+var _crystals: Array = []    # N3 crystal field: {mi, mat, base, ph, spd}
+var _ion: Array = []         # N3 ion storm sheets: {mi, mat, base, ph, spd}
+# N2 v2 crown rig: entity node -> crown Node3D parented under its proxy
+var _crowns: Dictionary = {}
+var _crown_mat: StandardMaterial3D = null
 const TW_N := 48             # stars re-phased per frame (all 800 in ~0.3 s)
 
 func _ready() -> void:
@@ -233,11 +278,14 @@ func set_region(idx: int) -> void:
 		pending = idx
 
 func _apply(idx: int) -> void:
+	region_idx = idx
 	for mi in nebs:
 		(mi.material_override as StandardMaterial3D).albedo_texture = _bake(neb_tex[idx])
 	if _p1_dome_mat != null:
 		_p1_dome_mat.albedo_texture = _bake(neb_tex[idx])
-	we.environment.background_color = Background.REGIONS[idx]["col_a"].darkened(0.97)
+	_base_bg = Background.REGIONS[idx]["col_a"].darkened(0.97)
+	we.environment.background_color = _base_bg
+	_apply_region_props(idx)
 	# N3: show this region's sky family, tinted from its palette
 	var fam: String = SKY_FAMILY[idx % SKY_FAMILY.size()]
 	for a in _auroras:
@@ -247,11 +295,27 @@ func _apply(idx: int) -> void:
 			a.mat.albedo_color = Color(cb.r, cb.g, cb.b, 1.0)
 	if _pulsar.has("core"):
 		_pulsar.core.visible = fam == "pulsar"
+		_pulsar.beam.visible = fam == "pulsar"
 		if fam == "pulsar":
 			var ca: Color = Background.REGIONS[idx]["col_a"]
 			_pulsar.beam_mat.albedo_color = Color(ca.r, ca.g, ca.b, 1.0)
+	# N3 v2: crystal field + ion storm families, tinted by the region palette
+	var cb2: Color = Background.REGIONS[idx]["col_b"]
+	var ca2: Color = Background.REGIONS[idx]["col_a"]
+	for cr in _crystals:
+		cr.mi.visible = fam == "crystal"
+		if fam == "crystal":
+			cr.mat.albedo_color = Color(cb2.r, cb2.g, cb2.b, 0.82)
+			cr.mat.emission = Color(cb2.r, cb2.g, cb2.b)
+	for io in _ion:
+		io.mi.visible = fam == "ion"
+		if fam == "ion":
+			io.mat.albedo_color = Color(ca2.r, ca2.g, ca2.b, 0.55)
+			io.mat.emission = Color(ca2.r, ca2.g, ca2.b)
 	# N4: the deck wears this region's skin, tinted in its key
 	_apply_floor_theme(idx)
+	if wireframe:
+		_apply_wire_cosmetics()
 
 # main drives the mood each frame (render rate): ship velocity for parallax
 # lean, boss-approach flag for the dim/pull-in, and a 0..1 warp target
@@ -275,6 +339,198 @@ func rim_flash(amt: float) -> void:
 func set_dash(on: bool) -> void:
 	dash_t = 1.0 if on else 0.0
 
+# S2 #25: distance LOD - cages drop past CAGE_LOD_DIST from the arena centre.
+# Big/important proxies (bosses, player, bulwarks) always keep their cage.
+func cage_lod_visible(dist_px: float, important: bool = false) -> bool:
+	return important or dist_px <= CAGE_LOD_DIST
+
+# S2 #25: perf/wireframe mode. Returns the new state. Solid proxies dim to a
+# shared translucent shell, cages stay bright, and heavy sky cosmetics switch
+# off. Safe to call before or after entities/sky exist.
+func toggle_wireframe() -> bool:
+	return set_wireframe(not wireframe)
+
+func set_wireframe(on: bool) -> bool:
+	wireframe = on
+	if _wire_solid_mat == null:
+		_wire_solid_mat = StandardMaterial3D.new()
+		_wire_solid_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_wire_solid_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		_wire_solid_mat.albedo_color = Color(0.05, 0.09, 0.14, 0.10)
+	for n in _ents.keys():
+		if not is_instance_valid(n):
+			continue
+		var mi: MeshInstance3D = _ents[n]
+		if not is_instance_valid(mi):
+			continue
+		if on:
+			if not _wire_saved.has(n):
+				_wire_saved[n] = mi.material_override
+			mi.material_override = _wire_solid_mat
+		elif _wire_saved.has(n):
+			mi.material_override = _wire_saved[n]
+			_wire_saved.erase(n)
+		var cg = _cages.get(n)
+		if cg != null and is_instance_valid(cg):
+			var kind := str(_ent_kind.get(n, {}).get("kind", "dart"))
+			var big: bool = kind in ["boss", "aegis", "merkaba", "hydra", "titan",
+					"prism", "choir", "monolith", "bulwark"]
+			cg.visible = on or cage_lod_visible(n.position.distance_to(Game.CENTER), big)
+	_apply_wire_cosmetics()
+	return wireframe
+
+func _apply_wire_cosmetics() -> void:
+	var show_cos := not wireframe
+	for i in STAR_PAL.size():
+		var st := get_node_or_null("Stars%d" % i) as Node3D
+		if st != null:
+			st.visible = show_cos
+	for nb in nebs:
+		if is_instance_valid(nb):
+			nb.visible = show_cos
+	if _p1_star_rig != null:
+		_p1_star_rig.visible = show_cos
+	if _p1_dome_mi != null:
+		_p1_dome_mi.visible = show_cos
+	if _p1_props != null:
+		_p1_props.visible = show_cos
+	if not show_cos:
+		for a in _auroras:
+			a.mi.visible = false
+		for cr in _crystals:
+			cr.mi.visible = false
+		for io in _ion:
+			io.mi.visible = false
+		if _pulsar.has("core"):
+			_pulsar.core.visible = false
+			_pulsar.beam.visible = false
+		for L in _flash_lights:
+			if is_instance_valid(L):
+				L.visible = false
+		if we != null and we.environment != null:
+			we.environment.glow_enabled = false
+		for cn in _crowns:
+			if is_instance_valid(_crowns[cn]):
+				(_crowns[cn] as Node3D).visible = false
+	else:
+		if we != null and we.environment != null:
+			we.environment.glow_enabled = true
+		for cn in _crowns:
+			if is_instance_valid(_crowns[cn]):
+				(_crowns[cn] as Node3D).visible = true
+		if region_idx >= 0:
+			var fam: String = SKY_FAMILY[region_idx % SKY_FAMILY.size()]
+			for a in _auroras:
+				a.mi.visible = fam == "aurora"
+			for cr in _crystals:
+				cr.mi.visible = fam == "crystal"
+			for io in _ion:
+				io.mi.visible = fam == "ion"
+			if _pulsar.has("core"):
+				_pulsar.core.visible = fam == "pulsar"
+				_pulsar.beam.visible = fam == "pulsar"
+
+# S2 #26: boss spawn / phase turn camera kick. Eases out in _process.
+func boss_fov_kick(amount: float = 1.0) -> void:
+	boss_fov_t = maxf(boss_fov_t, clampf(amount, 0.0, BOSS_FOV_MAX))
+
+# S2 #26: slow idle breathing factor. Fades out with ship speed and with any
+# busy channel (boss focus / warp / dash), so it only shows in calm moments.
+func idle_breath(t_s: float, vel_px: float, busy: float = 0.0) -> float:
+	var still := clampf(1.0 - vel_px / 60.0, 0.0, 1.0)
+	var calm := clampf(1.0 - clampf(busy, 0.0, 1.0), 0.0, 1.0)
+	return sin(t_s * 0.55) * still * calm
+
+# S2 #28: wormhole background tint for a region. warp 0 -> WHITE (neutral),
+# warp 1 -> the region's secondary colour warmed toward white. Clamped.
+func warp_bg_tint(idx: int, warp_amt: float) -> Color:
+	var k := clampf(warp_amt, 0.0, 1.0)
+	if k <= 0.0:
+		return Color.WHITE
+	var ii := maxi(idx, 0) % Background.REGIONS.size()
+	var cb: Color = Background.REGIONS[ii]["col_b"]
+	return Color.WHITE.lerp(cb.lerp(Color.WHITE, 0.25), k * 0.6)
+
+# S2 #28: procedural drifting hazards for the sky - asteroids / ice shards.
+# Nothing here touches entity positions or gameplay; it is pure scenery.
+func _build_region_props() -> void:
+	if _p1_props != null or _p1_sky == null:
+		return
+	_p1_props = Node3D.new()
+	_p1_props.name = "RegionProps"
+	_p1_sky.add_child(_p1_props)
+	_prop_mat = StandardMaterial3D.new()
+	_prop_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_prop_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 20261217
+	for i in REGION_PROP_SLOTS:
+		var mi := MeshInstance3D.new()
+		mi.name = "Prop%d" % i
+		mi.material_override = _prop_mat
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var base := Vector3(rng.randf_range(-12.0, 12.0),
+				rng.randf_range(1.4, 5.0), rng.randf_range(3.6, 10.5))
+		mi.position = base
+		var sc := rng.randf_range(0.35, 0.95)
+		mi.scale = Vector3.ONE * sc
+		_p1_props.add_child(mi)
+		_prop_nodes.append({"mi": mi, "base": base,
+				"ph": rng.randf() * TAU, "spd": rng.randf_range(0.12, 0.42)})
+	_apply_region_props(maxi(region_idx, 0))
+
+func _apply_region_props(idx: int) -> void:
+	_prop_region = idx
+	if _p1_props == null or _prop_mat == null:
+		return
+	var ii := maxi(idx, 0) % REGION_PROPS.size()
+	var spec: Dictionary = REGION_PROPS[ii]
+	var kind := str(spec["kind"])
+	var col: Color = spec["color"]
+	var n := int(spec["count"])
+	var pc := col
+	pc.a = 0.92 if kind == "ice" else 1.0
+	_prop_mat.albedo_color = pc
+	_prop_mat.emission_enabled = kind == "ice"
+	_prop_mat.emission = col
+	_prop_mat.emission_energy_multiplier = 0.55 if kind == "ice" else 0.0
+	_prop_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	for i in _prop_nodes.size():
+		var pn: Dictionary = _prop_nodes[i]
+		var mi: MeshInstance3D = pn["mi"]
+		mi.visible = i < n and not wireframe
+		if kind == "ice":
+			if not (mi.mesh is PrismMesh):
+				var pm := PrismMesh.new()
+				pm.left_to_right = 0.45
+				pm.size = Vector3(0.34, 0.78, 0.20)
+				mi.mesh = pm
+		else:
+			if not (mi.mesh is SphereMesh):
+				var sm := SphereMesh.new()
+				sm.radius = 0.5
+				sm.height = 0.85
+				sm.radial_segments = 6
+				sm.rings = 3
+				mi.mesh = sm
+	if _p1_props != null:
+		_p1_props.visible = not wireframe
+
+func _animate_region_props(delta: float) -> void:
+	if _p1_props == null or not _p1_props.visible:
+		return
+	for pn in _prop_nodes:
+		var mi: MeshInstance3D = pn["mi"]
+		if not mi.visible:
+			continue
+		var base: Vector3 = pn["base"]
+		var ph: float = pn["ph"]
+		var spd: float = pn["spd"]
+		mi.position = base + Vector3(sin(t * spd + ph) * 0.35,
+				cos(t * spd * 0.8 + ph) * 0.18, sin(t * spd * 0.6 + ph) * 0.25)
+		mi.rotate_y(delta * spd * 0.6)
+		mi.rotate_x(delta * spd * 0.25)
+
 func _process(delta: float) -> void:
 	t += delta
 	# P1: while mode_3d is on, the sim clock is main's fixed-step accumulator
@@ -286,6 +542,8 @@ func _process(delta: float) -> void:
 	focus = lerpf(focus, _focus_t, delta * 1.6)
 	warp = lerpf(warp, _warp_t, delta * 5.0)
 	pulse = maxf(pulse - delta * 1.8, 0.0)
+	boss_fov_t = maxf(boss_fov_t - delta * BOSS_FOV_DECAY, 0.0)
+	var breath := idle_breath(t, vel.length(), clampf(maxf(focus, warp) + dash_k * 0.5, 0.0, 1.0))
 	if mode_3d:
 		# P1: fixed angled camera over the arena floor - breathing + a touch of
 		# velocity lean, no plane-lock drift (the floor is the reference now).
@@ -297,18 +555,21 @@ func _process(delta: float) -> void:
 		kick = maxf(kick - delta * 4.0, 0.0)
 		rim_heat = maxf(rim_heat - delta * 1.1, 0.0)
 		cam.position = CAM_P1 + Vector3(sway.x * (0.3 + dash_k * 0.45),
-				sin(t * 0.3) * 0.05 - kick * 0.05, 0.0)
+				sin(t * 0.3) * 0.05 - kick * 0.05 + breath * IDLE_BREATH_POS, 0.0)
 		cam.fov = 62.0 - warp * 6.0 + focus * 3.0 + pulse * 4.0 \
-				+ dash_k * 4.0 - kick * 5.0
+				+ dash_k * 4.0 - kick * 5.0 + boss_fov_t * BOSS_FOV_KICK \
+				+ breath * IDLE_BREATH_FOV
 		cam.look_at(CAM_P1_AT + Vector3(vel.x * (0.0012 + dash_k * 0.0025), 0.0, 0.0), Vector3.UP)
 		# N3: living sky - drift, breathing, twinkle, family animation
 		if _p1_dome_mi != null:
 			_animate_sky(delta)
+		_animate_region_props(delta)
 	else:
 		# camera: drift + reactive lean + warp FOV kick + boss pull-in + pulse
 		cam.position = Vector3(sin(t * 0.05) * 7.0 + sway.x, cos(t * 0.041) * 5.0 + sway.y,
-				10.0 - warp * 2.2 - focus * 1.4 + pulse * 1.6)
-		cam.fov = 70.0 + warp * 9.0 - focus * 5.0 + pulse * 5.0
+				10.0 - warp * 2.2 - focus * 1.4 + pulse * 1.6 + breath * 0.08)
+		cam.fov = 70.0 + warp * 9.0 - focus * 5.0 + pulse * 5.0 \
+				+ boss_fov_t * BOSS_FOV_KICK + breath * IDLE_BREATH_FOV
 	# G3.4: slight perspective tilt - a constant pitch looking down into the star
 	# field plus a banking roll into horizontal ship velocity. The gameplay plane
 	# is camera-locked (re-derived from cam.basis every frame), so every proxy
@@ -321,6 +582,7 @@ func _process(delta: float) -> void:
 	# G3.1: entities live in this scene on the gameplay plane, so keep the
 	# projection fresh while the camera drifts/sways/pulses (cheap: one matrix).
 	_sync_entity_proj()
+	_animate_fallen_crowns(delta)
 	_sync_walls()   # 2026-12-13 #4: setpiece barrier rigs ride their own path
 	# hybrid play-bounds wall: flares cool ~0.8 s after a bump; shimmer idles on
 	if _border_mats.size() == 4:
@@ -349,6 +611,11 @@ func _process(delta: float) -> void:
 		for k in nebs.size():
 			(nebs[k].material_override as StandardMaterial3D).albedo_color.a = \
 				NEB_A[k] * xfade * (1.0 - focus * 0.45) * breathe
+	# S2 #28: wormhole tints the backdrop toward the region's secondary colour
+	if we != null and we.environment != null:
+		var wt := warp_bg_tint(region_idx if region_idx >= 0 else 0, warp)
+		we.environment.background_color = Color(_base_bg.r * wt.r,
+				_base_bg.g * wt.g, _base_bg.b * wt.b).lerp(_base_bg, 0.5)
 
 # --- G3.1: gameplay-plane projection (pipeline proof) ----------------------
 # The 2-D arena lives on a virtual gameplay plane inside THIS scene: a plane
@@ -816,7 +1083,7 @@ func _ent_mat(n: Node2D) -> StandardMaterial3D:
 			base = n._color()
 	# B6: elite tint (armored ember / champion gold) — kind is set by main
 	# BEFORE add_world, because the proxy material bakes at registration.
-	base = Game.elite_tint(base, str(n.get("elite_kind")) if n != null else "")
+	base = Game.elite_tint(base, str(n.get("elite_kind")) if n != null else "", str(n.get_meta("elite_affix", "")) if n != null else "")
 	# G3.2b: emission was 1.6x full albedo + bloom = every facet fused into one
 	# glowing square. Albedo carries the colour, emission is just seasoning.
 	mat.albedo_color = base * 0.55
@@ -991,6 +1258,7 @@ func _build_p1_sky() -> void:
 			_tw_data.append({"mmi": mmi, "i": i, "pos": xf.origin, "b": b,
 					"s": s, "ph": randf() * TAU, "spd": randf_range(1.5, 4.0)})
 	_build_sky_extras()
+	_build_region_props()
 	# region crossfade drives the dome texture like the old billboards
 	if region_idx >= 0:
 		_apply(region_idx)
@@ -1003,7 +1271,11 @@ func _build_p1_sky() -> void:
 func _animate_sky(delta: float) -> void:
 	_p1_dome_mi.rotate_y(delta * 0.006)
 	var br := 1.0 + 0.05 * sin(t * 0.23) + pulse * 0.18
-	_p1_dome_mat.albedo_color = Color(1.05, 1.08, 1.18) * br
+	var base_dome := Color(1.05, 1.08, 1.18) * br
+	# S2 #28: wormhole tint on the dome (neutral Color.WHITE at warp 0)
+	var wt := warp_bg_tint(region_idx if region_idx >= 0 else 0, warp)
+	var tinted_dome := Color(base_dome.r * wt.r, base_dome.g * wt.g, base_dome.b * wt.b)
+	_p1_dome_mat.albedo_color = base_dome.lerp(tinted_dome, 0.65)
 	if _p1_star_rig != null:
 		_p1_star_rig.rotate_y(-delta * 0.0035)
 	_twinkle_tick()
@@ -1019,6 +1291,25 @@ func _animate_sky(delta: float) -> void:
 				clampf(0.25 + 0.75 * fl, 0.0, 1.0))
 		_pulsar.beam_mat.albedo_color = Color(_pulsar.beam_mat.albedo_color,
 				clampf(0.55 * fl, 0.0, 1.0))
+	# N3 v2: crystal field drift + ion storm sheet sway/pulse
+	for cr in _crystals:
+		if not cr.mi.visible:
+			continue
+		var cph: float = cr.ph
+		cr.mi.position = cr.base + Vector3(0.0, sin(t * 0.42 + cph) * 0.6, 0.0)
+		cr.mi.rotate_y(delta * cr.spd)
+		var cc: Color = cr.mat.albedo_color
+		cc.a = clampf(0.72 + 0.22 * sin(t * 0.9 + cph), 0.25, 1.0)
+		cr.mat.albedo_color = cc
+	for io in _ion:
+		if not io.mi.visible:
+			continue
+		var iph: float = io.ph
+		io.mi.position = io.base + Vector3(sin(t * 0.5 + iph) * 1.8, 0.0, 0.0)
+		io.mi.rotate_z(delta * io.spd)
+		var ic: Color = io.mat.albedo_color
+		ic.a = clampf(0.42 + 0.30 * sin(t * 1.4 + iph), 0.06, 0.85)
+		io.mat.albedo_color = ic
 
 # Sliding-window twinkle: re-phase TW_N stars per frame so every star in
 # the shell gets a fresh scale within ~0.3 s. Basis/scale stored at build
@@ -1097,6 +1388,63 @@ func _build_sky_extras() -> void:
 	beam.visible = false
 	_p1_sky.add_child(beam)
 	_pulsar = {"core": core, "cmat": cmat, "beam": beam, "beam_mat": bmat}
+	# N3 v2: crystal field - faceted shards floating in the far sky
+	for i in 7:
+		var th := TAU * float(i) / 7.0
+		var dir := Vector3(cos(th), 0.12 * sin(float(i) * 1.7), sin(th)).normalized()
+		var cm := MeshInstance3D.new()
+		cm.name = "Crystal%d" % i
+		var pmesh := PrismMesh.new()
+		pmesh.left_to_right = 0.28
+		pmesh.size = Vector3(3.0, 14.0 + float(i % 3) * 4.0, 3.0)
+		cm.mesh = pmesh
+		cm.position = dir * (300.0 + float(i % 2) * 18.0)
+		cm.rotation = Vector3(0.25 * sin(float(i)), th, 0.35 * cos(float(i) * 2.1))
+		var cmat2 := StandardMaterial3D.new()
+		cmat2.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		cmat2.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		cmat2.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		cmat2.cull_mode = BaseMaterial3D.CULL_DISABLED
+		cmat2.albedo_color = Color(0.55, 0.80, 1.0, 0.82)
+		cmat2.emission_enabled = true
+		cmat2.emission = Color(0.55, 0.80, 1.0)
+		cmat2.render_priority = -8
+		cm.material_override = cmat2
+		cm.visible = false
+		_p1_sky.add_child(cm)
+		_crystals.append({"mi": cm, "mat": cmat2, "base": cm.position,
+				"ph": float(i) * 1.3, "spd": 0.18 + 0.05 * float(i % 3)})
+	# N3 v2: ion storm - wide additive plasma sheets drifting across the sky
+	for i in 5:
+		var th2 := -0.9 + float(i) * 0.45
+		var dir2 := Vector3(cos(th2) * 0.75, 0.42 + 0.12 * float(i % 2), sin(th2) * 0.75).normalized()
+		var qm2 := QuadMesh.new()
+		qm2.size = Vector2(86.0, 5.5)
+		var im := MeshInstance3D.new()
+		im.name = "IonSheet%d" % i
+		im.mesh = qm2
+		im.position = dir2 * 286.0
+		var ib := Basis()
+		ib.z = (-dir2).normalized()
+		ib.x = ib.y.cross(ib.z).normalized()
+		ib.y = ib.z.cross(ib.x)
+		im.basis = ib
+		im.rotate_z(0.35 * sin(float(i) * 1.9))
+		var imat := StandardMaterial3D.new()
+		imat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		imat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		imat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		imat.cull_mode = BaseMaterial3D.CULL_DISABLED
+		imat.albedo_texture = _aurora_tex()
+		imat.albedo_color = Color(0.60, 0.40, 1.0, 0.55)
+		imat.emission_enabled = true
+		imat.emission = Color(0.60, 0.40, 1.0)
+		imat.render_priority = -8
+		im.material_override = imat
+		im.visible = false
+		_p1_sky.add_child(im)
+		_ion.append({"mi": im, "mat": imat, "base": im.position,
+				"ph": float(i) * 1.1, "spd": 0.22 + 0.04 * float(i % 3)})
 
 # Soft vertical gradient for the aurora curtains: fades in at the top,
 # brightest mid-curtain, gone at the bottom edge.
@@ -1223,6 +1571,20 @@ func _apply_floor_theme(idx: int) -> void:
 		_floor_mat.albedo_color = Color(0.012, 0.022, 0.05)
 		_floor_mat.emission = Color(0.02, 0.05, 0.09)
 		return
+	# N4 v2: code-generated procedural families (no binary asset)
+	if FLOOR_PROC_THEMES.has(skin):
+		_floor_mat.albedo_texture = _proc_floor_map(skin)
+		var pidx := maxi(idx, 0) % Background.REGIONS.size()
+		var pcb: Color = Background.REGIONS[pidx]["col_b"]
+		_floor_mat.albedo_color = FLOOR_TINT_BASE.lerp(pcb, 0.35)
+		_floor_mat.roughness = 1.0
+		_floor_mat.roughness_texture = null
+		_floor_mat.normal_enabled = false
+		_floor_mat.normal_texture = null
+		_floor_mat.emission = Color(0.03, 0.06, 0.10)
+		_floor_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_floor_mat.uv1_offset = Vector3(floor_uv_off, 0.0, 0.0)
+		return
 	var p := "res://assets/textures/%s_" % skin
 	_floor_mat.albedo_texture = load(p + "diff_1k.jpg")
 	# the region palette bleeds onto the plate (albedo is a tint multiplier),
@@ -1242,6 +1604,52 @@ func _apply_floor_theme(idx: int) -> void:
 	_floor_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	# a fresh theme must not reset the slide
 	_floor_mat.uv1_offset = Vector3(floor_uv_off, 0.0, 0.0)
+
+# N4 v2: generated albedo map for a procedural family. Cached lazily per
+# family; headless-safe (plain Image loop, no viewport reads). The deck is
+# unshaded, so no roughness/normal maps are generated.
+func _proc_floor_map(skin: String) -> ImageTexture:
+	if _proc_floor_tex.has(skin):
+		return _proc_floor_tex[skin]
+	var W := 128
+	var img := Image.create(W, W, false, Image.FORMAT_RGBA8)
+	for y in W:
+		for x in W:
+			var v := 0.5
+			var col := Color(1, 1, 1)
+			if skin == "circuit_plate":
+				# dark plate + glowing trace grid + solder pads
+				var gx := x % 32
+				var gy := y % 32
+				var trace: float = 0.92 if (gx < 2 or gy < 2 or gx == 16 or gy == 16) else 0.38
+				var padx := float(gx) - 16.0
+				var pady := float(gy) - 16.0
+				if padx * padx + pady * pady < 20.0:
+					trace = 0.96
+				if (gx > 8 and gx < 12 and gy > 2 and gy < 16) or (gy > 20 and gy < 24 and gx > 16 and gx < 30):
+					trace = 0.86
+				v = trace + 0.03 * sin(float(x + y) * 0.4)
+				col = Color(v * 0.92, v, v * 0.96)
+			elif skin == "hex_basalt":
+				var row := int(y / 28)
+				var offx := 16.0 if row % 2 == 0 else 0.0
+				var hx := fposmod(float(x) + offx, 32.0) - 16.0
+				var hy := float(y % 28) - 14.0
+				var hd := maxf(absf(hx) * 0.866 + absf(hy) * 0.5, absf(hy))
+				v = 0.80 if hd > 12.2 else 0.40 + 0.08 * sin(float(x) * 0.21 + float(y) * 0.17)
+				col = Color(v * 1.02, v * 0.98, v * 0.92)
+			else:  # ion_ice
+				# frozen crystalline veins with dark fracture seams
+				var n := sin(float(x) * 0.19 + sin(float(y) * 0.11) * 2.0) * cos(float(y) * 0.17 + sin(float(x) * 0.07) * 1.6)
+				v = 0.55 + 0.34 * absf(n)
+				if absf(n) < 0.09:
+					v = 0.25
+				v += 0.04 * sin(float(x + y * 2) * 0.33)
+				col = Color(v * 0.86, v * 0.96, v * 1.04)
+			img.set_pixel(x, y, Color(clampf(col.r, 0.0, 1.0), clampf(col.g, 0.0, 1.0), clampf(col.b, 0.0, 1.0), 1.0))
+	var out := ImageTexture.create_from_image(img)
+	_proc_floor_tex[skin] = out
+	return out
 
 # N4: which skin a region wears - the floor_skin override wins, else the table.
 func floor_theme_for(idx: int) -> String:
@@ -1323,6 +1731,8 @@ func _ensure_flash_pool() -> void:
 # One-shot flash at arena px `at`: `energy` peak, `life` seconds of decay,
 # `rng` = omni range in world units (small = intimate pop, big = boss-scale).
 func flash_light(at: Vector2, col: Color, energy: float, life: float = 0.35, rng: float = 0.65) -> void:
+	if wireframe:
+		return
 	_ensure_flash_pool()
 	var idx := -1
 	var worst := 1e9
@@ -1373,11 +1783,17 @@ func _sync_entity_proj() -> void:
 		if not is_instance_valid(n):
 			_ents.erase(n)
 			_sigils.erase(n)
+			_cages.erase(n)
+			_crowns.erase(n)
+			_wire_saved.erase(n)
 			_free_player_rigs(n)
 			continue
 		var mi: MeshInstance3D = _ents[n]
 		if not is_instance_valid(mi):
 			_ents.erase(n)
+			_cages.erase(n)
+			_crowns.erase(n)
+			_wire_saved.erase(n)
 			_free_player_rigs(n)
 			continue
 		var w := arena_to_world(n.position)
@@ -1398,21 +1814,23 @@ func _sync_entity_proj() -> void:
 			vlift = float(v.get("lift", 0.0))
 			# "off" is in arena px (bob/float flourishes); convert with the live scale
 			off = v.get("off", Vector3.ZERO) * (FLOOR_S if mode_3d else _px2u)
-			var mat2 := mi.material_override as StandardMaterial3D
-			# hit-flash desat: enemies own `hit_flash`; the player owns `invuln`
-			# instead, so read it defensively or the ship's per-frame sync aborts.
-			var hitf := 0.0
-			if n.get("hit_flash") != null:
-				hitf = float(n.get("hit_flash"))
-			mat2.albedo_color = v.get("col", mat2.albedo_color).lerp(Color.WHITE, hitf * 0.5) * 0.55
-			mat2.emission = mat2.albedo_color * 0.55
+			if not wireframe:
+				var mat2 := mi.material_override as StandardMaterial3D
+				# hit-flash desat: enemies own `hit_flash`; the player owns `invuln`
+				# instead, so read it defensively or the ship's per-frame sync aborts.
+				var hitf := 0.0
+				if n.get("hit_flash") != null:
+					hitf = float(n.get("hit_flash"))
+				mat2.albedo_color = v.get("col", mat2.albedo_color).lerp(Color.WHITE, hitf * 0.5) * 0.55
+				mat2.emission = mat2.albedo_color * 0.55
 		elif kind == "dart" and n.has_method("dart_visual"):
 			rot = n.dart_visual()
 			# same chroma hue language as the old 2-D draw (slow drift, desat on hit)
-			var mat := mi.material_override as StandardMaterial3D
-			var hitf: float = n.hit_flash
-			mat.albedo_color = Color.from_hsv(fposmod(0.25 + float(Time.get_ticks_msec()) / 1000.0 * 0.05, 1.0), 0.9 * (1.0 - hitf), 1.0)
-			mat.emission = mat.albedo_color
+			if not wireframe:
+				var mat := mi.material_override as StandardMaterial3D
+				var hitf: float = n.hit_flash
+				mat.albedo_color = Color.from_hsv(fposmod(0.25 + float(Time.get_ticks_msec()) / 1000.0 * 0.05, 1.0), 0.9 * (1.0 - hitf), 1.0)
+				mat.emission = mat.albedo_color
 		# F5: measured floor seating. The raw tetra/hexa/shard coords are not
 		# centre-symmetric (a raw tetra spans z -1..+2.55), so ANY constant lift
 		# leaves some vertex below y=0 ("enemies/shards clipping into the floor").
@@ -1449,6 +1867,12 @@ func _sync_entity_proj() -> void:
 		mi.global_position = (w + cam.basis * off) if not mode_3d \
 				else (w + Vector3.UP * lift + off)
 		mi.basis = rot.scaled(Vector3.ONE * k)
+		# S2 #25: distance LOD for cages (wireframe mode keeps every cage on)
+		var cg = _cages.get(n)
+		if cg != null and is_instance_valid(cg):
+			var big: bool = kind in ["boss", "aegis", "merkaba", "hydra", "titan",
+					"prism", "choir", "monolith", "bulwark"]
+			cg.visible = wireframe or cage_lod_visible(n.position.distance_to(Game.CENTER), big)
 		# G3.7: the sigil rig rides the proxy transform automatically (children);
 		# only spin/colour/state need driving from the boss itself.
 		if _sigils.has(n):
@@ -1562,7 +1986,9 @@ func register_entity(n: Node2D) -> void:
 		# _sync_entity_proj from the measured mesh AABB, not a constant.
 		cage.scale = Vector3.ONE * 1.12
 		cage.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		cage.name = "Cage"
 		mi.add_child(cage)
+		_cages[n] = cage
 	# G3.7: all three bosses share ONE sigil rig — two solid torus rings hugging
 	# the core + a flower-of-life rosette floating in front. Real 3-D geometry,
 	# driven per-frame from the boss's boss_visual() (accumulated spin, no lines).
@@ -1582,7 +2008,13 @@ func register_entity(n: Node2D) -> void:
 		# R6: the phase-shift duplicates are 3-D rig children too - the 2-D
 		# sierp draw is orphaned in floor mode exactly like the bubble was.
 		_phantoms[n] = _build_phantom_rig(str(n.get("hull")))
+	# N2 v2: fallen champion crown rig (gold spiked ring above the proxy)
+	if n.has_meta("fallen_crown") and bool(n.get_meta("fallen_crown")):
+		_crowns[n] = _build_fallen_crown(mi)
 	_ents[n] = mi
+	if wireframe:
+		_wire_saved[n] = mi.material_override
+		mi.material_override = _wire_solid_mat if _wire_solid_mat != null else _ent_mat(n)
 	# _octa_span: meshes are now normalized to max-dim 2.0 at build time, so the
 	# scale denominator is constant - set once, no per-kind measurement needed.
 	if _octa_span <= 0.0:
@@ -1694,7 +2126,77 @@ func unregister_entity(n: Node2D) -> void:
 	_ents.erase(n)
 	_sigils.erase(n)
 	_auras.erase(n)
+	_cages.erase(n)
+	_crowns.erase(n)
+	_wire_saved.erase(n)
 	_free_player_rigs(n)
+
+# --- N2 v2: fallen champion crown rig ---------------------------------------
+func _crown_material() -> StandardMaterial3D:
+	if _crown_mat == null:
+		_crown_mat = StandardMaterial3D.new()
+		_crown_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_crown_mat.albedo_color = Color(1.0, 0.82, 0.28)
+		_crown_mat.emission_enabled = true
+		_crown_mat.emission = Color(1.0, 0.72, 0.18)
+		_crown_mat.emission_energy_multiplier = 1.2
+	return _crown_mat
+
+func _build_fallen_crown(mi: MeshInstance3D) -> Node3D:
+	var root := Node3D.new()
+	root.name = "FallenCrown"
+	root.position = Vector3(0.0, 0.62, 0.0)
+	var mat := _crown_material()
+	# base ring
+	var ring := MeshInstance3D.new()
+	ring.name = "CrownRing"
+	var tm := TorusMesh.new()
+	tm.inner_radius = 0.26
+	tm.outer_radius = 0.40
+	tm.rings = 24
+	tm.ring_segments = 8
+	ring.mesh = tm
+	ring.material_override = mat
+	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(ring)
+	# six gold spikes around the ring
+	for i in 6:
+		var a := TAU * float(i) / 6.0
+		var sp := MeshInstance3D.new()
+		sp.name = "Spike%d" % i
+		var cm := CylinderMesh.new()
+		cm.top_radius = 0.0
+		cm.bottom_radius = 0.065
+		cm.height = 0.34
+		cm.radial_segments = 4
+		sp.mesh = cm
+		sp.material_override = mat
+		sp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		sp.position = Vector3(cos(a) * 0.34, 0.16, sin(a) * 0.34)
+		sp.rotation = Vector3(0.0, a, 0.0)
+		root.add_child(sp)
+	root.visible = not wireframe
+	mi.add_child(root)
+	return root
+
+func has_fallen_crown(n: Node2D) -> bool:
+	return _crowns.has(n) and is_instance_valid(_crowns[n])
+
+func _animate_fallen_crowns(delta: float) -> void:
+	if _crowns.is_empty():
+		return
+	if _crown_mat != null:
+		_crown_mat.emission_energy_multiplier = 1.1 + 0.25 * sin(t * 2.8)
+	for n in _crowns.keys():
+		if not is_instance_valid(n) or not is_instance_valid(_crowns[n]):
+			_crowns.erase(n)
+			continue
+		var cr: Node3D = _crowns[n]
+		cr.visible = not wireframe
+		if not cr.visible:
+			continue
+		cr.rotation.y = fposmod(cr.rotation.y + delta * 1.5, TAU)
+		cr.position.y = 0.62 + 0.05 * sin(t * 2.2 + float(n.get_instance_id() % 11))
 
 # G3.2b: faceted mesh builder. Indexed meshes share vertices, so Godot averages
 # normals across faces and every facet of a solid shades identically -> the old

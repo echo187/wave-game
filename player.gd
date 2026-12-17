@@ -93,6 +93,12 @@ var stamina_max := 100.0
 const STAMINA_SPEED_REF := 16.0    # ~boost terminal velocity, px/step
 const STAMINA_REGEN_DELAY := 30    # no-boost frames before regen resumes (0.5 s)
 var stamina_idle := STAMINA_REGEN_DELAY   # frames since the last boost frame
+# #9: per-step stamina regen once the breather has elapsed. Meta.recompute sets
+# this from the RECOVERY meta rank (+25%/rank); default is the base rate.
+const STAMINA_REGEN_BASE := 0.6
+var stamina_regen := STAMINA_REGEN_BASE
+const SHARD_PICKUP_RADIUS := 32.0   # #20: base shard collect radius (px)
+var shard_pickup_mult := 1.0        # #20: LODESTONE meta rank scale
 # --- THRUSTER JUMP (SPACE, 2026-12-14): tap for a brief air-hop. While
 # airborne every enemy/contact hit-check in main skips the player (fire slips
 # under the hull). Cooldown-gated, free, purely an added dodge layer ---
@@ -118,6 +124,24 @@ const THRUST_MIN := 20.0     # gauge needed to ignite the thruster
 const SLAM_SPEED := 620.0    # px/s slam descent
 const SLAM_R := 150.0        # landing shockwave radius (main reads this)
 const CUT_SPEED := 220.0     # px/s gentle descent when the gauge runs dry
+# #35 (ROADMAP S2): air-control tuning pass. While the hull is off the deck
+# (hop arc, hover, cut or slam) horizontal input accelerates a little harder
+# and the drift keeps a little more speed, so the ship can steer mid-air
+# without changing grounded movement at all. Deterministic constants.
+const AIR_CONTROL_MULT := 1.25
+const GROUND_DRAG := 0.90
+const AIR_CONTROL_DRAG := 0.92
+# #35 (ROADMAP S2): plume FX region tint. main syncs it on region change;
+# default is the cool cyan engine colour.
+var plume_tint := Color(0.4, 0.85, 1.0)
+# #35 (ROADMAP S2): fuel-saver mastery (per run, parallel to weapon mastery):
+# hovering earns xp; rank 1/2 cut the hover drain to 88% / 76%.
+const THRUST_MASTERY_XP := [0, 120, 300]
+const THRUST_SAVER_MULT := [1.0, 0.88, 0.76]
+const THRUST_MASTERY_MAX_RANK := 2
+const THRUST_XP_EVERY_FRAMES := 6
+var thrust_mastery_xp := 0
+var _thrust_xp_tick := 0
 var thrust_gauge := THRUST_MAX
 var thrusting := false       # hovering: height pinned at HOP_PX, gauge burning
 var cutting := false         # gauge ran out: easing back down
@@ -150,6 +174,7 @@ var ghosts: Array = []
 var phase_charges := 0
 var phase_max := 3
 var phase_timer := 0.0      # fixed-step ticks remaining while phasing
+var graze_meter := 0.0      # #11: near-miss points toward the next phase charge
 const PHASE_DUR := 240.0    # 4 s on the 1/60 step
 
 # G3.2: 3-D proxy lifecycle (same self-registration pattern as octa_dart)
@@ -180,9 +205,23 @@ var chrono_boost := 1.0      # movement boost while slow-mo active (set by main)
 var is_boosting := false     # SHIFT sprint active + moving (drives atmosphere warp streaks)
 var move_dir := Vector2.ZERO  # #6: normalized 8-way move input this step (dash aim indicator)
 
-# Equipment: 3 loadout slots + the mods you've unlocked by leveling
+# Equipment: 3 loadout slots + the mods you've unlocked by leveling.
+# #13: a rare MOD CORE drop unlocks a 4th slot for the rest of the run.
 var loadout: Array = ["", "", ""]
+var extra_slot := false
 var unlocked: Array = []
+
+func equip_slots() -> int:
+	return 4 if extra_slot else 3
+
+# #13: 4th-slot unlock from a MOD CORE drop. Returns false if already active.
+func unlock_extra_slot() -> bool:
+	if extra_slot:
+		return false
+	extra_slot = true
+	while loadout.size() < 4:
+		loadout.append("")
+	return true
 
 # P1 play area (2026-12-13 #3): a TRAPEZOID traced from the user's red arrows
 # on a 1080p capture - half-width ~1140 arena px at the top row, ~744 at the
@@ -242,6 +281,32 @@ func phantom_positions() -> Array:
 	var wob := perp * (sin(tt * 3.0) * 5.0)
 	return [position + back + perp * 36.0 + wob, position + back - perp * 36.0 - wob]
 
+# #11: graze phase meter. Each near-miss adds points; GRAZE_NEED points bank
+# one phase charge (capped at phase_max; at cap the meter holds full). Returns
+# true when a charge was banked.
+func add_graze(amount: float = 1.0) -> bool:
+	if amount <= 0.0:
+		return false
+	graze_meter += amount
+	if graze_meter < float(Game.GRAZE_NEED):
+		return false
+	if phase_charges >= phase_max:
+		graze_meter = float(Game.GRAZE_NEED)
+		return false
+	phase_charges += 1
+	graze_meter -= float(Game.GRAZE_NEED)
+	return true
+
+# #11: PHANTOM AIM buff — stack count, volley damage bonus and fire interval.
+func phantom_aim_stacks() -> int:
+	return int(run_buffs.get("phantom_aim", 0))
+
+func phantom_dmg_bonus() -> float:
+	return Game.PHANTOM_AIM_DMG_BONUS * float(phantom_aim_stacks())
+
+func phantom_fire_interval() -> int:
+	return maxi(Game.PHANTOM_AIM_CD_MIN, Game.PHANTOM_FIRE_EVERY - Game.PHANTOM_AIM_CD_STEP * phantom_aim_stacks())
+
 # Is a hit coming from inside the projected frontal cone?
 func is_frontal(from_pos: Vector2) -> bool:
 	var to: Vector2 = from_pos - position
@@ -276,6 +341,10 @@ func dmg_mult() -> float:
 	if has_mod("berserk") and shield_hp <= 1:
 		m *= 1.5
 	m *= pow(1.15, float(int(run_buffs.get("power", 0))))   # #12 POWER buff
+	if Game.synergy_active(loadout, "overcharge"):          # #13 OFFENSE + UTILITY
+		m *= Game.SYNERGY_DMG_MULT
+	m *= adrenaline_mult()                                   # #14 last-life aura
+	m *= hull_dmg_mult()                                     # N9 v2: hull damage trait
 	return m
 
 # Speed: heavy trades speed for shield; runner trades stamina for speed.
@@ -286,6 +355,7 @@ func speed_mult() -> float:
 	if has_mod("runner"):
 		m *= 1.2
 	m *= pow(1.10, float(int(run_buffs.get("swift", 0))))    # #12 SWIFT buff
+	m *= hull_speed_mult()                                   # N9 v2: hull speed trait
 	return m
 
 # --- #6 (2026-12-16): 8-way dash aim indicator (visual only) ------------------
@@ -331,12 +401,89 @@ func _draw_dash_indicator(off: Vector2, t: float) -> void:
 		else:
 			draw_line(off + dir * 66.0, off + dir * 74.0, Color(0.45, 0.65, 0.85, 0.35), 2.0)
 
-# Scavenger: economy over immediate power.
+# #14: last-life adrenaline aura — on while main reports the last life.
+func adrenaline_aura_on() -> bool:
+	return game != null and game.has_method("adrenaline_active") and game.adrenaline_active()
+
+func adrenaline_mult() -> float:
+	return Game.ADRENALINE_DMG_MULT if adrenaline_aura_on() else 1.0
+
+# Scavenger: economy over immediate power. #13: RESONANCE (2+ ECONOMY) adds.
 func essence_mult() -> float:
-	return 1.5 if has_mod("scavenger") else 1.0
+	var m := 1.5 if has_mod("scavenger") else 1.0
+	if Game.synergy_active(loadout, "resonance"):
+		m *= Game.SYNERGY_ESSENCE_MULT
+	return m
 
 func drop_mult() -> float:
 	return 0.6 if has_mod("scavenger") else 1.0
+
+# #20: shard pickup radius after the LODESTONE meta rank.
+func shard_collect_radius() -> float:
+	return SHARD_PICKUP_RADIUS * shard_pickup_mult
+
+# --- #35 (ROADMAP S2): plume tint + thruster fuel-saver mastery ---------------
+func set_plume_tint(col: Color) -> void:
+	plume_tint = col
+
+# Pull the active region's cool palette into the plume. Safe with no game/bg.
+func sync_plume_tint() -> void:
+	if game != null and game.get("bg") != null and game.bg.has_method("region_color"):
+		var idx: int = int(game.bg.region_idx)
+		if game.bg.REGIONS.size() > 0:
+			plume_tint = game.bg.REGIONS[clampi(idx, 0, game.bg.REGIONS.size() - 1)]["col_b"]
+
+func thrust_mastery_rank() -> int:
+	var r := 0
+	for i in THRUST_MASTERY_XP.size():
+		if thrust_mastery_xp >= int(THRUST_MASTERY_XP[i]):
+			r = i
+	return mini(r, THRUST_MASTERY_MAX_RANK)
+
+# Award hover xp; true when the rank went up.
+func add_thrust_mastery(xp: int) -> bool:
+	if xp <= 0:
+		return false
+	var before := thrust_mastery_rank()
+	thrust_mastery_xp += xp
+	return thrust_mastery_rank() > before
+
+# Hover drain scale by fuel-saver rank (1.0 / 0.88 / 0.76).
+func thrust_drain_mult() -> float:
+	return float(THRUST_SAVER_MULT[thrust_mastery_rank()])
+
+# --- N9 v2 (ROADMAP 3b): per-hull stats / traits ----------------------------
+# Values live in Game.SHIP_HULLS[row]["traits"]; unknown ids read the default
+# sierpinski block (all neutral), so a junk hull can never skew the sim.
+func hull_speed_mult() -> float:
+	return maxf(0.1, Game.hull_trait(hull, "speed_mult", 1.0))
+
+func hull_dmg_mult() -> float:
+	return maxf(0.1, Game.hull_trait(hull, "dmg_mult", 1.0))
+
+func hull_thrust_drain_mult() -> float:
+	return clampf(Game.hull_trait(hull, "thrust_drain_mult", 1.0), 0.2, 3.0)
+
+func hull_shield_bonus() -> int:
+	return int(round(Game.hull_trait(hull, "shield_bonus", 0.0)))
+
+# Mid-run hull swap: validates the id and updates `hull` only. Returns true
+# when the hull actually changed (false for junk or the current hull); main
+# owns the proxy rebuild + stat recompute and the HUD toast.
+func apply_hull_swap(id: String) -> bool:
+	if not Game.hull_valid(id):
+		return false
+	if hull == id:
+		return false
+	hull = id
+	return true
+
+# #35: air-control helpers (1.0 on the deck, tuned values while airborne).
+func air_control_mult() -> float:
+	return AIR_CONTROL_MULT if (airborne() or slam_falling) else 1.0
+
+func air_drag() -> float:
+	return AIR_CONTROL_DRAG if (airborne() or slam_falling) else GROUND_DRAG
 
 # --- #7 (2026-12-16): weapon mastery xp (per run) -----------------------------
 func mastery_xp(wid: String) -> int:
@@ -390,13 +537,18 @@ func roll_burst_tap() -> bool:
 func charge_speed_mult() -> float:
 	return 1.0 + 0.25 * float(charge_stacks())
 
+# #10: afterimage ghosts fade slower during chrono bullet-time (time trails).
+func ghost_decay() -> float:
+	return 0.05 if game != null and bool(game.get("chrono_active")) else 0.10
+
 func _process(_delta: float) -> void:
 	is_boosting = Controls.pressed("boost") and stamina > 1.0 and vel.length() > 3.0
 	# afterimage ghosts while moving
 	if vel.length() > 5.0:
 		ghosts.append({"pos": position, "facing": facing, "a": 1.0})
+	var gd := ghost_decay()
 	for g in ghosts:
-		g["a"] -= 0.10
+		g["a"] -= gd
 	ghosts = ghosts.filter(func(g): return float(g["a"]) > 0.0)
 	if ghosts.size() > 10:
 		ghosts = ghosts.slice(ghosts.size() - 10)
@@ -430,7 +582,11 @@ func update() -> void:
 	if thrusting:
 		air_t = AIR_TIME          # hover pins the hop window open
 		hop_age += 1.0 / 60.0
-		thrust_gauge -= THRUST_DRAIN / 60.0
+		thrust_gauge -= THRUST_DRAIN * thrust_drain_mult() * hull_thrust_drain_mult() / 60.0
+		# #35 fuel-saver mastery: hovering earns xp (1 per 6 fixed frames)
+		_thrust_xp_tick += 1
+		if _thrust_xp_tick % THRUST_XP_EVERY_FRAMES == 0:
+			add_thrust_mastery(1)
 		air_h = minf(air_h + 260.0 / 60.0, HOP_PX)
 		if thrust_gauge <= 0.0:
 			thrust_gauge = 0.0
@@ -519,7 +675,7 @@ func update() -> void:
 	shield_pulse_t = maxf(shield_pulse_t - SHIELD_PULSE_DECAY, 0.0)   # N10
 	# --- stamina regen (B5: gated on a 0.5 s breather — see stamina_idle) ---
 	if stamina < stamina_max and stamina_idle >= STAMINA_REGEN_DELAY:
-		stamina = minf(stamina_max, stamina + 0.6)
+		stamina = minf(stamina_max, stamina + stamina_regen)
 
 	# --- charge shot (Mega Man style): hold SPACE to charge, release to fire ---
 	if charging:
@@ -536,9 +692,11 @@ func update() -> void:
 		var g2 = game
 		if g2 and g2.has_method("spawn_converge"):
 			var nose_pt: Vector2 = position + Vector2.from_angle(facing) * 26.0
-			if charge > 0.12 and fx_tick % 4 == 0:
+			# D2 F8: fewer, smaller motes (was 6 every 4 ticks) so the wind-up
+			# reads as a clean inward shimmer, not a stack of pink quads
+			if charge > 0.12 and fx_tick % 8 == 0:
 				var cc := ship_color().lerp(Color.WHITE, 0.25 + 0.45 * charge)
-				g2.spawn_converge(nose_pt, cc, 6, 24.0 + 14.0 * charge)
+				g2.spawn_converge(nose_pt, cc, 3, 18.0 + 10.0 * charge, 2.8)
 				# faint floor-light hum grows with the charge — the arena itself
 				# starts to feel the build-up, not just the ship
 				if charge > 0.4 and fx_tick % 8 == 0 and g2.world3d:
@@ -563,7 +721,7 @@ func update() -> void:
 		input_dir = input_dir.normalized()
 		var boosting := Controls.pressed("boost") and stamina > 1.0
 		var base := 1.0 + 0.5 * (1.0 if speed_boost > 0 else 0.0)
-		var power := acc * base * (2.3 if boosting else 1.0) * chrono_boost * Game.total_mult("player_speed") * speed_mult()
+		var power := acc * base * (2.3 if boosting else 1.0) * chrono_boost * Game.total_mult("player_speed") * speed_mult() * air_control_mult()
 		if boosting:
 			stamina = maxf(0.0, stamina - stamina_drain(vel.length()))
 			boosted = true
@@ -573,7 +731,7 @@ func update() -> void:
 	elif input_dir != Vector2.ZERO:
 		facing = lerp_angle(facing, input_dir.angle(), 0.28)
 	position += vel
-	vel *= 0.90
+	vel *= air_drag()
 	var pre_clamp := position
 	position = _clamp_play(position)
 	# hybrid play-bounds wall: flare the edge we bumped (0 top, 1 bottom, 2 left,
@@ -646,6 +804,30 @@ func _draw() -> void:
 	# translucent 3D bubble shield (brighter the fuller the shield is)
 	var shield_pulse := float(shield_hp) / float(maxi(1, shield_max)) * 0.6
 	Fx3d.bubble(self, off, 46.0, hue, sat, val, t * 0.4, shield_pulse)
+	# #14: last-life adrenaline aura — pulsing red-orange ring around the hull
+	if adrenaline_aura_on():
+		var ac: Color = Game.ADRENALINE_COLOR
+		var ap := 0.55 + 0.35 * sin(t * 7.0)
+		ac.a = 0.55 * ap + 0.2
+		draw_arc(off, 40.0 + 3.0 * sin(t * 5.0), 0.0, TAU, 32, ac, 2.5)
+		var ag := ac
+		ag.a = 0.30 * ap
+		draw_arc(off, 46.0 + 2.0 * sin(t * 5.0 + 1.2), 0.0, TAU, 32, ag, 5.0)
+	# #21: support powerups — static field ring + orbiting drone
+	if game != null and game.has_method("field_active") and game.field_active():
+		var fc: Color = Game.FIELD_COLOR
+		var fp := 0.6 + 0.4 * sin(t * 9.0)
+		fc.a = 0.35 + 0.25 * fp
+		draw_arc(off, Game.FIELD_RADIUS, 0.0, TAU, 48, fc, 2.5)
+		var fi := fc
+		fi.a = 0.16 + 0.10 * fp
+		draw_arc(off, Game.FIELD_RADIUS - 10.0, 0.0, TAU, 40, fi, 1.5)
+	if game != null and game.has_method("drone_active") and game.drone_active():
+		var dc: Color = Game.ORBITAL_DRONE_COLOR
+		var dp: Vector2 = game.orbital_drone_pos() - position
+		draw_circle(dp, 9.0 + 1.5 * sin(t * 8.0), Color(dc.r, dc.g, dc.b, 0.25))
+		draw_arc(dp, 7.0, 0.0, TAU, 16, dc, 2.0)
+		draw_circle(dp, 3.0, Color(1.0, 1.0, 1.0, 0.9))
 	# G3.2: the ship body is a real 3-D proxy now; the 2-D Sierpinski draw is
 	# retired (ghosts/bubble/shield/cockpit stay 2-D until G3.3).
 	var has3d: bool = game != null and game.world3d != null and game.world3d.has_entity(self)
@@ -676,12 +858,23 @@ func _draw() -> void:
 	var eng_r := 4.0 + 2.0 * sin(t * 20.0)
 	if boosting:
 		eng_r = 9.0 + 4.0 * sin(t * 34.0)
-	var eng := col
+	# #35: the engine glow and hover plume follow the active region tint.
+	var engc := plume_tint.lerp(col, 0.35)
+	var eng := engc
 	eng.a = 0.5 + 0.25 * sin(t * 20.0)
-	var engw := col
+	var engw := engc
 	engw.a = 0.2
 	draw_circle(tail_c, eng_r * 1.8, engw)
 	draw_circle(tail_c, eng_r, eng)
+	if thrusting:
+		# hover plume: a soft streak jetting backwards from the tail
+		var pl := plume_tint
+		pl.a = 0.55 + 0.25 * sin(t * 24.0)
+		var plen := 20.0 + 6.0 * sin(t * 18.0)
+		draw_line(tail_c, tail_c - ndir * plen, pl, 5.0)
+		var pl2 := plume_tint
+		pl2.a = 0.22
+		draw_line(tail_c, tail_c - ndir * (plen + 16.0), pl2, 2.0)
 	# shield ring (N10: the absorb pulse brightens it + snaps an outward ripple)
 	if shield_hp > 0:
 		var scol := Color(0.0, (100.0 + shield_hp * 40.0) / 255.0, 1.0)

@@ -29,6 +29,22 @@ const COMP_THRESHOLD_DB := -12.0
 const COMP_RATIO := 3.0
 const COMP_RELEASE_MS := 250.0
 const SFX_HIGHPASS_HZ := 30.0
+# ROADMAP #34: sidechain duck under boss stingers. The Sfx bus dips for a
+# short window when a boss entrance/phase stinger lands, then releases back to
+# its slider base. Constants + pure math live here; main owns the timer.
+const SFX_DUCK_DB := -5.0
+const SFX_DUCK_TIME := 1.4
+const SFX_DUCK_MIN_DB := -18.0
+
+static func sfx_duck_curve(duck_left: float, dur: float, depth_db: float) -> float:
+	if duck_left <= 0.0 or dur <= 0.0 or depth_db >= 0.0:
+		return 0.0
+	var d := maxf(depth_db, SFX_DUCK_MIN_DB)
+	var k := clampf(duck_left / dur, 0.0, 1.0)
+	return d * k
+
+static func sfx_bus_db(base_db: float, duck_left: float, dur: float, depth_db: float) -> float:
+	return base_db + sfx_duck_curve(duck_left, dur, depth_db)
 
 # Music EQ10 carve (band property names verified against the 4.7 API).
 const MUSIC_EQ := {

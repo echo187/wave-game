@@ -71,7 +71,7 @@ func _phase1_main() -> void:
 	check_true("N5: Sfx.ship_death() builds a stream", stream != null)
 	var sfxmap: Dictionary = main.get("sfx")
 	check_true("N5: main sfx dict holds ship_death", sfxmap.has("ship_death"))
-	check("N5: sfx player count now 21", sfxmap.size(), 21)  # +powshot 2026-12-14 (same pin bump as _test_sfxvar/_test_audio)
+	check("N5: sfx player count now 24", sfxmap.size(), 24)  # 21 + #31 ui_hover/ui_click + #36 hole_infall (same pin bump as _test_sfxvar/_test_audio)
 
 func _phase2_w3d() -> void:
 	w3d = main.world3d

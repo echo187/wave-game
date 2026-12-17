@@ -10,9 +10,36 @@ var tier := 0
 const TIER_MULT := [1, 2, 3, 5]
 const TIER_NAME := ["", "UNCOMMON", "RARE", "EPIC"]
 const TIER_COL := [Color.WHITE, Color(0.4, 1.0, 0.55), Color(0.72, 0.45, 1.0), Color(1.0, 0.82, 0.25)]
+# #21: tier visual variants — each rarity gets its own silhouette language:
+# rings around the drop, orbiting pips, radial rays (epic crown) and a small
+# 3-D scale step. Pure presentation helpers so the HUD/2-D/3-D paths agree.
+const TIER_RINGS := [0, 1, 2, 3]
+const TIER_PIPS := [0, 1, 2, 4]
+const TIER_RAYS := [0, 0, 4, 8]
+const TIER_SCALE := [1.0, 1.06, 1.12, 1.20]
 
 func mult() -> int:
 	return TIER_MULT[clampi(tier, 0, 3)]
+
+func tier_index() -> int:
+	return clampi(tier, 0, 3)
+
+func tier_rings() -> int:
+	return TIER_RINGS[tier_index()]
+
+func tier_pips() -> int:
+	return TIER_PIPS[tier_index()]
+
+func tier_rays() -> int:
+	return TIER_RAYS[tier_index()]
+
+func tier_scale() -> float:
+	return TIER_SCALE[tier_index()]
+
+func tier_visual_spec() -> Dictionary:
+	var i := tier_index()
+	return {"rings": TIER_RINGS[i], "pips": TIER_PIPS[i], "rays": TIER_RAYS[i],
+			"scale": TIER_SCALE[i], "col": TIER_COL[i]}
 var game  # G3.3b: back-ref to main, set at spawn; used to register the 3-D proxy
 
 # unit cube verts for the stamina drop (Fx3d.poly derives faces/edges itself)
@@ -51,13 +78,19 @@ func entity_visual() -> Dictionary:
 		"pow":
 			# energetic double tumble — a spike ball begging to detonate
 			b = Basis(Vector3.UP, t * 0.85) * Basis(Vector3.RIGHT, t * 1.15)
+		"drone":
+			# #21: fast little satellite tumble
+			b = Basis(Vector3.UP, t * 1.7) * Basis(Vector3.RIGHT, t * 0.35)
+		"field":
+			# #21: slow steady aura tumble
+			b = Basis(Vector3.UP, t * 0.22) * Basis(Vector3.FORWARD, t * 0.5)
 		_:
 			pass
 	var vc := _color()
 	if tier > 0:
 		# B1: tier tints the 3-D solid toward its rarity colour
-		vc = vc.lerp(TIER_COL[tier], 0.45)
-	return {"basis": b, "col": vc,
+		vc = vc.lerp(TIER_COL[tier_index()], 0.45)
+	return {"basis": b, "col": vc, "scale": tier_scale(),
 			"off": Vector3(0.0, sin(t) * 5.0, 0.0),  # px
 			# P5: powerups hover a touch higher than fuel cells - the pickup
 			# hierarchy reads vertically (shard < fuel < powerup).
@@ -97,6 +130,12 @@ func _color() -> Color:
 			return Color(1.0, 0.8, 0.12)   # comic-book yellow
 		"hole":
 			return Color(0.55, 0.3, 1.0)   # singularity violet
+		"core":
+			return Color(0.35, 1.0, 0.85)   # #13 mod core teal
+		"drone":
+			return Game.ORBITAL_DRONE_COLOR   # #21 orbital drone cyan
+		"field":
+			return Game.FIELD_COLOR           # #21 static field lime
 	return Color.WHITE
 
 func _label() -> String:
@@ -123,6 +162,12 @@ func _label() -> String:
 			return "*"   # wordless (user ask): the spinning gold star is the tell
 		"hole":
 			return "O"   # the void itself; blackhole.gd does the rest
+		"core":
+			return "M"   # #13 mod core
+		"drone":
+			return "D"   # #21 orbital drone
+		"field":
+			return "F"   # #21 static field
 	return "?"
 
 func _draw() -> void:
@@ -131,15 +176,30 @@ func _draw() -> void:
 	var cc := Vector2(0.0, off)
 	# B1: tier ring — drawn in BOTH render paths so upgraded drops always read
 	# as upgraded, even when the 3-D proxy owns the solid
+	# #21: each tier now has its own silhouette — stacked rings, orbiting pips,
+	# epic rays — so rarities read apart at a glance, not only by colour.
 	if tier > 0:
-		var tc: Color = TIER_COL[tier]
+		var ti := tier_index()
+		var tc: Color = TIER_COL[ti]
 		var pulse := 0.55 + 0.45 * sin(timer * 3.0)
-		var ring: Color = tc
-		ring.a = 0.75 * pulse
-		draw_arc(Vector2.ZERO, 24.0 + float(tier) * 2.0, 0.0, TAU, 36, ring, 2.0)
+		var base_r := 24.0 + float(ti) * 2.0
+		for ri in tier_rings():
+			var ring: Color = tc
+			ring.a = (0.75 - 0.14 * float(ri)) * pulse
+			draw_arc(Vector2.ZERO, base_r + float(ri) * 5.0, 0.0, TAU, 36, ring, 2.0 + 0.4 * float(ri))
 		var glow: Color = tc
 		glow.a = 0.12 * pulse
-		draw_circle(Vector2.ZERO, 26.0 + float(tier) * 2.0, glow)
+		draw_circle(Vector2.ZERO, base_r + 2.0, glow)
+		var pips := tier_pips()
+		for pi in pips:
+			var pa := timer * (1.4 + 0.3 * float(ti)) + TAU * float(pi) / float(pips)
+			var ppos := Vector2.from_angle(pa) * (base_r + 3.0)
+			draw_circle(ppos, 2.0 + 0.4 * float(ti), tc)
+		var rays := tier_rays()
+		for ry in rays:
+			var ra := TAU * float(ry) / float(rays) - timer * 0.6
+			var rdir := Vector2.from_angle(ra)
+			draw_line(rdir * (base_r + 6.0), rdir * (base_r + 13.0), tc, 2.0)
 	# G3.3b: the 3-D proxy owns the solid; 2-D keeps only the type label
 	if game != null and game.world3d != null and game.world3d.has_entity(self):
 		var lc := Color.WHITE
@@ -187,6 +247,12 @@ func _draw() -> void:
 		"pow":
 			# stellated spike ball, spinning hot — the burst waiting to happen
 			Fx3d.stellated(self, cc, 8.0, t * 0.85, t * 1.15, t * 0.5, c, 1.7, 0.6, 0.0)
+		"drone":
+			# #21: compact satellite gem
+			Fx3d.ico(self, cc, 10.5, t * 1.5, t * 0.9, 0.0, c, 1.6, 0.55, 0.0)
+		"field":
+			# #21: low pulsing spike lattice
+			Fx3d.stellated(self, cc, 7.5, t * 0.6, t * 0.4, t * 0.2, c, 1.6, 0.6, 0.0)
 		_:
 			Fx3d.octa(self, cc, 12.0, t * 0.6, t * 0.9, 0.0, c, 1.6, 0.5, 0.0)
 	# small label under the glyph
