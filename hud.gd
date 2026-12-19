@@ -649,6 +649,13 @@ var _hangar_bg: Texture2D = null
 var _hangar_bg_tried := false
 
 func _draw_hangar_bg() -> void:
+	# Slice C: the title hangar shows the 3-D diorama instead of the bay art
+	# (main parks it at z -90 behind this layer); a mid-run pause keeps the nebula
+	# because the paused game is the backdrop there.
+	if game.state == "hangar" and game.hangar_from_title:
+		draw_rect(Rect2(0, 0, float(Game.WIDTH), Game.HEIGHT), Color(0.0, 0.0, 0.04, 0.12))
+		_draw_diorama_caption()
+		return
 	# procedurally generated backdrop (tools/make_hangar_bg.py -> assets/nebulae/hangar.png);
 	# loaded lazily so a missing file can never break the menu
 	if not _hangar_bg_tried:
@@ -662,6 +669,34 @@ func _draw_hangar_bg() -> void:
 		draw_rect(Rect2(0, 0, float(Game.WIDTH), Game.HEIGHT), Color(0.01, 0.02, 0.06))
 	# gentle dim so menu text stays readable
 	draw_rect(Rect2(0, 0, float(Game.WIDTH), Game.HEIGHT), Color(0.0, 0.0, 0.04, 0.35))
+
+func _draw_diorama_caption() -> void:
+	# Slice C: equipped hull + pilot card in the right column, beside the diorama
+	var f := ThemeDB.fallback_font
+	var x := float(Game.WIDTH) - 330.0
+	var y := 250.0
+	var dim := Color(0.55, 0.62, 0.8)
+	var cyan := Color(0.2, 0.9, 1.0)
+	var white := Color(0.92, 0.95, 1.0)
+	draw_string(f, Vector2(x, y), "//  EQUIPPED", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, dim)
+	y += 34.0
+	var hull: Dictionary = Game.HULL_TRAITS_DEFAULT
+	for h in Game.SHIP_HULLS:
+		if str(h.get("id")) == Meta.ship_hull:
+			hull = h
+			break
+	draw_string(f, Vector2(x, y), "HULL   " + str(hull.get("name", "LATTICE")), HORIZONTAL_ALIGNMENT_LEFT, -1, 20, cyan)
+	y += 20.0
+	draw_string(f, Vector2(x, y), str(hull.get("desc", "")), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, white)
+	y += 40.0
+	var pilot: Dictionary = {}
+	for p in Game.PILOTS:
+		if str(p.get("id")) == Meta.ship_pilot:
+			pilot = p
+			break
+	draw_string(f, Vector2(x, y), "PILOT  " + str(pilot.get("name", "ACE")), HORIZONTAL_ALIGNMENT_LEFT, -1, 20, cyan)
+	y += 20.0
+	draw_string(f, Vector2(x, y), str(pilot.get("desc", "")), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, white)
 
 var _title_bg: Texture2D = null
 var _title_bg_tried := false

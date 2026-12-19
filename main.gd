@@ -505,6 +505,12 @@ var bt_vp: SubViewport
 var bt_quad: TextureRect
 var bt_mat: ShaderMaterial
 var bg: Background          # deep-space backdrop (region crossfades, ROADMAP item 5)
+# Slice C: hangar diorama - 3-D hull showcase parked behind the hangar menu
+# (title hangar only; main parks it at z -90, above bg3d_rect, under world+HUD)
+var diorama_vp: SubViewport = null
+var diorama_rect: TextureRect = null
+var diorama: Node3D = null
+var _diorama_hull := ""
 var atmo: Atmosphere        # foreground veils + boost warp streaks (G1 items 3+4)
 
 func _ready() -> void:
@@ -835,6 +841,10 @@ func apply_display() -> void:
 		bg3d_vp.size = ws
 	if bg3d_rect:
 		bg3d_rect.size = Vector2(ws)
+	if diorama_vp:
+		diorama_vp.size = ws
+	if diorama_rect:
+		diorama_rect.size = Vector2(ws)
 	if cam:
 		cam.zoom = Vector2(s, s)
 		cam_zoom_base = s
@@ -5124,11 +5134,50 @@ func _draw() -> void:
 		c.a = flash_a
 		draw_rect(Rect2(0.0, 0.0, ws.x, ws.y), c)
 
+# --- hangar diorama (slice C) -------------------------------------------------
+# The showcase SubViewport is created lazily on first title-hangar open so a
+# session that never visits the hangar pays nothing. Visibility and the hull
+# pick are re-checked each frame: cheap compares, no state hooks to miss.
+func _diorama_tick() -> void:
+	var show := state == "hangar" and hangar_from_title
+	if show and diorama_vp == null:
+		_make_diorama()
+	if diorama_vp == null:
+		return
+	diorama_rect.visible = show
+	diorama_vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS if show else SubViewport.UPDATE_DISABLED
+	if not show:
+		return
+	if _diorama_hull != Meta.ship_hull:
+		_diorama_hull = Meta.ship_hull
+		diorama.rebuild(_diorama_hull)
+
+func _make_diorama() -> void:
+	diorama_vp = SubViewport.new()
+	diorama_vp.size = Vector2i(Game.WIDTH, Game.HEIGHT)
+	add_child(diorama_vp)
+	diorama = Node3D.new()
+	diorama.set_script(load("res://hangar_diorama.gd"))
+	diorama_vp.add_child(diorama)
+	diorama_rect = TextureRect.new()
+	diorama_rect.texture = diorama_vp.get_texture()
+	diorama_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	diorama_rect.stretch_mode = TextureRect.STRETCH_SCALE
+	diorama_rect.size = Vector2(Game.WIDTH, Game.HEIGHT)
+	diorama_rect.position = Vector2.ZERO
+	diorama_rect.z_index = -90   # above bg3d_rect (-100), under world quad + HUD
+	diorama_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	diorama_rect.visible = false
+	add_child(diorama_rect)
+	_diorama_hull = Meta.ship_hull
+	diorama.rebuild(_diorama_hull)
+
 func _process(delta: float) -> void:
 	# window resized or fullscreen toggled: re-fit world viewport + HUD (cheap compare)
 	var ws := DisplayServer.window_get_size()
 	if ws != last_win_size:
 		apply_display()
+	_diorama_tick()
 	_update_duck(delta)
 	_update_sfx_duck(delta)
 	_update_music_heat(delta)
