@@ -14,3 +14,11 @@ remapped to 0.70..1.06). Multiplies entity palette albedo so hulls keep hue
 and gain surface variation without darkening. blue_metal_plate_rough_1k.jpg
 is used raw as the entity roughness map.
 Usage: world3d.gd `ent_skin` ("none" | "blue_metal_plate"), env ENT_SKIN.
+
+sacred_tile, titan_grid — NOT Poly Haven: baked in-house 2026-12-19 with
+Blender 5.3 (blender_assets/bake_floors.py, headless EMIT/NORMAL bakes from
+procedural node materials — original work, effectively CC0).
+  sacred_tile  dark slate slabs, 2x2 per map, glowing cyan voronoi crack network
+  titan_grid   weathered grey running-bond brick, 6 courses per map
+maps: diff / normal(OpenGL) / roughness, 1K JPG. Both tile seamlessly
+(wrap-diff checked in the bake log).
