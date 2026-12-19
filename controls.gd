@@ -56,6 +56,7 @@ const PAGE := [
 	["secondary",  "SECONDARY FIRE", "tap: volley · hold: charge shot (boss weapon)"],
 	["chrono",     "CHRONO",         "toggle bullet-time"],
 	["phase",      "PHASE SHIFT",    "spend a charge: phantom duplicates flank you, absorb fire AND shoot"],
+	["skill",      "PILOT SKILL",    "your pilot's signature move (ACE lance / BASTION surge / WRAITH dash) - 18s cooldown"],
 	["nuke",       "NUKE",           "detonate one stocked nuke: screen-wide wipe - every enemy explodes"],
 	["shield",     "DEFLECTOR",      "hold: project the front shield"],
 	["pause",      "PAUSE",          "open the pause menu"],
@@ -92,6 +93,10 @@ const DEFAULTS := {
 	# R6: phase shift activation (Q). Added like "secondary" — _load() starts
 	# from DEFAULTS, so existing keybinds.json files pick this up automatically.
 	"phase":      [{"kind": K_KEY, "code": KEY_Q}, {"kind": K_PAD, "code": JOY_BUTTON_X}],
+	# PILOT SKILL (2026-12-19): R on kb. Pad = R3 (right-stick press) - the
+	# trigger AXES are already fire (right) / shield (left) and every other
+	# digital button is claimed, so R3 is the last free one.
+	"skill":      [{"kind": K_KEY, "code": KEY_R}, {"kind": K_PAD, "code": JOY_BUTTON_RIGHT_STICK}],
 	# NUKE (2026-12-14): key-activated screen wipe (default N). Like "phase",
 	# added straight to DEFAULTS — _load() starts from DEFAULTS, so existing
 	# keybinds.json files pick this up automatically (no VER bump needed).

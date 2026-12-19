@@ -222,6 +222,8 @@ const PILOTS := [
 	{"id": "wraith", "name": "WRAITH", "desc": "Interceptor ace - fast and loose",
 		"traits": {"dmg_mult": 0.90, "speed_mult": 1.10, "shield_bonus": 0}},
 ]
+# PILOT SKILL (2026-12-19): cooldown between signature moves, in fixed frames (18 s).
+const PILOT_SKILL_CD_FRAMES := 1080
 const PILOT_DEFAULT := "ace"
 const PILOT_TRAITS_DEFAULT := {"dmg_mult": 1.0, "speed_mult": 1.0, "shield_bonus": 0}
 

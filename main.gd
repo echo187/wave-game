@@ -4663,6 +4663,96 @@ func spawn_fuel_drop(pos: Vector2, wid: String, count: int) -> void:
 # burst at its death stays the big payout). Never touches essence.
 const FUEL_KILL_CHANCE := 0.05
 
+# --- PILOT SKILLS (2026-12-19) -------------------------------------------------
+# Each pilot's signature move on the skill key (default R), one cast per
+# Game.PILOT_SKILL_CD_FRAMES. All three are INSTANT effects by design (the
+# trigger is the beat; the cooldown is the balance) - no lingering zones.
+func _use_pilot_skill() -> void:
+	if state != "game" or player == null or not player.skill_ready():
+		return
+	player.skill_cd = Game.PILOT_SKILL_CD_FRAMES
+	match player.pilot:
+		"bastion":
+			_skill_aegis_surge()
+		"wraith":
+			_skill_phase_dash()
+		_:
+			_skill_focus_lance()   # ace - and any unknown id - keeps the house move
+
+# ACE - FOCUS LANCE: one heavy piercing bolt down the facing. Charge-class
+# projectile (pierces), no fuel cost - the cooldown IS the cost.
+func _skill_focus_lance() -> void:
+	var a: float = player.facing
+	var nose: Vector2 = player.position + Vector2.from_angle(a) * 26.0
+	var b := Projectile.new()
+	b.position = nose
+	b.type = "charge"
+	b.game = self   # G3.3b: 3-D proxy registration back-ref
+	b.lift_px = player.air_h
+	b.vel = Vector2.from_angle(a) * 30.0
+	b.dmg = int(ceil((20.0 + player.level * 2.0) * player.damage_mult * player.dmg_mult()))
+	b.life = 90
+	add_world(b)
+	bullets.append(b)
+	var ac := Color(1.0, 0.9, 0.55)
+	spawn_sparks_dir(nose, ac, 6, Vector2.from_angle(a))
+	spawn_ring(nose, ac, 12.0)
+	play_sound("charge_shot")
+	show_toast("FOCUS LANCE  [%s]" % Controls.key_label("skill"), ac, 1.2)
+	add_shake(5.0)
+
+# BASTION - AEGIS SURGE: holds the line - vaporises hostile fire within 170px
+# and banks 2 shield pips (overflow spills into overshield when full).
+func _skill_aegis_surge() -> void:
+	var bc := Color(0.35, 0.65, 1.0)
+	var wiped := 0
+	for eb in enemy_bullets.duplicate():
+		if is_instance_valid(eb) and eb.position.distance_to(player.position) <= 170.0:
+			spawn_sparks(eb.position, bc, 2)
+			eb.queue_free()
+			enemy_bullets.erase(eb)
+			wiped += 1
+	if player.shield_hp >= player.shield_max:
+		player.overshield = mini(player.overshield_max, player.overshield + 2)
+	else:
+		player.shield_hp = mini(player.shield_max, player.shield_hp + 2)
+	spawn_ring(player.position, bc, 18.0)
+	play_sound("level_up")
+	show_toast("AEGIS SURGE  [%s]  %d SHOTS WIPED" % [Controls.key_label("skill"), wiped], bc, 1.4)
+
+# WRAITH - PHASE DASH: 210px blink along the move input (facing when idle),
+# 36 frames of invulnerability, hostile shots vaporised along the path.
+func _skill_phase_dash() -> void:
+	var dir := Vector2.ZERO
+	if Controls.pressed("move_left"):
+		dir.x -= 1.0
+	if Controls.pressed("move_right"):
+		dir.x += 1.0
+	if Controls.pressed("move_up"):
+		dir.y -= 1.0
+	if Controls.pressed("move_down"):
+		dir.y += 1.0
+	if dir == Vector2.ZERO:
+		dir = Vector2.from_angle(player.facing)
+	dir = dir.normalized()
+	var from: Vector2 = player.position
+	player.position += dir * 210.0
+	player.position.x = clampf(player.position.x, 24.0, float(Game.WIDTH) - 24.0)
+	player.position.y = clampf(player.position.y, 24.0, float(Game.HEIGHT) - 24.0)
+	player.invuln = maxi(player.invuln, 36)
+	var vc := Color(0.75, 0.45, 1.0)
+	for i in 9:   # sweep the traveled path and pop anything hostile in the wake
+		var p: Vector2 = from.lerp(player.position, float(i) / 8.0)
+		for eb in enemy_bullets.duplicate():
+			if is_instance_valid(eb) and eb.position.distance_to(p) <= 70.0:
+				spawn_sparks(eb.position, vc, 2)
+				eb.queue_free()
+				enemy_bullets.erase(eb)
+	spawn_sparks(player.position, vc, 10)
+	play_sound("powshot")
+	show_toast("PHASE DASH  [%s]" % Controls.key_label("skill"), vc, 1.2)
+	add_shake(4.0)
+
 # SIGIL (2026-12-19): a dead boss leaves its sigil as a physical relic at the
 # kill site. It hovers (no drift/expiry in powerup.update), reaches with the
 # magnet, and is banked by the warp vacuum + end sweep through _grant_powerup.
@@ -5072,6 +5162,10 @@ func _process(delta: float) -> void:
 	#     (chrono_boost). ---
 	chrono_active = false
 	if state == "game" and player:
+		# PILOT SKILL (2026-12-19): the skill key fires the equipped pilot's
+		# signature move - one cast per Game.PILOT_SKILL_CD_FRAMES.
+		if Controls.just_pressed("skill") and player.skill_ready():
+			_use_pilot_skill()
 		# #24: NO CHRONO challenge rule locks bullet-time off
 		if Game.challenge_active("no_chrono"):
 			chrono_on = false

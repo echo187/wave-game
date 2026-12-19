@@ -11,6 +11,7 @@ var spin_phase := 0.0
 # 3-D proxy mesh bakes at registration (world3d._ship_mesh reads this).
 var hull := "sierpinski"
 var pilot := "ace"           # CHAR1: pilot trait carrier (set from Meta at run start)
+var skill_cd := 0            # PILOT SKILL: cooldown frames, ticks down in update()
 # --- AEGIS: the small always-on shield (pips, slow trickle recharge) ---
 var shield_hp := 3
 var shield_max := 3
@@ -474,6 +475,10 @@ func pilot_speed_mult() -> float:
 func pilot_shield_bonus() -> int:
 	return int(round(Game.pilot_trait(pilot, "shield_bonus", 0.0)))
 
+# PILOT SKILL: the signature move is off cooldown?
+func skill_ready() -> bool:
+	return skill_cd <= 0
+
 func hull_thrust_drain_mult() -> float:
 	return clampf(Game.hull_trait(hull, "thrust_drain_mult", 1.0), 0.2, 3.0)
 
@@ -582,6 +587,8 @@ func update() -> void:
 	var boosted := false   # B5: did this step burn stamina? (idle-counter gate)
 	if invuln > 0:
 		invuln -= 1
+	if skill_cd > 0:            # PILOT SKILL: fixed-step countdown
+		skill_cd -= 1
 	if invincible > 0:
 		invincible -= 1
 	if phase_timer > 0.0:
