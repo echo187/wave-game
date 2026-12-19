@@ -12,6 +12,20 @@ var fallen_bosses: Array = []  # N2: roster indices (0..7) of bosses killed THIS
 							   # (persisted in the autosave; cleared on start_game)
 var fallen_feed := 0.0   # N2 v2: essence fed toward a forced fallen-champion visit
 var hull_swaps := 0      # N9 v2: mid-run hull swaps this run (stats/tests)
+# Daily seed run + local ghost replay (2026-12-17).
+var daily_mode := false
+var daily_key := ""
+var daily_seed := 0
+var daily_sim_tick := 0
+var daily_play_ticks := 0
+var daily_rec_frames: Array = []
+var daily_saved := true
+var daily_ghost_frames: Array = []
+var daily_ghost_hull := "sierpinski"
+var daily_ghost_score := 0
+var daily_ghost_on := false
+var daily_menu_key := ""
+var daily_menu_best := -1   # ghost score for daily_menu_key, -1 = no ghost
 var duo_count := 0  # duos fought so far - the FIRST duo is escort-free
 var next_boss_score := 1400  # synced with Game.BOSS_FIRST
 var next_boss_from := 0      # B13: score the current boss window STARTED at
@@ -84,6 +98,7 @@ var setpiece_spawned := {}        # kind -> count (test seam)
 # B12: the director/music MIX brains live in spawn_director.gd / music_director.gd
 # (decisions + tuning constants); this file keeps all the state and the tick.
 const SpawnDirector := preload("res://spawn_director.gd")
+const DailyRun := preload("res://daily_run.gd")
 const MusicDirector := preload("res://music_director.gd")
 var spawn_dir: SpawnDirector
 var music_dir: MusicDirector
@@ -543,6 +558,7 @@ func _ready() -> void:
 	music_movement = 0
 	music_player.play()
 	_apply_volumes()   # B2: push saved slider values onto the buses (setup done above)
+	_refresh_daily_menu()
 	_setup_world3d.call_deferred()
 	var defs := {
 		"shoot": Sfx.shoot(),
@@ -1903,6 +1919,8 @@ func _game_over(play_crash: bool) -> void:
 	if score_hist.is_empty() or int(score_hist[score_hist.size() - 1]) != score:
 		_note_run_sample()
 	Rec.run_end()   # B8: run tally + persistence (give-up counts as a finished run)
+	if daily_mode:
+		_commit_daily_ghost()
 	Meta.save_autosave(self)  # safety net: keep the last state recoverable
 	# R3: the run autosaves just above, so refresh the derived high score from
 	# the save slots + autosave; beating the previous saved best flags the record.
@@ -2264,7 +2282,7 @@ func _dispatch_acts(acts: Array, pressed: bool, released: bool) -> void:
 				menu_mode = "main"
 				confirm_opt = ""
 			elif acts.has("retry"):
-				start_game()  # instant retry, skip the hangar
+				_retry_run()  # instant retry, skip the hangar
 		return
 	if state == "continue":
 		if pressed:
@@ -2524,7 +2542,7 @@ func _apply_loadout_stats() -> void:
 # Title-screen options: entering a run + global settings. The hangar (ship
 # systems) is reached via the HANGAR entry, not mixed in here.
 func title_options() -> Array:
-	return ["new_game", "load", "hangar", "record", "hints", "difficulty", "mode", "overclock", "challenge", "settings"]
+	return ["new_game", "daily", "load", "hangar", "record", "hints", "difficulty", "mode", "overclock", "challenge", "settings"]
 
 # Hangar options: ship-side management only. Mid-run (state "hangar") you can
 # also resume + save the live run; EQUIPMENT only exists while a run is live
@@ -2645,6 +2663,14 @@ func _select_option(opt: String) -> void:
 				start_game()
 			else:
 				confirm_opt = "new_game"
+				play_sound("pickup")
+		"daily":
+			if confirm_opt == "daily":
+				confirm_opt = ""
+				play_sound("buy")
+				start_daily_run()
+			else:
+				confirm_opt = "daily"
 				play_sound("pickup")
 		"load":
 			confirm_opt = ""
@@ -2949,7 +2975,7 @@ func _menu_act(act: String) -> void:
 			confirm_opt = ""
 			play_sound("pickup")
 		"retry":
-			start_game()
+			_retry_run()
 		"continue":
 			_do_continue()
 		"giveup":
@@ -3290,7 +3316,90 @@ func _setup_world3d() -> void:
 	# this point _ready's apply_display() ran before bg3d_vp existed
 	apply_display()
 
-func start_game() -> void:
+func start_daily_run(key_override: String = "") -> void:
+	start_game(true, key_override)
+
+func _retry_run() -> void:
+	if daily_mode and daily_key != "":
+		start_daily_run(daily_key)
+	else:
+		start_game()
+
+func _refresh_daily_menu() -> void:
+	daily_menu_key = DailyRun.today_key()
+	var g: Dictionary = DailyRun.ghost_for(daily_menu_key)
+	daily_menu_best = int(g.get("score", 0)) if not g.is_empty() else -1
+
+func daily_date() -> String:
+	return DailyRun.format_key(daily_key)
+
+func daily_menu_desc() -> String:
+	if daily_menu_key == "":
+		_refresh_daily_menu()
+	if daily_menu_best >= 0:
+		return "seed %s  \u00b7  ghost best %d" % [DailyRun.format_key(daily_menu_key), daily_menu_best]
+	return "seed %s  \u00b7  no ghost yet" % DailyRun.format_key(daily_menu_key)
+
+func _commit_daily_ghost() -> bool:
+	if not daily_mode or daily_saved:
+		return false
+	daily_saved = true
+	daily_ghost_on = false
+	if world3d != null:
+		world3d.set_ghost("", Vector2.ZERO, 0.0, false)
+	if daily_rec_frames.size() < 2:
+		return false
+	var hnow: String = player.hull if player != null else Meta.ship_hull
+	var lvl: int = maxi(level, int(Rec.run.get("level_peak", 0)))
+	var ok: bool = DailyRun.record_ghost(daily_key, score, lvl, run_seconds, hnow, daily_seed, daily_rec_frames)
+	if ok:
+		_refresh_daily_menu()
+		show_toast("DAILY GHOST SAVED - %d" % score, Color(0.55, 0.85, 1.0), 2.4)
+	return ok
+
+func _daily_after_step() -> void:
+	if not daily_mode:
+		return
+	if state != "game" or player == null:
+		if daily_ghost_on and world3d != null:
+			world3d.set_ghost("", Vector2.ZERO, 0.0, false)
+		return
+	daily_play_ticks += 1
+	if daily_play_ticks % DailyRun.GHOST_EVERY == 0 and daily_rec_frames.size() < DailyRun.GHOST_MAX_SAMPLES:
+		daily_rec_frames.append([snappedf(player.position.x, 0.1), snappedf(player.position.y, 0.1), snappedf(player.facing, 0.001)])
+	if daily_ghost_on and world3d != null:
+		var s: Array = DailyRun.sample_at(daily_ghost_frames, daily_play_ticks)
+		if s.is_empty():
+			world3d.set_ghost("", Vector2.ZERO, 0.0, false)
+		else:
+			world3d.set_ghost(daily_ghost_hull, Vector2(float(s[0]), float(s[1])), float(s[2]), true)
+
+func start_game(daily := false, key_override := "") -> void:
+	if daily_mode and not daily_saved:
+		_commit_daily_ghost()
+	daily_mode = false
+	daily_key = ""
+	daily_seed = 0
+	daily_sim_tick = 0
+	daily_play_ticks = 0
+	daily_rec_frames = []
+	daily_saved = true
+	daily_ghost_frames = []
+	daily_ghost_hull = "sierpinski"
+	daily_ghost_score = 0
+	daily_ghost_on = false
+	if world3d != null:
+		world3d.set_ghost("", Vector2.ZERO, 0.0, false)
+	if daily:
+		daily_mode = true
+		daily_key = key_override if key_override != "" else DailyRun.today_key()
+		daily_seed = DailyRun.seed_for_key(daily_key)
+		daily_saved = false
+		var gbest: Dictionary = DailyRun.ghost_for(daily_key)
+		daily_ghost_frames = gbest.get("frames", [])
+		daily_ghost_hull = str(gbest.get("hull", "sierpinski"))
+		daily_ghost_score = int(gbest.get("score", 0))
+		daily_ghost_on = daily_ghost_frames.size() >= 2
 	state = "game"
 	# D2 F10: a title-opened hangar flag must not leak into the new run, or H
 	# mid-run reopens the title-style bay (no RESUME/SAVE, ESC leaves the run).
@@ -3433,6 +3542,10 @@ func start_game() -> void:
 		# R1: the bonus feeds both shields — the deflector gets double weight
 		player.proj_max = maxi(3, player.proj_max + sb * 2)
 		player.proj_hp = player.proj_max
+	if daily_mode and player != null:
+		daily_rec_frames = [[player.position.x, player.position.y, player.facing]]
+		var gtxt := ("  \u00b7  GHOST %d" % daily_ghost_score) if daily_ghost_on else "  \u00b7  NO GHOST YET"
+		show_toast("DAILY %s  \u00b7  SEED %d%s" % [daily_date(), daily_seed, gtxt], Color(0.55, 0.85, 1.0), 3.0)
 	play_sound("level_up")
 
 # #7 (2026-12-16): per-weapon muzzle FX. Reads Game.MUZZLE_FX[id] and spawns
@@ -5145,6 +5258,12 @@ func step_game() -> void:
 		tut_at = Time.get_ticks_msec()
 		play_sound("level_up")
 		return
+	# Daily runs reseed the simulation RNG every fixed step. Render-rate and
+	# cosmetic draws cannot shift the run, so the same seed + inputs replay
+	# the same fixed-step sim.
+	if daily_mode:
+		seed(DailyRun.step_seed(daily_seed, daily_sim_tick))
+		daily_sim_tick += 1
 	# P1: world3d's sim clock follows the fixed step (drive spin/drift off sim
 	# time, not wall time) while the 3-D floor mode is on.
 	if world3d != null and world3d.mode_3d:
@@ -5833,3 +5952,4 @@ func step_game() -> void:
 		if p.life <= 0:
 			p.queue_free()
 			particles.erase(p)
+	_daily_after_step()

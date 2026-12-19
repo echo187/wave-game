@@ -690,6 +690,7 @@ func _draw_title_screen() -> void:
 	var opts: Array = game.title_options()
 	var labels := {
 		"new_game": ["NEW GAME", "start a new run  -  keeps essence + upgrades"],
+		"daily": ["DAILY RUN", "seeded daily run  -  local ghost replay"],
 		"load": ["LOAD GAME", "restore a saved run"],
 		"hangar": ["HANGAR", "ship bay: equipment / weapons / upgrades"],
 		"record": ["RECORD", "achievements + lifetime service record"],
@@ -700,7 +701,7 @@ func _draw_title_screen() -> void:
 		"challenge": ["CHALLENGE RULES", "toggle optional run modifiers"],
 		"settings": ["SETTINGS", "graphics: bloom / nebulae / shake / particles / fps"],
 	}
-	_draw_option_rows(opts, labels, 200.0, 38.0, "main")   # #24: 10 rows incl. CHALLENGE RULES
+	_draw_option_rows(opts, labels, 190.0, 35.0, "main")   # 11 rows incl. DAILY RUN + CHALLENGE RULES
 	var c := Color(1.0, 1.0, 1.0)
 	c.a = pulse
 	_center(f, cx, 592.0, "%s/%s  select      %s  confirm" % [Controls.key_label("move_up"), Controls.key_label("move_down"), Controls.key_label("confirm")], 18, c)
@@ -737,6 +738,8 @@ func _draw_option_rows(opts: Array, labels: Dictionary, y0: float, row_h: float,
 			desc = ("ON" if Game.overclock else "OFF") + ("  \u00b7  hyper" if Game.mode == "hyper" else "  \u00b7  standard")
 			if Meta.overclock_tokens > 0:
 				desc += "  \u00b7  %d token%s next run" % [Meta.overclock_tokens, "" if Meta.overclock_tokens == 1 else "s"]
+		elif opt == "daily":
+			desc = game.daily_menu_desc()
 		elif opt == "challenge":
 			var cn: int = Game.challenge_count()
 			desc = "no rules active" if cn <= 0 else "%d active: %s" % [cn, Game.challenge_summary()]
@@ -1516,6 +1519,9 @@ func _draw_game() -> void:
 	_draw_run_track(f, w)   # B13: top-center "where am I in the run" timeline
 	_right(f, w - 16.0, 186.0, Game.mode_name() + ("  +OC" if Game.overclock else "") + (("  OC×%d" % Game.overclock_tokens) if Game.overclock_tokens > 0 else ""), 13, Game.mode_color())
 	_right(f, w - 16.0, 204.0, Game.diff_name(), 13, Game.diff_color())
+	if game.daily_mode:
+		var dtag := ("DAILY %s  \u00b7  GHOST %d" % [game.daily_date(), int(game.daily_ghost_score)]) if bool(game.daily_ghost_on) else ("DAILY %s  \u00b7  NO GHOST" % game.daily_date())
+		_right(f, w - 16.0, 222.0, dtag, 12, Color(0.55, 0.85, 1.0))
 	# --- left column: active effect chips under the score panel ---
 	var ey := 124.0
 	if p.invincible > 0:
@@ -1893,6 +1899,8 @@ func _draw_gameover() -> void:
 	t.a = 0.7 + 0.3 * sin(Time.get_ticks_msec() * 0.004)
 	_center(f, cx, 92.0, "S H I P   L O S T", 44, t)
 	var mode_tag := Game.mode_name() + (" +OC" if Game.overclock else "") + ((" OC×%d" % Game.overclock_tokens) if Game.overclock_tokens > 0 else "")
+	if game.daily_mode:
+		mode_tag += "  \u00b7  DAILY " + game.daily_date()
 	_center(f, cx, 166.0, "SCORE  %d   [%s \u00b7 %s]" % [game.score, Game.diff_name(), mode_tag], 24, Color.WHITE)
 	# #23: personal-best toast - slides in under the title, gold border, fades out
 	if game.pb_toast_t > 0.0 or new_record:

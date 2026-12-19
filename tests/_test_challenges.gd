@@ -332,7 +332,7 @@ func run_checks() -> void:
 	check("hud: menu dispatch challenge", hsrc.find("game.menu_mode == \"challenge\"") >= 0, true)
 	check("hud: hot rect list challenge", hsrc.find("{\"list\": \"challenge\", \"index\": i}") >= 0, true)
 	check("hud: title challenge label", hsrc.find("\"challenge\": [\"CHALLENGE RULES\"") >= 0, true)
-	check("hud: 10-row title layout", hsrc.find("_draw_option_rows(opts, labels, 200.0, 38.0, \"main\")") >= 0, true)
+	check("hud: 11-row title layout", hsrc.find("_draw_option_rows(opts, labels, 190.0, 35.0, \"main\")") >= 0, true)
 	check("hud: challenge desc active count", hsrc.find("Game.challenge_count()") >= 0, true)
 
 	print("CHALLENGE RULES FAILS: %d" % fails)

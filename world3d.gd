@@ -131,6 +131,49 @@ var _ion: Array = []         # N3 ion storm sheets: {mi, mat, base, ph, spd}
 # N2 v2 crown rig: entity node -> crown Node3D parented under its proxy
 var _crowns: Dictionary = {}
 var _crown_mat: StandardMaterial3D = null
+# Daily ghost replay (2026-12-17): one translucent ship proxy driven by main.
+var _ghost_mi: MeshInstance3D = null
+var _ghost_hull := ""
+# 3-D world detail pass (2026-12-17): multiplicative deck depth shade, drifting
+# air dust motes above the deck, and floor light pools that mirror the flash
+# lights onto the unshaded deck. All cosmetic; the 2-D sim is never touched.
+const DUST_N := 72
+var _deck_shade_mi: MeshInstance3D = null
+var _dust_mmi: MultiMeshInstance3D = null
+var _dust_mat: StandardMaterial3D = null
+var _dust_data: Array = []   # per-mote {base, s, ph, spd, amp}
+# Ground shadows (2026-12-17): soft dark shadows on the deck under the ship,
+# bosses and larger enemies. Each shadow is the top-down outline of the
+# entity's own proxy mesh under its live rotation (a convex polygon drawn with
+# a soft-edge shader), so it matches the shape it shadows AND turns with it.
+# Hop / hover height shrinks and lightens them. Floor mode only; purely visual.
+const SHADOW_BASE_ALPHA := 0.80
+const SHADOW_MIN_SCALE := 0.5
+const SHADOW_MIN_ALPHA := 0.15
+const SHADOW_FADE_H := 0.9       # world units of air height to reach min shape
+# 1.3x the hull outline: a rim shows around the hull base (and past the ship's
+# 2-D shield bubble) without the huge block a larger scale gave.
+const SHADOW_SIZE := 1.3
+# The deck shadow leans toward the camera by height * SHADOW_LEAN (light from
+# the far side) and drops by SHADOW_DROP * its own depth, so it peeks below
+# the hull (and the 2-D shield bubble) instead of hiding under it.
+const SHADOW_LEAN := 0.35
+const SHADOW_DROP := 0.24
+const SHADOW_Y := 0.015          # world height above the deck
+const SHADOW_MIN_PX := 48.0
+const SHADOW_FEATHER_IN := 0.045 # world units: soft edge inside the outline
+const SHADOW_FEATHER_OUT := 0.06 # world units: penumbra outside the outline
+const SHADOW_HULL_MAX := 32      # shader polygon point cap
+# Soft polygon shadow: ALPHA fades from 1 (inside) to 0 (outside) using the
+# signed distance to the convex hull edges passed in `pts` (world units,
+# relative to the quad centre; quad UV maps to (UV - 0.5) * quad_size).
+const SHADOW_SHADER_CODE := "shader_type spatial;\nrender_mode unshaded, cull_disabled, depth_draw_never, blend_mix;\nuniform float alpha = 0.8;\nuniform float quad_size = 1.0;\nuniform float feather_in = 0.045;\nuniform float feather_out = 0.06;\nuniform int count = 0;\nuniform vec2 pts[32];\nuniform vec2 poly_center = vec2(0.0);\n\nvoid fragment() {\n\tif (count < 3) {\n\t\tdiscard;\n\t}\n\tvec2 p = (UV - vec2(0.5)) * quad_size;\n\tfloat sd = -1e5;\n\tfor (int i = 0; i < 32; i++) {\n\t\tif (i >= count) {\n\t\t\tbreak;\n\t\t}\n\t\tint j = (i + 1) % count;\n\t\tvec2 a = pts[i];\n\t\tvec2 e = pts[j] - a;\n\t\tfloat el = length(e);\n\t\tif (el > 1e-6) {\n\t\t\tvec2 nr = vec2(e.y, -e.x) / el;\n\t\t\tif (dot(nr, a - poly_center) < 0.0) {\n\t\t\t\tnr = -nr;\n\t\t\t}\n\t\t\tsd = max(sd, dot(p - a, nr));\n\t\t}\n\t}\n\tfloat cov = 1.0 - smoothstep(-feather_in, feather_out, sd);\n\tALBEDO = vec3(0.0);\n\tALPHA = alpha * cov;\n}\n"
+const SHADOW_BIG_KINDS := ["ship", "boss", "aegis", "hydra", "titan",
+		"prism", "choir", "monolith", "merkaba"]
+const SHADOW_ENEMY_KINDS := ["bulwark", "dodeca", "halo", "mine", "chaser",
+		"spinner", "splitter", "bearer", "nova", "stella"]
+var _shadows: Dictionary = {}   # Node2D -> {mi, mat, mesh_id, verts, mid, quad}
+var _shadow_shader: Shader = null
 const TW_N := 48             # stars re-phased per frame (all 800 in ~0.3 s)
 
 func _ready() -> void:
@@ -314,6 +357,10 @@ func _apply(idx: int) -> void:
 			io.mat.emission = Color(ca2.r, ca2.g, ca2.b)
 	# N4: the deck wears this region's skin, tinted in its key
 	_apply_floor_theme(idx)
+	# 3-D world detail: air dust picks up the region's key colour
+	if _dust_mat != null:
+		var dc: Color = Background.REGIONS[idx]["col_b"]
+		_dust_mat.albedo_color = dc.lerp(Color.WHITE, 0.35)
 	if wireframe:
 		_apply_wire_cosmetics()
 
@@ -407,12 +454,27 @@ func _apply_wire_cosmetics() -> void:
 		for L in _flash_lights:
 			if is_instance_valid(L):
 				L.visible = false
+		for fp in _flash_pools:
+			if is_instance_valid(fp):
+				fp.visible = false
+		for sh in _shadows.values():
+			var smi = sh.get("mi")
+			if smi != null and is_instance_valid(smi):
+				smi.visible = false
+		if _dust_mmi != null:
+			_dust_mmi.visible = false
+		if _deck_shade_mi != null:
+			_deck_shade_mi.visible = false
 		if we != null and we.environment != null:
 			we.environment.glow_enabled = false
 		for cn in _crowns:
 			if is_instance_valid(_crowns[cn]):
 				(_crowns[cn] as Node3D).visible = false
 	else:
+		if _dust_mmi != null:
+			_dust_mmi.visible = true
+		if _deck_shade_mi != null:
+			_deck_shade_mi.visible = true
 		if we != null and we.environment != null:
 			we.environment.glow_enabled = true
 		for cn in _crowns:
@@ -564,6 +626,7 @@ func _process(delta: float) -> void:
 		if _p1_dome_mi != null:
 			_animate_sky(delta)
 		_animate_region_props(delta)
+		_animate_world_dust()
 	else:
 		# camera: drift + reactive lean + warp FOV kick + boss pull-in + pulse
 		cam.position = Vector3(sin(t * 0.05) * 7.0 + sway.x, cos(t * 0.041) * 5.0 + sway.y,
@@ -1259,6 +1322,7 @@ func _build_p1_sky() -> void:
 					"s": s, "ph": randf() * TAU, "spd": randf_range(1.5, 4.0)})
 	_build_sky_extras()
 	_build_region_props()
+	_build_world_dust()
 	# region crossfade drives the dome texture like the old billboards
 	if region_idx >= 0:
 		_apply(region_idx)
@@ -1457,6 +1521,80 @@ func _aurora_tex() -> ImageTexture:
 		img.set_pixel(1, y, Color(1, 1, 1, a))
 	return ImageTexture.create_from_image(img)
 
+# 3-D world detail (2026-12-17): slow additive dust motes drifting above the
+# deck. Pure scenery, deterministic in sim time; hidden in wireframe.
+func _build_world_dust() -> void:
+	if _dust_mmi != null:
+		return
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.instance_count = DUST_N
+	var qm := QuadMesh.new()
+	qm.size = Vector2.ONE
+	mm.mesh = qm
+	_dust_mmi = MultiMeshInstance3D.new()
+	_dust_mmi.name = "WorldDust"
+	_dust_mmi.multimesh = mm
+	_dust_mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_dust_mat = StandardMaterial3D.new()
+	_dust_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_dust_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_dust_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	_dust_mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+	_dust_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_dust_mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	_dust_mat.billboard_keep_scale = true
+	_dust_mat.albedo_texture = _disc_fade_tex()
+	_dust_mat.albedo_color = Color(0.55, 0.75, 1.0, 1.0)
+	_dust_mmi.material_override = _dust_mat
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 20261218
+	for i in DUST_N:
+		var base := Vector3(rng.randf_range(-8.0, 8.0), rng.randf_range(0.12, 1.6),
+				rng.randf_range(-4.4, 2.2))
+		var s := rng.randf_range(0.025, 0.075)
+		_dust_data.append({"base": base, "s": s, "ph": rng.randf() * TAU,
+				"spd": rng.randf_range(0.35, 1.1), "amp": rng.randf_range(0.15, 0.5)})
+		mm.set_instance_transform(i, Transform3D(Basis().scaled(Vector3.ONE * s), base))
+	add_child(_dust_mmi)
+	if region_idx >= 0:
+		var dc: Color = Background.REGIONS[region_idx]["col_b"]
+		_dust_mat.albedo_color = dc.lerp(Color.WHITE, 0.35)
+
+# Pure transform for one dust mote at sim time t_s (test seam).
+func dust_mote_xf(t_s: float, d: Dictionary) -> Transform3D:
+	var base: Vector3 = d["base"]
+	var ph: float = d["ph"]
+	var spd: float = d["spd"]
+	var amp: float = d["amp"]
+	var pos := base + Vector3(sin(t_s * spd + ph) * amp,
+			cos(t_s * spd * 0.7 + ph) * amp * 0.5,
+			sin(t_s * spd * 0.55 + ph * 1.7) * amp * 0.6)
+	var tw := 0.55 + 0.45 * sin(t_s * spd * 1.3 + ph * 2.0)
+	return Transform3D(Basis().scaled(Vector3.ONE * float(d["s"]) * tw), pos)
+
+func _animate_world_dust() -> void:
+	if _dust_mmi == null or not _dust_mmi.visible:
+		return
+	var mm: MultiMesh = _dust_mmi.multimesh
+	for i in _dust_data.size():
+		mm.set_instance_transform(i, dust_mote_xf(t, _dust_data[i]))
+
+# 3-D world detail: multiplicative depth shade over the deck - bright near the
+# camera (bottom of the view), darker and cooler toward the far cut edge.
+func _deck_shade_tex() -> ImageTexture:
+	var W := 4
+	var H := 64
+	var img := Image.create(W, H, false, Image.FORMAT_RGBA8)
+	var far := Color(0.40, 0.45, 0.58)
+	var near := Color(1.0, 1.0, 1.0)
+	for y in H:
+		var k := float(y) / float(H - 1)
+		var c := far.lerp(near, k * k)
+		for x in W:
+			img.set_pixel(x, y, Color(c.r, c.g, c.b, 1.0))
+	return ImageTexture.create_from_image(img)
+
 # --- Hybrid play-bounds wall (2026-12-13): faint static trapezoid line that
 # flares where the ship bumps the invisible clamp. Edge indices: 0=top,
 # 1=bottom, 2=left slant, 3=right slant. Children of _p1_rig, so coords are
@@ -1554,6 +1692,26 @@ func _build_p1_floor() -> void:
 	qmi.material_override = fm
 	qmi.position = Vector3(0.0, ycen, -0.01)
 	_p1_rig.add_child(qmi)
+	# 3-D world detail (2026-12-17): multiplicative depth shade over the deck.
+	# Drawn before the other transparent layers so glow, border and dust stay
+	# bright on top of it.
+	var sq := MeshInstance3D.new()
+	sq.name = "DeckShade"
+	var sqm := QuadMesh.new()
+	sqm.size = Vector2(w + 2.0 * FLOOR_WING_PX, h2)
+	sq.mesh = sqm
+	var sm := StandardMaterial3D.new()
+	sm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	sm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	sm.blend_mode = BaseMaterial3D.BLEND_MODE_MUL
+	sm.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+	sm.cull_mode = BaseMaterial3D.CULL_DISABLED
+	sm.albedo_texture = _deck_shade_tex()
+	sm.render_priority = -12
+	sq.material_override = sm
+	sq.position = Vector3(0.0, ycen, 1.0)
+	_p1_rig.add_child(sq)
+	_deck_shade_mi = sq
 	# 2026-12-13 #4: the additive 64-px grid layer is GONE (user ask) - the
 	# textured slab alone carries the deck. The old grid block (SurfaceTool
 	# LINES + additive material) was deleted here.
@@ -1714,11 +1872,14 @@ func _update_arena_rim() -> void:
 # ~0.1 units the energies are tiny - tuned for close-range pops).
 const FLASH_POOL := 6
 var _flash_lights: Array = []   # OmniLight3D, parallel to _flash_state
-var _flash_state: Array = []    # {t, life, peak, at: Vector2, zoff: float}
+var _flash_pools: Array = []    # MeshInstance3D floor light pools, parallel to lights
+var _flash_pool_mats: Array = []  # per-pool additive StandardMaterial3D
+var _flash_state: Array = []    # {t, life, peak, at: Vector2, zoff, rng: float}
 
 func _ensure_flash_pool() -> void:
 	if not _flash_lights.is_empty():
 		return
+	var disc := _disc_fade_tex()
 	for i in FLASH_POOL:
 		var L := OmniLight3D.new()
 		L.shadow_enabled = false
@@ -1726,7 +1887,28 @@ func _ensure_flash_pool() -> void:
 		L.light_energy = 0.0
 		add_child(L)
 		_flash_lights.append(L)
-		_flash_state.append({"t": 0.0, "life": 1.0, "peak": 0.0, "at": Vector2.ZERO, "zoff": 0.3})
+		# 3-D world detail: the deck is unshaded, so the omni light never lights
+		# it. A matching additive pool on the floor shows the light splashing down.
+		var qp := MeshInstance3D.new()
+		var qm := QuadMesh.new()
+		qm.size = Vector2.ONE
+		qp.mesh = qm
+		qp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var pm := StandardMaterial3D.new()
+		pm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		pm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		pm.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		pm.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+		pm.cull_mode = BaseMaterial3D.CULL_DISABLED
+		pm.albedo_texture = disc
+		pm.albedo_color = Color(0.0, 0.0, 0.0, 1.0)
+		qp.material_override = pm
+		qp.visible = false
+		add_child(qp)
+		_flash_pools.append(qp)
+		_flash_pool_mats.append(pm)
+		_flash_state.append({"t": 0.0, "life": 1.0, "peak": 0.0, "at": Vector2.ZERO,
+				"zoff": 0.3, "rng": 0.65})
 
 # One-shot flash at arena px `at`: `energy` peak, `life` seconds of decay,
 # `rng` = omni range in world units (small = intimate pop, big = boss-scale).
@@ -1749,7 +1931,7 @@ func flash_light(at: Vector2, col: Color, energy: float, life: float = 0.35, rng
 	# hold the light a little in front of the plane (toward the camera) so it
 	# never sits inside the solid it is lighting
 	_flash_state[idx] = {"t": life, "life": life, "peak": energy, "at": at,
-			"zoff": rng * 0.3 + 0.15}
+			"zoff": rng * 0.3 + 0.15, "rng": rng}
 	L.visible = true
 	L.light_energy = energy
 
@@ -1762,14 +1944,210 @@ func _sync_flash_lights(delta: float) -> void:
 			continue
 		st["t"] = float(st["t"]) - delta
 		var L: OmniLight3D = _flash_lights[i]
+		var pool: MeshInstance3D = _flash_pools[i]
 		if float(st["t"]) <= 0.0:
 			L.light_energy = 0.0
 			L.visible = false
+			pool.visible = false
 			continue
 		var k := float(st["t"]) / float(st["life"])
 		# quick pop, then a smooth decay (pow keeps it bright for most of the life)
-		L.light_energy = float(st["peak"]) * pow(k, 0.75)
+		var pop := pow(k, 0.75)
+		L.light_energy = float(st["peak"]) * pop
 		L.global_position = arena_to_world(st["at"]) + cam.basis * Vector3(0.0, 0.0, float(st["zoff"]))
+		if mode_3d and not wireframe:
+			var d := clampf(float(st["rng"]) * 2.0 + 0.2, 0.8, 4.5)
+			pool.global_position = arena_to_world(st["at"]) + Vector3(0.0, 0.02, 0.0)
+			pool.basis = Basis(Vector3.RIGHT, -PI / 2.0).scaled(Vector3.ONE * d)
+			var fc: Color = L.light_color
+			var e := clampf(float(st["peak"]) * 1.1, 0.06, 1.0) * pop
+			(_flash_pool_mats[i] as StandardMaterial3D).albedo_color = Color(fc.r * e, fc.g * e, fc.b * e, 1.0)
+			pool.visible = true
+		else:
+			pool.visible = false
+
+# Pure ground-shadow size + alpha for an entity's air height (world units).
+func shadow_shape(air_h_world: float) -> Vector2:
+	var k := clampf(air_h_world / SHADOW_FADE_H, 0.0, 1.0)
+	return Vector2(lerpf(1.0, SHADOW_MIN_SCALE, k), lerpf(SHADOW_BASE_ALPHA, SHADOW_MIN_ALPHA, k))
+
+func _shadow_ok(kind: String, px: float) -> bool:
+	if not mode_3d:
+		return false
+	if kind in SHADOW_BIG_KINDS:
+		return true
+	return kind in SHADOW_ENEMY_KINDS and px >= SHADOW_MIN_PX
+
+# Unique mesh vertices (proxy local space) used to build the shadow outline.
+func shadow_mesh_verts(mesh: Mesh) -> PackedVector3Array:
+	var out := PackedVector3Array()
+	if mesh == null:
+		return out
+	var seen := {}
+	for s in mesh.get_surface_count():
+		var arr: Array = mesh.surface_get_arrays(s)
+		var v: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+		var idx = arr[Mesh.ARRAY_INDEX]
+		if idx != null and idx.size() >= 3:
+			for j in idx:
+				if not seen.has(v[j]):
+					seen[v[j]] = true
+					out.append(v[j])
+		else:
+			for p in v:
+				if not seen.has(p):
+					seen[p] = true
+					out.append(p)
+	return out
+
+func _hull_cross(o: Vector2, a: Vector2, b: Vector2) -> float:
+	return (a - o).cross(b - o)
+
+# Pure shadow outline: convex hull of the mesh vertices under `xf` (the proxy
+# basis: live rotation * scale), flattened onto the deck (world XZ). `origin_y`
+# is the proxy centre height above the deck; each vertex leans toward the
+# camera (world -Z) by SHADOW_LEAN * height, so taller shapes cast a longer
+# shadow that peeks below the hull. Returns the hull in CCW order, capped to
+# SHADOW_HULL_MAX points for the shader; empty when it has no area.
+func shadow_hull(verts: PackedVector3Array, xf: Basis, origin_y: float = 0.0) -> PackedVector2Array:
+	var pts := PackedVector2Array()
+	for v in verts:
+		var w: Vector3 = xf * v
+		var h: float = maxf(0.0, origin_y + w.y)
+		pts.append(Vector2(w.x, w.z - SHADOW_LEAN * h))
+	var n := pts.size()
+	if n < 3:
+		return PackedVector2Array()
+	var arr := Array(pts)
+	arr.sort_custom(func(a: Vector2, b: Vector2) -> bool:
+		if absf(a.x - b.x) > 0.00001:
+			return a.x < b.x
+		return a.y < b.y)
+	var lower: Array = []
+	for i in n:
+		var p: Vector2 = arr[i]
+		while lower.size() >= 2 and _hull_cross(lower[lower.size() - 2], lower[lower.size() - 1], p) <= 0.0:
+			lower.pop_back()
+		lower.append(p)
+	var upper: Array = []
+	for i in range(n - 1, -1, -1):
+		var p: Vector2 = arr[i]
+		while upper.size() >= 2 and _hull_cross(upper[upper.size() - 2], upper[upper.size() - 1], p) <= 0.0:
+			upper.pop_back()
+		upper.append(p)
+	lower.pop_back()
+	upper.pop_back()
+	var hull := PackedVector2Array()
+	for p in lower:
+		hull.append(p)
+	for p in upper:
+		hull.append(p)
+	if hull.size() < 3:
+		return PackedVector2Array()
+	if hull.size() > SHADOW_HULL_MAX:
+		var cap := PackedVector2Array()
+		var hn := hull.size()
+		for i in SHADOW_HULL_MAX:
+			cap.append(hull[i * hn / SHADOW_HULL_MAX])
+		return cap
+	return hull
+
+func _make_shadow(n: Node2D) -> Dictionary:
+	if _shadow_shader == null:
+		_shadow_shader = Shader.new()
+		_shadow_shader.code = SHADOW_SHADER_CODE
+	var mi := MeshInstance3D.new()
+	mi.name = "EntityShadow"
+	var qm := QuadMesh.new()
+	qm.size = Vector2.ONE
+	mi.mesh = qm
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var mat := ShaderMaterial.new()
+	mat.shader = _shadow_shader
+	mat.set_shader_parameter("alpha", SHADOW_BASE_ALPHA)
+	mat.set_shader_parameter("quad_size", 1.0)
+	mat.set_shader_parameter("feather_in", SHADOW_FEATHER_IN)
+	mat.set_shader_parameter("feather_out", SHADOW_FEATHER_OUT)
+	mat.set_shader_parameter("poly_center", Vector2.ZERO)
+	mat.set_shader_parameter("count", 0)
+	var zeros := PackedVector2Array()
+	zeros.resize(SHADOW_HULL_MAX)
+	mat.set_shader_parameter("pts", zeros)
+	mi.material_override = mat
+	add_child(mi)
+	return {"mi": mi, "mat": mat, "mesh_id": 0, "verts": PackedVector3Array(),
+			"mid": Vector2.ZERO, "quad": 1.0}
+
+func _drop_shadow(n) -> void:
+	var sh = _shadows.get(n)
+	if sh == null:
+		return
+	_shadows.erase(n)
+	var mi = sh.get("mi")
+	if mi != null and is_instance_valid(mi):
+		mi.queue_free()
+
+func _update_entity_shadow(n: Node2D, kind: String, px: float, air: float, mesh: Mesh = null, xf: Basis = Basis(), lift: float = 0.0) -> void:
+	if not _shadow_ok(kind, px):
+		_drop_shadow(n)
+		return
+	var sh = _shadows.get(n)
+	if sh == null:
+		sh = _make_shadow(n)
+		_shadows[n] = sh
+	var mi: MeshInstance3D = sh["mi"]
+	var mat: ShaderMaterial = sh["mat"]
+	# outline vertices follow the proxy mesh (hull swap / drop type change)
+	if mesh != null:
+		var key := mesh.get_instance_id()
+		if int(sh.get("mesh_id", 0)) != key:
+			sh["verts"] = shadow_mesh_verts(mesh)
+			sh["mesh_id"] = key
+	mi.visible = not wireframe
+	var shape := shadow_shape(air)
+	var verts: PackedVector3Array = sh.get("verts", PackedVector3Array())
+	var hull: PackedVector2Array = shadow_hull(verts, xf, lift)
+	var count := hull.size()
+	if count < 3:
+		mat.set_shader_parameter("count", 0)
+		return
+	# scale the outline by SHADOW_SIZE * hop scale about the entity centre
+	var sc: float = SHADOW_SIZE * shape.x
+	var mn := Vector2.INF
+	var mx := Vector2(-INF, -INF)
+	for i in count:
+		var q: Vector2 = hull[i] * sc
+		hull[i] = q
+		mn = mn.min(q)
+		mx = mx.max(q)
+	# drop the outline toward the camera (world -Z) by a share of its depth
+	var drop: float = -SHADOW_DROP * (mx.y - mn.y)
+	for i in count:
+		var q2: Vector2 = hull[i] + Vector2(0.0, drop)
+		hull[i] = q2
+	mn.y += drop
+	mx.y += drop
+	var mid := (mn + mx) * 0.5
+	var qsize := maxf(mx.x - mn.x, mx.y - mn.y) + 2.0 * (SHADOW_FEATHER_OUT + 0.01)
+	var pts := PackedVector2Array()
+	pts.resize(SHADOW_HULL_MAX)
+	var cent := Vector2.ZERO
+	for i in SHADOW_HULL_MAX:
+		if i < count:
+			pts[i] = hull[i] - mid
+			cent += pts[i]
+		else:
+			pts[i] = Vector2.ZERO
+	cent /= float(count)
+	mat.set_shader_parameter("pts", pts)
+	mat.set_shader_parameter("poly_center", cent)
+	mat.set_shader_parameter("count", count)
+	mat.set_shader_parameter("quad_size", qsize)
+	mat.set_shader_parameter("alpha", shape.y)
+	sh["mid"] = mid
+	sh["quad"] = qsize
+	mi.global_position = arena_to_world(n.position) + Vector3(0.0, SHADOW_Y, 0.0) + Vector3(mid.x, 0.0, mid.y)
+	mi.basis = Basis(Vector3.RIGHT, -PI / 2.0).scaled(Vector3.ONE * qsize)
 
 func _sync_entity_proj() -> void:
 	if cam == null:
@@ -1786,6 +2164,7 @@ func _sync_entity_proj() -> void:
 			_cages.erase(n)
 			_crowns.erase(n)
 			_wire_saved.erase(n)
+			_drop_shadow(n)
 			_free_player_rigs(n)
 			continue
 		var mi: MeshInstance3D = _ents[n]
@@ -1794,6 +2173,7 @@ func _sync_entity_proj() -> void:
 			_cages.erase(n)
 			_crowns.erase(n)
 			_wire_saved.erase(n)
+			_drop_shadow(n)
 			_free_player_rigs(n)
 			continue
 		var w := arena_to_world(n.position)
@@ -1867,6 +2247,8 @@ func _sync_entity_proj() -> void:
 		mi.global_position = (w + cam.basis * off) if not mode_3d \
 				else (w + Vector3.UP * lift + off)
 		mi.basis = rot.scaled(Vector3.ONE * k)
+		# ground shadow: sit on the deck, fade with extra air height (hop/hover)
+		_update_entity_shadow(n, kind, px, vlift + off.y, mi.mesh, mi.basis, lift)
 		# S2 #25: distance LOD for cages (wireframe mode keeps every cage on)
 		var cg = _cages.get(n)
 		if cg != null and is_instance_valid(cg):
@@ -1883,6 +2265,33 @@ func _sync_entity_proj() -> void:
 			_update_shield_rig(n, _shields[n])
 		if _phantoms.has(n):
 			_update_phantom_rig(n, _phantoms[n])
+
+# Daily ghost replay: show/hide a translucent hull mesh at a recorded arena
+# position + facing. Purely visual; never touches the 2-D sim.
+func set_ghost(hull: String, arena_pos: Vector2, facing: float, on: bool) -> void:
+	if _ghost_mi == null:
+		if not on:
+			return
+		_ghost_mi = MeshInstance3D.new()
+		_ghost_mi.name = "DailyGhost"
+		_ghost_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var mat := StandardMaterial3D.new()
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		mat.albedo_color = Color(0.55, 0.85, 1.0, 0.38)
+		_ghost_mi.material_override = mat
+		add_child(_ghost_mi)
+	_ghost_mi.visible = on
+	if not on:
+		return
+	if hull != _ghost_hull:
+		_ghost_hull = hull
+		_ghost_mi.mesh = _ship_mesh(hull)
+	var span := _octa_span if _octa_span > 0.0 else 2.0
+	var k := 60.0 * (FLOOR_S if mode_3d else _px2u) / span
+	var w := arena_to_world(arena_pos)
+	_ghost_mi.global_position = (w + Vector3.UP * FLOOR_LIFT) if mode_3d else w
+	_ghost_mi.basis = Basis(Vector3.BACK, facing + PI / 2.0).scaled(Vector3.ONE * k)
 
 # register/unregister a 2-D node's 3-D proxy; called from the owning node's
 # _ready / _exit_tree so spawns and frees wire themselves up automatically.
@@ -2129,6 +2538,7 @@ func unregister_entity(n: Node2D) -> void:
 	_cages.erase(n)
 	_crowns.erase(n)
 	_wire_saved.erase(n)
+	_drop_shadow(n)
 	_free_player_rigs(n)
 
 # --- N2 v2: fallen champion crown rig ---------------------------------------
@@ -2233,24 +2643,29 @@ func _faceted_mesh(verts_in: Array, faces: Array, edges: Array = []) -> ArrayMes
 		vmax = vmax.max(sv)
 	var span := vmax - vmin
 	for f in faces:
-		var a: Vector3 = verts_in[int(f["idx"][0])] * s
-		var b: Vector3 = verts_in[int(f["idx"][1])] * s
-		var c: Vector3 = verts_in[int(f["idx"][2])] * s
-		var n := (b - a).cross(c - a).normalized()
-		var ax := 0
-		if absf(n[1]) > absf(n[ax]):
-			ax = 1
-		if absf(n[2]) > absf(n[ax]):
-			ax = 2
-		var ua := (ax + 1) % 3
-		var va := (ax + 2) % 3
-		var sa := maxf(span[ua], 1e-6)
-		var sb := maxf(span[va], 1e-6)
-		for v in [a, b, c]:
-			arr.append(v)
-			nrm.append(n)
-			uvs.append(Vector2((v[ua] - vmin[ua]) / sa, (v[va] - vmin[va]) / sb)
-				* ENT_TEX_REPEAT)
+		# fan-triangulate polygon faces (dodeca pentagons, hexa quads): the old
+		# code used only the first 3 corners, leaving holes in those solids (and
+		# in any shadow baked from them). Triangles are unchanged.
+		var fidx: Array = f["idx"]
+		for k in range(1, fidx.size() - 1):
+			var a: Vector3 = verts_in[int(fidx[0])] * s
+			var b: Vector3 = verts_in[int(fidx[k])] * s
+			var c: Vector3 = verts_in[int(fidx[k + 1])] * s
+			var n := (b - a).cross(c - a).normalized()
+			var ax := 0
+			if absf(n[1]) > absf(n[ax]):
+				ax = 1
+			if absf(n[2]) > absf(n[ax]):
+				ax = 2
+			var ua := (ax + 1) % 3
+			var va := (ax + 2) % 3
+			var sa := maxf(span[ua], 1e-6)
+			var sb := maxf(span[va], 1e-6)
+			for v in [a, b, c]:
+				arr.append(v)
+				nrm.append(n)
+				uvs.append(Vector2((v[ua] - vmin[ua]) / sa, (v[va] - vmin[va]) / sb)
+					* ENT_TEX_REPEAT)
 	var st := []
 	st.resize(ArrayMesh.ARRAY_MAX)
 	st[ArrayMesh.ARRAY_VERTEX] = arr
@@ -2680,7 +3095,7 @@ func _update_phantom_rig(n: Node2D, p: Dictionary) -> void:
 # Free the two free-standing player rigs (shield + phantoms) when their owner
 # goes away - their roots hang off the world node, not the freed proxy, so the
 # dictionary erase alone would strand them mid-flicker on screen.
-func _free_player_rigs(n: Node2D) -> void:
+func _free_player_rigs(n) -> void:
 	for d in [_shields, _phantoms]:
 		if d.has(n):
 			var root = d[n].get("root")
