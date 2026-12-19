@@ -1,6 +1,9 @@
 extends SceneTree
 # SIGIL (2026-12-19): boss relics drop as physical pickups at the kill site.
-# Pure-data checks only - no autoloads needed, no user:// writes.
+# Pure-data checks only - no user:// writes. House rule (see _test_pilots):
+# the work lives in _initialize(), NOT _init() - powerup.gd's dependency
+# chain reaches player.gd, which references the Controls autoload identifier
+# that is not registered yet during _init() (compile-error spam).
 
 var fails := 0
 
@@ -10,8 +13,10 @@ func check(label: String, got, want) -> void:
 		fails += 1
 	print("%-52s got %-14s want %-14s %s" % [label, got, want, "OK" if ok else "**FAIL**"])
 
-func _init() -> void:
+func _initialize() -> void:
 	var PowerUp = load("res://powerup.gd")
+	if PowerUp == null:
+		print("powerup load failed"); quit(1); return
 
 	# --- sigil behavior ------------------------------------------------------
 	var pu = PowerUp.new()
