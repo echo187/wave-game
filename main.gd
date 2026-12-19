@@ -1594,6 +1594,18 @@ func _grant_powerup(pu) -> void:
 			play_sound("level_up")
 			show_toast("ORBITAL DRONE  %ds" % int(round(drone_t)), Game.ORBITAL_DRONE_COLOR, 1.8)
 			spawn_ring(player.position, Game.ORBITAL_DRONE_COLOR, 14.0)
+		"sigil":
+			# SIGIL (2026-12-19): the relic pays the weapon's fuel bank + score.
+			# Unlock already happened at the ceremony; this is the collect beat.
+			var swc: Color = Game.BOSS_WEAPONS[pu.wid]["color"] \
+					if Game.BOSS_WEAPONS.has(pu.wid) else Color(1.0, 0.85, 0.5)
+			var swn: String = Game.BOSS_WEAPONS[pu.wid]["name"] \
+					if Game.BOSS_WEAPONS.has(pu.wid) else pu.wid.to_upper()
+			Meta.add_fuel(pu.wid, 4)
+			score += 300
+			play_sound("level_up")
+			show_toast("%s SIGIL  +4 CELLS  +300" % swn, swc, 2.0)
+			spawn_ring(player.position, swc, 16.0)
 		"field":
 			# #21: STATIC FIELD - an electric aura around the hull damages
 			# enemies and vaporises hostile shots while the timer runs.
@@ -1658,6 +1670,7 @@ func _wave_ceremony(boss_weapon: String, boss_pos: Vector2) -> void:
 		var wc: Color = Game.BOSS_WEAPONS[boss_weapon]["color"] \
 				if Game.BOSS_WEAPONS.has(boss_weapon) else Color(1.0, 0.85, 0.5)
 		world3d.sigil_bloom(boss_pos, wc, boss_weapon)
+	_spawn_sigil(boss_pos, boss_weapon)   # SIGIL: the relic always drops at the kill site - the unlock below is only the safety net
 	var banner_text := "WAVE %d" % level
 	var banner_sub := "ENEMIES GROW STRONGER"
 	var banner_col := Color(0.4, 1.0, 1.0)
@@ -4650,6 +4663,15 @@ func spawn_fuel_drop(pos: Vector2, wid: String, count: int) -> void:
 # burst at its death stays the big payout). Never touches essence.
 const FUEL_KILL_CHANCE := 0.05
 
+# SIGIL (2026-12-19): a dead boss leaves its sigil as a physical relic at the
+# kill site. It hovers (no drift/expiry in powerup.update), reaches with the
+# magnet, and is banked by the warp vacuum + end sweep through _grant_powerup.
+# The ceremony unlock is the safety net - the relic pays the fuel bank on top.
+func _spawn_sigil(pos: Vector2, wid: String) -> PowerUp:
+	var pu := _spawn_drop("sigil", pos)
+	pu.wid = wid
+	return pu
+
 func maybe_drop_fuel(pos: Vector2, chance: float = FUEL_KILL_CHANCE) -> void:
 	var pool: Array = []
 	for wid in Meta.unlocked_weapons:
@@ -5915,6 +5937,7 @@ func step_game() -> void:
 				world3d.sigil_bloom(b2_pos, w2c, b2_weapon)
 			if not Meta.is_weapon_unlocked(b2_weapon):
 				Meta.unlock_weapon(b2_weapon)
+			_spawn_sigil(b2_pos, b2_weapon)   # SIGIL: the duo partner drops its own relic
 		elif player.invuln == 0 and player.invincible == 0 and not player.airborne() and boss2.check_col(player.position):
 			_end_game(false)
 
@@ -5929,10 +5952,11 @@ func step_game() -> void:
 			pu.queue_free()
 			powerups.erase(pu)
 			continue
-		if player.has_mod("magnet"):
+		var pull_r := 340.0 if pu.type == "sigil" else 280.0   # SIGIL: relics reach farther
+		if player.has_mod("magnet") or pu.type == "sigil":
 			var d: Vector2 = player.position - pu.position
-			if d.length() < 280.0:
-				pu.position += d.normalized() * 3.5
+			if d.length() < pull_r:
+				pu.position += d.normalized() * (4.5 if pu.type == "sigil" else 3.5)
 		if pu.check_collect(player.position):
 			_grant_powerup(pu)
 

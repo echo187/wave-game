@@ -2,6 +2,7 @@ class_name PowerUp
 extends Node2D
 
 var type := "weapon"
+var wid := ""            # SIGIL (2026-12-19): which boss weapon this relic forges fuel for
 var active := true
 var timer := 0.0
 # B1: tier roll at spawn (main._roll_tier). 0 common ×1 · 1 uncommon ×2 ·
@@ -102,6 +103,8 @@ func _process(_delta: float) -> void:
 func update() -> void:
 	# update() runs on the fixed 1/60 step — advance real time, not 6x
 	timer += 1.0 / 60.0
+	if type == "sigil":
+		return   # SIGIL: the relic hovers at the kill site - no drift, no expiry; the warp sweep banks strays
 	position.x -= 2.6
 	if position.x < -40.0:
 		active = false
@@ -136,6 +139,10 @@ func _color() -> Color:
 			return Game.ORBITAL_DRONE_COLOR   # #21 orbital drone cyan
 		"field":
 			return Game.FIELD_COLOR           # #21 static field lime
+		"sigil":
+			# SIGIL: the dead boss's own hue - the relic reads as the weapon it feeds
+			return Game.BOSS_WEAPONS[wid]["color"] \
+					if Game.BOSS_WEAPONS.has(wid) else Color(1.0, 0.85, 0.5)
 	return Color.WHITE
 
 func _label() -> String:
@@ -168,6 +175,8 @@ func _label() -> String:
 			return "D"   # #21 orbital drone
 		"field":
 			return "F"   # #21 static field
+		"sigil":
+			return wid.substr(0, 1).to_upper()   # SIGIL: the weapon's initial (T, N, H...)
 	return "?"
 
 func _draw() -> void:
