@@ -4545,7 +4545,9 @@ func _parry_reflect(from: Vector2, inc_vel: Vector2) -> void:
 	if dir.length_squared() < 4.0:
 		dir = Vector2.from_angle(player.facing)
 	b.vel = dir.normalized() * 26.0
-	b.dmg = 4 + player.level   # parry bolts hit harder than a normal shot
+	# BALANCE2: basic enemies now carry 14+ hp; the parry-kill payoff scales so a
+	# perfect parry still one-shots grunts (3x curve, was 4+lvl flat).
+	b.dmg = int(ceil((4.0 + player.level) * 3.0))
 	b.life = 110
 	add_world(b)
 	bullets.append(b)
@@ -4858,9 +4860,13 @@ func _pow_burst(pos: Vector2, m: int) -> void:
 		if e is WaveWall or not e.has_method("check_hit"):
 			continue
 		var was: bool = e.active
+		# BALANCE2: enemies now carry 14+ hp, so "repeated bites" no longer
+		# guarantees the kill - POW is a vaporise consumable, so deliver one
+		# high-damage hit instead (check_hit's dmg arg; walls skipped above).
+		e.check_hit(e.position, 9999)
 		var guard := 0
-		while e.active and guard < 12:
-			e.check_hit(e.position)
+		while e.active and guard < 2:
+			e.check_hit(e.position, 9999)
 			guard += 1
 		if was and not e.active:
 			register_kill(10, e.position, Color(1.0, 0.85, 0.2))
@@ -5566,7 +5572,10 @@ func step_game() -> void:
 				if cp.distance_to(e.position) >= e.hit_radius():
 					continue
 				hp_at = cp
-			if e.check_hit(hp_at, boss_damage_for(b)):   # BALANCE2: route real weapon damage
+			# BALANCE2: route real weapon damage - but WaveWall's point-vs-cell
+			# check_hit takes NO dmg arg (cells shatter whole), so branch on type.
+			var landed: bool = e.check_hit(hp_at) if e is WaveWall else e.check_hit(hp_at, boss_damage_for(b))
+			if landed:
 				play_sound("hit")
 				_award_weapon_mastery(b, b.dmg)   # #7: mastery xp for the hit
 				# WaveWall's NODE sits at the origin (the face rides `x`), so every

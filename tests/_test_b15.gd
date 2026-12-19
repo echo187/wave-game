@@ -210,7 +210,7 @@ func test_bearer() -> void:
 	check("absorbs cost no hp", b.hp, hp0 - 1)
 	# shield down: rear shots now bite through to the kill
 	var bites := 0
-	while b.active and bites < 10:
+	while b.active and bites < 90:  # BALANCE2: bearer hp grew; cap follows
 		b.check_hit(b.position + Vector2(15.0, 0.0)); bites += 1
 	check("rear shots kill after break", bites, hp0 - 1)
 	check("hit radius 24", b.hit_radius(), 24.0)
@@ -261,9 +261,9 @@ func test_zigzagger() -> void:
 		z.update()
 	check("cruises left at 3.2 px/f", snappedf(xb - z.position.x, 0.5), 64.0)
 	check("zig hit radius 16", z.hit_radius(), 16.0)
-	# fragile: two bites
+	# BALANCE2: hits-to-kill model - zigzagger L1 carries 14 hp
 	var bites := 0
-	while z.active and bites < 6:
+	while z.active and bites < 20:
 		z.check_hit(z.position); bites += 1
-	check("zig dies in 2 bites", bites, 2)
+	check("zig dies in 14 bites", bites, 14)
 	clear_field()

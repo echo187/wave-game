@@ -107,8 +107,8 @@ func run() -> void:
 	# --- F: hurt-and-back-off ----------------------------------------------------------
 	main._clear_field()
 	tac.reset()
-	var r1 = main._spawn_of("nova")            # hp 3 at level 1 / normal
-	_check("F: nova registers denominator", float(tac.tac[r1.get_instance_id()].maxhp), 3.0)
+	var r1 = main._spawn_of("nova")            # BALANCE2: (12+2*lvl)*4 = 56 at level 1 / normal
+	_check("F: nova registers denominator", float(tac.tac[r1.get_instance_id()].maxhp), 56.0)
 	r1.position = Vector2(700.0, 300.0)
 	r1.hp = 1                                  # 33% <= 40% threshold
 	tac.on_hurt(r1)

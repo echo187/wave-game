@@ -94,7 +94,7 @@ func run_checks() -> void:
 	check("fallen elite flag", e.elite, true)
 	check("fallen radius", e.radius, 46.0)
 	check("fallen hp synced", e.max_hp, e.hp)
-	check("fallen base hp = 34+lvl*3 (pre-mult)", int(float(e.max_hp) / maxf(1.0, g.total_mult("enemy_hp"))), 34 + 7 * 3)
+	check("fallen base hp = (14+lvl*2)*8 (pre-mult)", int(float(e.max_hp) / maxf(1.0, g.total_mult("enemy_hp"))), int(ceil((14.0 + 7 * 2.0) * 8.0)))  # BALANCE2
 	check("fallen game ref", e.game == main, true)
 	check("fallen keeps its boss name", e.boss_name != "", true)
 	check("registry untouched by spawn", str(main.fallen_bosses), "[3, 1]")

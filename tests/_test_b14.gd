@@ -67,7 +67,7 @@ func run() -> void:
 	# --- halo semantics -----------------------------------------------------
 	var h = load("res://halo.gd").new()
 	h.setup(5)
-	check("halo: hp scales with level", h.hp, 6)
+	check("halo: hp scales with level", h.hp, 132)  # BALANCE2: (12+2*lvl)*6
 	h.position = Vector2.ZERO
 	check("halo: player safe in the hole", h.check_col(Vector2(10.0, 0.0)), false)
 	check("halo: band contact hits", h.check_col(Vector2(40.0, 0.0)), true)
@@ -82,7 +82,7 @@ func run() -> void:
 	# --- stella semantics ----------------------------------------------------
 	var s = load("res://stella.gd").new()
 	s.setup(3)
-	check("stella: hp scales with level", s.hp, 6)
+	check("stella: hp scales with level", s.hp, 108)  # BALANCE2: (12+2*lvl)*6
 	s.position = Vector2.ZERO
 	s.spike_clock = 200.0   # late cycle = soft
 	check("stella: soft shot damages", s.check_hit(Vector2(20.0, 0.0)), true)

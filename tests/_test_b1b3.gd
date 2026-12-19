@@ -229,7 +229,7 @@ func orbiter_behaviour() -> void:
 	var OS = load("res://orbiter.gd")
 	var o = OS.new()
 	o.setup(1)
-	check("orbiter hp L1", o.hp, 2)
+	check("orbiter hp L1", o.hp, 28)  # BALANCE2: (12+2*lvl)*2
 	o.position = Vector2(700.0, 300.0)
 	var target := Vector2(400.0, 300.0)
 	var guard := 0
@@ -265,7 +265,7 @@ func sniper_behaviour() -> void:
 	var SS = load("res://sniper.gd")
 	var s = SS.new()
 	s.setup(1)
-	check("sniper hp L1", s.hp, 3)
+	check("sniper hp L1", s.hp, 42)  # BALANCE2: (12+2*lvl)*3
 	check("charge frames", SS.CHARGE_FRAMES, 90)
 	s.game = null   # orphaned: _fire() must bail to exit, no crash
 	s.position = Vector2(1340.0, 300.0)
@@ -303,7 +303,7 @@ func splitter_behaviour() -> void:
 	var SP = load("res://splitter.gd")
 	var sp = SP.new()
 	sp.setup(4)
-	check("splitter hp L4", sp.hp, 4)
+	check("splitter hp L4", sp.hp, 60)  # BALANCE2: (12+2*lvl)*3
 	check("splitter drop type", sp.drop_type, "shield")
 	sp.position = Vector2(800.0, 300.0)
 	sp.base_y = 300.0
@@ -317,9 +317,9 @@ func splitter_behaviour() -> void:
 	yes("splitter stays in bounds", in_bounds)
 	check("splitter still alive", sp.active, true)
 	var b = sp.position
-	for i in 4:
+	for i in 60:  # BALANCE2: hp is 60 at L4 now - sustained fire still kills
 		sp.check_hit(b)
-	yes("splitter dies in 4", not sp.active)
+	yes("splitter dies under sustained fire", not sp.active)
 	free_node(sp)
 
 # ------------------------------------------------------- B3: splinter unit

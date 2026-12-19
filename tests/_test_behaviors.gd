@@ -86,7 +86,7 @@ func bulwark() -> void:
 	main._spawn_of("bulwark")
 	var bk = last_of("tetra_bulwark.gd")
 	check("bulwark spawned", bk != null, true)
-	check("bulwark hp (L1)", bk.hp, 12)
+	check("bulwark hp (L1)", bk.hp, 98)  # BALANCE2: (12+2*lvl)*7
 	check("bulwark drop", bk.drop_type, "health")
 	var x0: float = bk.position.x
 	step(60)
@@ -124,7 +124,7 @@ func skitter() -> void:
 	main._spawn_of("skitter")
 	var hk = last_of("hex_skitter.gd")
 	check("skitter spawned", hk != null, true)
-	check("skitter hp (L1)", hk.hp, 2)
+	check("skitter hp (L1)", hk.hp, 35)  # BALANCE2: (12+2*lvl)*2.5
 	main.place_at(hk, Vector2(800.0, 360.0))
 	# a player bullet inbound on its lane: the skitter must slip sideways
 	var pgd = load("res://projectile.gd")
