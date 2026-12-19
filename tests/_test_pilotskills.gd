@@ -127,6 +127,15 @@ func _initialize() -> void:
 	check("old file: skill label reads R", C.key_label("skill"), "R")
 	check("old file: user rebind survives", C.primary("fire").get("code", -1), KEY_F)
 
+	# HUD cooldown pip (PS owed polish, 2026-12-19): _draw_game carries the
+	# SKILL row wired to the live cooldown + the const, READY tag + live key
+	var hsrc := FileAccess.get_file_as_string("res://hud.gd")
+	check("hud: SKILL label row", hsrc.find('"SKILL"') >= 0, true)
+	check("hud: fill reads p.skill_cd", hsrc.find("float(p.skill_cd)") >= 0, true)
+	check("hud: fill uses CD const", hsrc.find("Game.PILOT_SKILL_CD_FRAMES") >= 0, true)
+	check("hud: READY tag + skill key label",
+			hsrc.find('"READY", 12, srg') >= 0 and hsrc.find('key_label("skill")') >= 0, true)
+
 	restore_file()
 	print("---")
 	print("PILOT-SKILLS suite: %s" % ("ALL GREEN" if fails == 0 else "%d FAIL(S)" % fails))

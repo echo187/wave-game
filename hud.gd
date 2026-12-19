@@ -1673,6 +1673,21 @@ func _draw_game() -> void:
 		var nk: bool = i < Meta.nuke_stock
 		_pip(574.0 + i * 14.0, py + 64.0, 5.0, Color(0.3, 0.25, 0.12) if not nk else Color(1.0, 0.85, 0.3), nk)
 	draw_string(f, Vector2(620.0, py + 68), "[%s]" % Controls.key_label("nuke"), HORIZONTAL_ALIGNMENT_LEFT, 44, 13, Color(0.8, 0.8, 0.85))
+	# PILOT SKILL cooldown pip (PS owed polish, 2026-12-19): right of NUKE on the
+	# LV row. Violet bar refills over Game.PILOT_SKILL_CD_FRAMES; gold READY tag
+	# + white pulse at full, mirroring the CHRONO treatment. Live skill key shown.
+	var sk_f := 1.0 - clampf(float(p.skill_cd) / float(Game.PILOT_SKILL_CD_FRAMES), 0.0, 1.0)
+	var sk_ready := p.skill_cd <= 0
+	var skc := Color(0.8, 0.5, 1.0)
+	if sk_ready:
+		skc = Color(0.85, 0.65, 1.0).lerp(Color.WHITE, 0.3 + 0.2 * sin(float(Time.get_ticks_msec()) * 0.02))
+	draw_string(f, Vector2(690.0, py + 68), "SKILL", HORIZONTAL_ALIGNMENT_LEFT, 70, 13, lbl if not sk_ready else Color(0.85, 0.75, 1.0))
+	_bar(756.0, py + 59.0, 120.0, 9.0, sk_f, skc)
+	if sk_ready:
+		var srg := gold
+		srg.a = 0.7 + 0.3 * sin(Time.get_ticks_msec() * 0.008)
+		_right(f, 940.0, py + 68.0, "READY", 12, srg)
+	draw_string(f, Vector2(952.0, py + 68), "[%s]" % Controls.key_label("skill"), HORIZONTAL_ALIGNMENT_LEFT, 44, 13, Color(0.8, 0.8, 0.85))
 	# THRUSTER gauge (2026-12-14): hover fuel — right-side panel ROW between
 	# LIVES and CHRONO (user ask: "right above chrono"), mirroring DEFLECTOR
 	# on the left. Cyan = available, white pulse = burning, red = too low.
