@@ -22,3 +22,15 @@ procedural node materials — original work, effectively CC0).
   titan_grid   weathered grey running-bond brick, 6 courses per map
 maps: diff / normal(OpenGL) / roughness, 1K JPG. Both tile seamlessly
 (wrap-diff checked in the bake log).
+obsidian_gold, desert_crack, verdant_marble — NOT Poly Haven: baked in-house
+2026-12-19 with Blender 5.3 (tools/bake_floors2.py, headless EMIT/NORMAL
+bakes from procedural node materials — original work, effectively CC0).
+  obsidian_gold   black volcanic glass, glowing amber kintsugi crack network
+                  with molten pools at cell knots
+  desert_crack    sun-baked sandstone plates, dried-mud crack web, sand grain
+  verdant_marble  dark green serpentine marble, diagonal pale + gold vein
+                  families with solid-stone patches
+maps: diff / normal(OpenGL) / roughness, 1K JPG. All tile seamlessly
+(wrap-diff checked in the bake log). verdant_marble is installed as a
+SPARE — not referenced by FLOOR_THEMES yet (all 10 region slots were
+filled with unique skins on 2026-12-19).

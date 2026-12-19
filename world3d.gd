@@ -95,13 +95,16 @@ var _base_bg := Color(0.006, 0.008, 0.024)
 # FLOOR_SKIN or direct assignment, e.g. the capture tools) forces one skin for
 # every region - "none" included.
 var floor_skin := OS.get_environment("FLOOR_SKIN")
-# N4 theme table: which skin each region wears (the 3 CC0 families, 2 baked
-# Blender families (sacred_tile, titan_grid - see CREDITS.txt) plus 3
-# code-generated procedural families, never twice in a row); col_b tints the
-# plate per key. Indices 0..2 stay the 3 CC0 skins (tests pin those paths).
+# N4 theme table: which skin each region wears (the 3 CC0 families, 5 baked
+# Blender families (sacred_tile, titan_grid, obsidian_gold, desert_crack,
+# verdant_marble - see CREDITS.txt) plus 3 code-generated procedural
+# families); col_b tints the plate per key. Indices 0..2 stay the 3 CC0
+# skins (tests pin those paths). 2026-12-19: all 10 regions now wear a
+# UNIQUE skin (the two duplicate slots - blue_metal_plate @7, sacred_tile
+# @9 - were replaced by fresh bakes).
 const FLOOR_THEMES := ["granite_tile", "blue_metal_plate", "metal_plate",
 		"sacred_tile", "circuit_plate", "titan_grid", "hex_basalt",
-		"blue_metal_plate", "ion_ice", "sacred_tile"]
+		"obsidian_gold", "ion_ice", "desert_crack"]
 # N4: new procedural floor families generated in code (no binary assets).
 const FLOOR_PROC_THEMES := ["circuit_plate", "hex_basalt", "ion_ice"]
 var _proc_floor_tex := {}   # family name -> generated albedo ImageTexture
