@@ -42,7 +42,7 @@ func entity_visual() -> Dictionary:
 			"col": Palette.hsv("halo", 0.11, 0.9, 1.0)}
 
 func setup(lvl: int) -> void:
-	hp = 4 + (lvl - 1) / 2
+	hp = int(ceil((12.0 + 2.0 * lvl) * 6.0))   # BALANCE2: hits-to-kill model
 
 func update(_target: Vector2) -> void:
 	hit_flash = maxf(hit_flash - 0.18, 0.0)
@@ -66,9 +66,12 @@ func hit_radius() -> float:
 
 # Authority for both damage paths: bullets and the player only touch the ring
 # BAND - through the hole is safe, outside is a miss.
-func check_hit(b: Vector2) -> bool:
+func check_hit(b: Vector2, dmg := 1) -> bool:
 	if Game.halo_zone(b.distance_to(position)) == "hit":
 		hit_flash = 1.0
+		hp -= maxi(1, dmg)   # BALANCE2: was never decremented - unkillable
+		if hp <= 0:
+			active = false
 		return true
 	return false
 

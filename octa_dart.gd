@@ -17,7 +17,7 @@ var phase := 0.0
 var base_y := 0.0
 
 func setup(lvl: int) -> void:
-	hp = 1 + (lvl - 1) / 4
+	hp = int(ceil((12.0 + 2.0 * lvl) * 1.0))   # BALANCE2: hits-to-kill model
 
 # G3.1 pipeline proof: this enemy's VISUALS are a real MeshInstance3D proxy in
 # world3d's 3-D scene (depth, lighting, emission vs the backdrop); the 2-D
@@ -67,10 +67,10 @@ func _draw() -> void:
 func hit_radius() -> float:
 	return 24.0
 
-func check_hit(b: Vector2) -> bool:
+func check_hit(b: Vector2, dmg := 1) -> bool:
 	if b.distance_to(position) < hit_radius():
 		hit_flash = 1.0
-		hp -= 1
+		hp -= maxi(1, dmg)
 		if hp <= 0:
 			active = false
 		return true

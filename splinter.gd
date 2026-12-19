@@ -75,10 +75,10 @@ func _draw() -> void:
 func hit_radius() -> float:
 	return 10.0
 
-func check_hit(b: Vector2) -> bool:
+func check_hit(b: Vector2, dmg := 1) -> bool:
 	if b.distance_to(position) < hit_radius():
 		hit_flash = 1.0
-		hp -= 1
+		hp -= maxi(1, dmg)
 		if hp <= 0:
 			active = false
 		return true

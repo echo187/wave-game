@@ -45,7 +45,7 @@ func patterns_for(p: int) -> Array:
 	return PATTERNS.get(p, PATTERNS[1])
 
 func setup(lvl: int) -> void:
-	hp = 150 + lvl * 32   # the tank of the roster
+	hp = int(ceil((14.0 + lvl * 2.0) * 40.0))   # BALANCE2: TTK-vs-player-damage   # the tank of the roster
 	max_hp = hp
 
 func hp_ramp() -> Array:

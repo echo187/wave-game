@@ -49,6 +49,7 @@ var fuel_ranks := {}  # R5b: wid -> packs bought; scales pack size + price
 # as a grabbable "pow" drop just ahead of the spawn point. Deliberately pricey.
 var nuke_stock := 0
 var ship_hull := "sierpinski"  # N9: chosen fractal frame (an id from Game.SHIP_HULLS)
+var ship_pilot := "ace"        # CHAR1: chosen pilot (an id from Game.PILOTS)
 var hole_pull_mult := 1.0  # #36: GRAVITON LENS singularity pull-radius scale
 const NUKE_MAX := 3
 # One-shot tutorial cards already shown this profile (ids from main.TUT_CARDS).
@@ -338,6 +339,7 @@ func new_game() -> void:
 	shop_rotation = 0  # #22: fresh profile starts on rotation 0
 	builds = [[], [], []]  # #22: empty build locker
 	ship_hull = "sierpinski"  # N9: a brand-new profile flies the default frame
+	ship_pilot = "ace"       # CHAR1: a brand-new profile flies as ACE
 	hole_pull_mult = 1.0  # #36: no ranks = base singularity radius
 	tut_seen = {}
 	weapon_up = {}
@@ -544,6 +546,7 @@ func _capture(game) -> Dictionary:
 		"shop_rotation": shop_rotation,  # #22 rotating sale stock
 		"builds": builds,  # #22 build slot-locker
 		"ship_hull": ship_hull,  # N9
+		"ship_pilot": ship_pilot,  # CHAR1
 		"tut_seen": tut_seen,
 		"weapon_up": weapon_up,
 		"continues_bought": continues_bought,
@@ -830,6 +833,9 @@ func _apply(parsed: Dictionary, game) -> void:
 	# ids only (strings), missing key (pre-N9 save) or junk reads as default.
 	var sh = parsed.get("ship_hull", "")
 	ship_hull = str(sh) if typeof(sh) == TYPE_STRING and Game.hull_valid(str(sh)) else "sierpinski"
+	# CHAR1: same junk discipline for the pilot pick
+	var sp = parsed.get("ship_pilot", "")
+	ship_pilot = str(sp) if typeof(sp) == TYPE_STRING and Game.pilot_valid(str(sp)) else "ace"
 	# restore run progress into a fresh player (full shield/stamina/revives)
 	game.start_game()
 	if game.player:
@@ -938,7 +944,7 @@ func diagnose_save(path: String) -> Array:
 		"fallen_bosses": true, "position": true, "weapon_powerup": true,
 		"run_buffs": true, "weapon_mastery": true, "xp": true, "xp_to_next": true, "unlocked_weapons": true,
 		"equipped_weapon": true, "fuel": true, "fuel_ranks": true, "nuke_stock": true,
-		"overclock_tokens": true, "ship_hull": true, "tut_seen": true, "weapon_up": true,
+		"overclock_tokens": true, "ship_hull": true, "ship_pilot": true, "tut_seen": true, "weapon_up": true,
 		"shop_rotation": true, "builds": true,
 		"continues_bought": true, "ng_plus": true, "best_level": true,
 		"timestamp": true, "ver": true}
@@ -1208,6 +1214,7 @@ func recompute(p) -> void:
 func apply_to_player(p) -> void:
 	p.weapon_powerup = 0
 	p.hull = ship_hull  # N9 v2: set BEFORE recompute so hull shield trait applies
+	p.pilot = ship_pilot  # CHAR1: same discipline - pilot shield pips ride the recompute
 	recompute(p)
 	p.shield_hp = p.shield_max
 	p.proj_hp = p.proj_max   # R1: run starts with a full deflector too

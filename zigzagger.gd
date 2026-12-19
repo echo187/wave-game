@@ -22,7 +22,7 @@ const H_SPEED := 3.2
 const V_SPEED := 2.3
 
 func setup(lvl: int) -> void:
-	hp = 2 + (lvl - 1) / 5
+	hp = int(ceil((12.0 + 2.0 * lvl) * 1.0))   # BALANCE2: hits-to-kill model
 
 func _ready() -> void:
 	position = Vector2(Game.WIDTH + 50.0, randf_range(WALL_TOP + 40.0, Game.HEIGHT - WALL_BOT_MARGIN - 40.0))
@@ -63,10 +63,10 @@ func update() -> void:
 func hit_radius() -> float:
 	return 16.0
 
-func check_hit(b: Vector2) -> bool:
+func check_hit(b: Vector2, dmg := 1) -> bool:
 	if b.distance_to(position) < hit_radius():
 		hit_flash = 1.0
-		hp -= 1
+		hp -= maxi(1, dmg)
 		if hp <= 0:
 			active = false
 		return true

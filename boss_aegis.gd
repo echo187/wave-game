@@ -43,7 +43,7 @@ func patterns_for(p: int) -> Array:
 	return PATTERNS.get(p, PATTERNS[1])
 
 func setup(lvl: int) -> void:
-	hp = 120 + lvl * 28
+	hp = int(ceil((14.0 + lvl * 2.0) * 34.0))   # BALANCE2: TTK-vs-player-damage
 	max_hp = hp
 
 func hp_ramp() -> Array:

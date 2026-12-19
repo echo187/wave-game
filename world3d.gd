@@ -1000,18 +1000,52 @@ func _solid_mesh(kind: String, n: Node2D = null) -> ArrayMesh:
 	_mesh_cache[key] = m
 	return m
 
+# 2026-12-19 boss hulls: Blender-modeled GLB silhouettes (tools/bake_boss_hulls.py,
+# assets/models/boss/*.glb) replace the bare platonic proxies - each hull keeps
+# its boss's 2-D solid DNA (boss=dodeca+flares, aegis=ico+shield ring, merkaba=
+# twin-tetra beams, hydra=hexa+nozzles, titan=braced inv-tetra, prism=gem cut,
+# choir=8-spike star+bells, monolith=obelisk+chip). The procedural solids stay
+# as the fallback when a model is missing (fresh clone before the import pass).
+var _hull_mesh_cache: Dictionary = {}   # kind -> ArrayMesh (null = no model)
+
+func _boss_hull_mesh(kind: String):
+	if _hull_mesh_cache.has(kind):
+		return _hull_mesh_cache[kind]
+	var m = null
+	var path := "res://assets/models/boss/%s.glb" % kind
+	if ResourceLoader.exists(path):
+		var ps = load(path)
+		if ps is PackedScene:
+			var inst = ps.instantiate()
+			var stack: Array = [inst]
+			while not stack.is_empty() and m == null:
+				var cur = stack.pop_back()
+				for c in cur.get_children():
+					if c is MeshInstance3D:
+						m = c.mesh
+						break
+					stack.append(c)
+			inst.free()
+	_hull_mesh_cache[kind] = m
+	return m
+
 func _solid_mesh_build(kind: String, n: Node2D = null) -> ArrayMesh:
 	match kind:
 		"ship":
 			return _ship_mesh(str(n.get("hull")) if n != null else "sierpinski")
-		"merkaba", "mine":
+		"merkaba":
+			# boss Warden keeps the modeled twin-tetra beams; mines stay procedural
+			var hm = _boss_hull_mesh("merkaba")
+			return hm if hm != null else _merkaba_mesh()
+		"mine":
 			return _merkaba_mesh()
 		"dodeca":
 			return _solid_mesh_of("dodeca")
 		"aegis":
 			# G3.7: Aegis Prime's 2-D identity was a chroma ICOSAHEDRON shield
 			# dome; the proxy must match or the boss changes solid on handoff.
-			return _solid_mesh_of("ico")
+			var hm = _boss_hull_mesh("aegis")
+			return hm if hm != null else _solid_mesh_of("ico")
 		"chaser":
 			return _solid_mesh_of("tetra")
 		"spinner":
@@ -1040,17 +1074,25 @@ func _solid_mesh_build(kind: String, n: Node2D = null) -> ArrayMesh:
 		"zigzagger":
 			return _solid_mesh_of("octa")
 		# R8 bosses: each new boss keeps its 2-D solid identity on the 3-D handoff
+		# (modeled GLB hull when present, platonic fallback otherwise)
 		"hydra":
-			return _solid_mesh_of("hexa")
+			var hm = _boss_hull_mesh("hydra")
+			return hm if hm != null else _solid_mesh_of("hexa")
 		"titan":
-			return _solid_mesh_of("tetra_down")
+			var hm = _boss_hull_mesh("titan")
+			return hm if hm != null else _solid_mesh_of("tetra_down")
 		"prism":
-			return _solid_mesh_of("octa")
+			var hm = _boss_hull_mesh("prism")
+			return hm if hm != null else _solid_mesh_of("octa")
 		"choir":
+			var hm = _boss_hull_mesh("choir")
+			if hm != null:
+				return hm
 			var sd: Dictionary = _star_data()
 			return _faceted_mesh(sd["verts"], sd["faces"], [])
 		"monolith":
-			return _solid_mesh_of("tetra")
+			var hm = _boss_hull_mesh("monolith")
+			return hm if hm != null else _solid_mesh_of("tetra")
 		"nova":
 			# G3.3: stellated-star stand-in (octa core + 6 axis spikes)
 			var sd: Dictionary = _star_data()
@@ -1066,7 +1108,8 @@ func _solid_mesh_build(kind: String, n: Node2D = null) -> ArrayMesh:
 		"boss":
 			# Solstice's retired 2-D identity was a chroma DODECA core; the proxy
 			# must match or the boss silently changes solid on the 3-D handoff.
-			return _solid_mesh_of("dodeca")
+			var hm = _boss_hull_mesh("boss")
+			return hm if hm != null else _solid_mesh_of("dodeca")
 		"bullet", "ebullet":
 			# G3.3b: bullets + enemy orbs become real octa heads (the 2-D trail
 			# stays as a drawn line under the proxy)

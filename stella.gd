@@ -56,7 +56,7 @@ func entity_visual() -> Dictionary:
 			"scale": 1.16 if sp else 1.0, "col": col}
 
 func setup(lvl: int) -> void:
-	hp = 5 + (lvl - 1) / 2
+	hp = int(ceil((12.0 + 2.0 * lvl) * 6.0))   # BALANCE2: hits-to-kill model
 
 func update(target: Vector2) -> void:
 	spike_clock += 1.0
@@ -102,13 +102,16 @@ func _draw() -> void:
 func hit_radius() -> float:
 	return SPIKED_R if spiked() else SOFT_R
 
-func check_hit(b: Vector2) -> bool:
+func check_hit(b: Vector2, dmg := 1) -> bool:
 	var r: float = SPIKED_R if spiked() else SOFT_R
 	if b.distance_to(position) < r:
 		if spiked():
 			hit_flash = 1.0   # thorns shatter the shot - feedback, no damage
 			return false
 		hit_flash = 1.0
+		hp -= maxi(1, dmg)   # BALANCE2: was never decremented - unkillable
+		if hp <= 0:
+			active = false
 		return true
 	return false
 

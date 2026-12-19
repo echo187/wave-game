@@ -326,6 +326,7 @@ var menu_index := 0
 var confirm_opt := ""  # option awaiting a second press (destructive actions)
 var weapon_menu_index := 0
 var hull_menu_index := 0  # N9: hull-frame picker cursor (title hangar)
+var pilot_menu_index := 0  # CHAR1: pilot picker cursor (title hangar)
 var last_essence_earned := 0
 # #23: end-of-run summary + sparkline + personal-best (PB) toast
 const RUN_HIST_MAX := 80          # score samples kept for the gameover sparkline
@@ -2552,6 +2553,7 @@ func hangar_options() -> Array:
 	if hangar_from_title:
 		opts.append("back")
 		opts.append("hull")  # N9: pick the ship's fractal frame before a run
+		opts.append("pilot")  # CHAR1: pick the pilot before a run
 	else:
 		opts.append("resume")
 		opts.append("save")
@@ -2594,6 +2596,9 @@ func _handle_hangar_acts(acts: Array) -> void:
 		return
 	if menu_mode == "hull":
 		_handle_hull_acts(acts)
+		return
+	if menu_mode == "pilot":
+		_handle_pilot_acts(acts)
 		return
 	# menu_mode == "main"
 	var opts: Array = title_options() if state == "menu" else hangar_options()
@@ -2650,6 +2655,15 @@ func _select_option(opt: String) -> void:
 			for i in Game.SHIP_HULLS.size():
 				if str(Game.SHIP_HULLS[i]["id"]) == Meta.ship_hull:
 					hull_menu_index = i
+			play_sound("pickup")
+		"pilot":
+			# CHAR1: pilot picker (title hangar only - applies to the NEXT run)
+			confirm_opt = ""
+			menu_mode = "pilot"
+			pilot_menu_index = 0
+			for i in Game.PILOTS.size():
+				if str(Game.PILOTS[i]["id"]) == Meta.ship_pilot:
+					pilot_menu_index = i
 			play_sound("pickup")
 		"new_game":
 			if confirm_opt == "new_game":
@@ -2759,6 +2773,27 @@ func _handle_hull_acts(acts: Array) -> void:
 			play_sound("ui_click")
 		elif Game.hull_valid(id):
 			Meta.ship_hull = id
+			play_sound("ui_click")
+			play_sound("level_up")
+	elif acts.has("back"):
+		menu_mode = "main"
+		play_sound("pickup")
+
+# CHAR1: pilot picker - same nav shape as the hull picker (acts core, R6).
+func _handle_pilot_acts(acts: Array) -> void:
+	var n := Game.PILOTS.size()
+	if acts.has("move_up"):
+		pilot_menu_index = (pilot_menu_index + n - 1) % n
+		play_sound("ui_hover")
+	elif acts.has("move_down"):
+		pilot_menu_index = (pilot_menu_index + 1) % n
+		play_sound("ui_hover")
+	elif acts.has("confirm") or acts.has("move_right"):
+		var id: String = str(Game.PILOTS[pilot_menu_index]["id"])
+		if id == Meta.ship_pilot:
+			play_sound("ui_click")
+		elif Game.pilot_valid(id):
+			Meta.ship_pilot = id
 			play_sound("ui_click")
 			play_sound("level_up")
 	elif acts.has("back"):
@@ -3445,6 +3480,7 @@ func start_game(daily := false, key_override := "") -> void:
 	player.game = self
 	player.position = Vector2(PLAYER_SPAWN_X, Game.HEIGHT * 0.5)
 	player.hull = Meta.ship_hull  # N9: must precede add_world - the proxy mesh bakes at registration
+	player.pilot = Meta.ship_pilot  # CHAR1: pilot traits apply through apply_to_player's recompute
 	add_world(player)
 	Meta.apply_to_player(player)
 	Game.ng_plus = Meta.ng_plus  # B6 part 2: the fresh run sits on the ascended baseline
@@ -4110,12 +4146,16 @@ func _spawn_of(kind: String, at := Vector2(-1.0, -1.0), fallen_idx := -1):
 			e.setup(player.level if player != null else 1)
 		"golem":
 			e = DodecaGolem.new()
+			e.setup(player.level)   # BALANCE2: level-scaled HP
 		"orbiter":
 			e = Orbiter.new()
+			e.setup(player.level)   # BALANCE2: level-scaled HP
 		"sniper":
 			e = SniperWisp.new()
+			e.setup(player.level)   # BALANCE2: level-scaled HP
 		"splitter":
 			e = Splitter.new()
+			e.setup(player.level)   # BALANCE2: level-scaled HP
 		"decoy":
 			e = Decoy.new()
 			e.setup(player.level)
@@ -4153,7 +4193,9 @@ func _spawn_of(kind: String, at := Vector2(-1.0, -1.0), fallen_idx := -1):
 					e = BOSS_MONOLITH.new()
 			e.elite = true
 			e.setup(player.level)
-			e.hp = 26 + level * 2
+			# BALANCE2: roaming elites were 26+2L (~1-2 player hits) - now a
+			# ~6-hit mini-boss on the same damage curve as full bosses.
+			e.hp = int(ceil((14.0 + level * 2.0) * 6.0))
 			e.max_hp = e.hp
 			e.radius = 42.0
 		"fallen":
@@ -4163,7 +4205,8 @@ func _spawn_of(kind: String, at := Vector2(-1.0, -1.0), fallen_idx := -1):
 			e = _make_boss(fallen_idx if fallen_idx >= 0 else randi() % 8)
 			e.elite = true
 			e.setup(player.level)
-			e.hp = 34 + level * 3
+			# BALANCE2: fallen champions ~8 hits on the player-damage curve.
+			e.hp = int(ceil((14.0 + level * 2.0) * 8.0))
 			e.max_hp = e.hp
 			e.radius = 46.0
 	# B6: endless elite roll. The kind must be set BEFORE add_world — world3d
@@ -5523,7 +5566,7 @@ func step_game() -> void:
 				if cp.distance_to(e.position) >= e.hit_radius():
 					continue
 				hp_at = cp
-			if e.check_hit(hp_at):
+			if e.check_hit(hp_at, boss_damage_for(b)):   # BALANCE2: route real weapon damage
 				play_sound("hit")
 				_award_weapon_mastery(b, b.dmg)   # #7: mastery xp for the hit
 				# WaveWall's NODE sits at the origin (the face rides `x`), so every

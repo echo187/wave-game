@@ -34,7 +34,7 @@ func entity_visual() -> Dictionary:
 			"col": Color.from_hsv(hue, 0.9, 1.0)}
 
 func setup(lvl: int) -> void:
-	hp = 1 + (lvl - 1) / 3
+	hp = int(ceil((12.0 + 2.0 * lvl) * 1.0))   # BALANCE2: hits-to-kill model
 	power = 1.0 + (lvl - 1) * 0.10
 
 func _process(_delta: float) -> void:
@@ -65,10 +65,10 @@ func _draw() -> void:
 func hit_radius() -> float:
 	return 30.0
 
-func check_hit(b: Vector2) -> bool:
+func check_hit(b: Vector2, dmg := 1) -> bool:
 	if b.distance_to(position) < hit_radius():
 		hit_flash = 1.0
-		hp -= 1
+		hp -= maxi(1, dmg)
 		if hp <= 0:
 			active = false
 		return true

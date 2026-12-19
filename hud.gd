@@ -640,6 +640,8 @@ func _draw_hangar() -> void:
 			_draw_menu_weapons()
 		"hull":
 			_draw_menu_hull()
+		"pilot":
+			_draw_menu_pilot()
 		_:
 			_draw_menu_main()
 
@@ -934,6 +936,7 @@ func _draw_menu_main() -> void:
 		"back": ["BACK", "return to the title screen"],
 		"loadout": ["EQUIPMENT", "wire mods - tags trigger synergies (4th slot via MOD CORE)"],
 		"hull": ["HULLS", "choose your ship's fractal frame"],
+		"pilot": ["PILOTS", "choose your pilot's training"],
 		"refund": ["REFUND ALL", "return spent essence to reallocate"],
 		"weapons": ["WEAPONS", "select your blaster"],
 		"upgrades": ["UPGRADES", "buy permanent upgrades"],
@@ -1084,6 +1087,51 @@ func _draw_menu_hull() -> void:
 			Controls.key_label("move_up"), Controls.key_label("move_down"),
 			Controls.key_label("confirm"), Controls.key_label("hangar")], 16, c)
 	_center(f, cx, yb + 28.0, "The frame applies when your next run starts.", 13, Color(0.6, 0.7, 0.85))
+
+# CHAR1 pilot picker (title hangar): the three pilots, keyboard nav. Each card
+# carries a colored sigil (the pilot's signature hue), name, desc and the
+# compact trait line; the equipped pilot gets an ACTIVE tag, the cursor a diamond.
+func _draw_menu_pilot() -> void:
+	var f := ThemeDB.fallback_font
+	var cx := float(Game.WIDTH) / 2.0
+	var pulse := 0.6 + 0.4 * sin(Time.get_ticks_msec() * 0.003)
+	_draw_title(f, cx)
+	_center(f, cx, 132.0, "PILOTS  -  pick your pilot for the next run", 16, Color(0.7, 0.75, 1.0))
+	var y0 := 200.0
+	var row_h := 96.0
+	var hues := [Color(1.0, 0.82, 0.35), Color(0.35, 0.75, 1.0), Color(0.8, 0.45, 1.0)]
+	for i in Game.PILOTS.size():
+		var p: Dictionary = Game.PILOTS[i]
+		var sel: bool = str(p["id"]) == Meta.ship_pilot
+		var cur: bool = i == int(game.pilot_menu_index)
+		var ry := y0 + float(i) * row_h
+		var border := Color(0.3, 1.0, 1.0) if sel else (Color(1.0, 0.82, 0.35) if cur else Color(0.3, 0.4, 0.6))
+		if cur:
+			_diamond(cx - 260.0 - 16.0, ry + 42.0, 6.0, Color(1.0, 0.85, 0.3))
+		draw_rect(Rect2(cx - 260.0, ry, 520.0, 84.0), border)
+		draw_rect(Rect2(cx - 257.0, ry + 3.0, 514.0, 78.0), Color(0.04, 0.07, 0.13, 0.96))
+		# sigil: a hue-tinted chevron trio (cheap, readable, distinct per pilot)
+		var hc: Color = hues[i % hues.size()]
+		var pc := Vector2(cx - 196.0, ry + 42.0)
+		for k in 3:
+			var off := Vector2(float(k) * 9.0 - 9.0, 0.0)
+			var a := pc + off + Vector2(-7.0, 10.0)
+			var b2 := pc + off + Vector2(0.0, -12.0)
+			var c2 := pc + off + Vector2(7.0, 10.0)
+			draw_line(a, b2, hc, 2.0)
+			draw_line(b2, c2, hc, 2.0)
+		_center(f, cx + 46.0, ry + 30.0, str(p["name"]), 18, Color(1, 1, 1) if (sel or cur) else Color(0.7, 0.8, 0.9))
+		_center(f, cx + 46.0, ry + 50.0, str(p["desc"]), 12, Color(0.6, 0.7, 0.85))
+		_center(f, cx + 46.0, ry + 69.0, Game.pilot_summary(str(p["id"])), 11, Color(0.95, 0.82, 0.45))
+		if sel:
+			_center(f, cx + 208.0, ry + 32.0, "ACTIVE", 12, Color(0.3, 1.0, 0.6))
+	var yb := y0 + float(Game.PILOTS.size()) * row_h + 6.0
+	var c := Color(1.0, 1.0, 1.0)
+	c.a = pulse
+	_center(f, cx, yb, "%s / %s  select      %s  equip      %s / ESC  back" % [
+		Controls.key_label("move_up"), Controls.key_label("move_down"),
+		Controls.key_label("confirm"), Controls.key_label("hangar")], 16, c)
+	_center(f, cx, yb + 28.0, "Pilot traits stack with your hull frame at run start.", 13, Color(0.6, 0.7, 0.85))
 
 func _draw_menu_shop() -> void:
 	var f := ThemeDB.fallback_font

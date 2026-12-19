@@ -21,7 +21,7 @@ var dodge_cd := 0.0
 var dodges := 0             # test seam: successful slips this lifetime
 
 func setup(lvl: int) -> void:
-	hp = 2 + (lvl - 1) / 3
+	hp = int(ceil((12.0 + 2.0 * lvl) * 2.5))   # BALANCE2: hits-to-kill model
 
 func _ready() -> void:
 	position = Vector2(Game.WIDTH + 60.0, randf_range(80.0, Game.HEIGHT - 80.0))
@@ -86,10 +86,10 @@ func _draw() -> void:
 func hit_radius() -> float:
 	return 20.0
 
-func check_hit(b: Vector2) -> bool:
+func check_hit(b: Vector2, dmg := 1) -> bool:
 	if b.distance_to(position) < hit_radius():
 		hit_flash = 1.0
-		hp -= 1
+		hp -= maxi(1, dmg)
 		if hp <= 0:
 			active = false
 		return true

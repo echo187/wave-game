@@ -10,6 +10,7 @@ var spin_phase := 0.0
 # N9: hull frame id (Game.SHIP_HULLS). Set from Meta BEFORE add_world - the
 # 3-D proxy mesh bakes at registration (world3d._ship_mesh reads this).
 var hull := "sierpinski"
+var pilot := "ace"           # CHAR1: pilot trait carrier (set from Meta at run start)
 # --- AEGIS: the small always-on shield (pips, slow trickle recharge) ---
 var shield_hp := 3
 var shield_max := 3
@@ -345,6 +346,7 @@ func dmg_mult() -> float:
 		m *= Game.SYNERGY_DMG_MULT
 	m *= adrenaline_mult()                                   # #14 last-life aura
 	m *= hull_dmg_mult()                                     # N9 v2: hull damage trait
+	m *= pilot_dmg_mult()                                    # CHAR1: pilot trait
 	return m
 
 # Speed: heavy trades speed for shield; runner trades stamina for speed.
@@ -356,6 +358,7 @@ func speed_mult() -> float:
 		m *= 1.2
 	m *= pow(1.10, float(int(run_buffs.get("swift", 0))))    # #12 SWIFT buff
 	m *= hull_speed_mult()                                   # N9 v2: hull speed trait
+	m *= pilot_speed_mult()                                  # CHAR1: pilot trait
 	return m
 
 # --- #6 (2026-12-16): 8-way dash aim indicator (visual only) ------------------
@@ -461,11 +464,22 @@ func hull_speed_mult() -> float:
 func hull_dmg_mult() -> float:
 	return maxf(0.1, Game.hull_trait(hull, "dmg_mult", 1.0))
 
+# CHAR1: pilot traits stack with the hull frame at run start.
+func pilot_dmg_mult() -> float:
+	return maxf(0.1, Game.pilot_trait(pilot, "dmg_mult", 1.0))
+
+func pilot_speed_mult() -> float:
+	return maxf(0.1, Game.pilot_trait(pilot, "speed_mult", 1.0))
+
+func pilot_shield_bonus() -> int:
+	return int(round(Game.pilot_trait(pilot, "shield_bonus", 0.0)))
+
 func hull_thrust_drain_mult() -> float:
 	return clampf(Game.hull_trait(hull, "thrust_drain_mult", 1.0), 0.2, 3.0)
 
 func hull_shield_bonus() -> int:
-	return int(round(Game.hull_trait(hull, "shield_bonus", 0.0)))
+	# CHAR1: the meta recompute reads this one call - pilot pips ride along
+	return int(round(Game.hull_trait(hull, "shield_bonus", 0.0))) + pilot_shield_bonus()
 
 # Mid-run hull swap: validates the id and updates `hull` only. Returns true
 # when the hull actually changed (false for junk or the current hull); main

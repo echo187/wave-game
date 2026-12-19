@@ -210,6 +210,56 @@ const SHIP_HULL_DEFAULT := "sierpinski"
 const HULL_TRAITS_DEFAULT := {"speed_mult": 1.0, "dmg_mult": 1.0,
 		"thrust_drain_mult": 1.0, "shield_bonus": 0}
 
+# CHAR1 (2026-12-19): PILOTS - the character layer above hulls. A pilot is a
+# profile-level pick (title hangar -> PILOTS) whose traits stack with the hull
+# frame at run start. Same junk discipline as SHIP_HULLS: unknown ids fall
+# back to the default, saves validate through pilot_valid().
+const PILOTS := [
+	{"id": "ace", "name": "ACE", "desc": "All-rounder training - no edges, no anchors",
+		"traits": {"dmg_mult": 1.0, "speed_mult": 1.0, "shield_bonus": 0}},
+	{"id": "bastion", "name": "BASTION", "desc": "Shield specialist - holds the line",
+		"traits": {"dmg_mult": 0.95, "speed_mult": 0.95, "shield_bonus": 1}},
+	{"id": "wraith", "name": "WRAITH", "desc": "Interceptor ace - fast and loose",
+		"traits": {"dmg_mult": 0.90, "speed_mult": 1.10, "shield_bonus": 0}},
+]
+const PILOT_DEFAULT := "ace"
+const PILOT_TRAITS_DEFAULT := {"dmg_mult": 1.0, "speed_mult": 1.0, "shield_bonus": 0}
+
+static func pilot_valid(id: String) -> bool:
+	for p in PILOTS:
+		if str(p["id"]) == id:
+			return true
+	return false
+
+static func pilot_traits(id: String) -> Dictionary:
+	for p in PILOTS:
+		if str(p["id"]) == id:
+			var t = p.get("traits", {})
+			if typeof(t) == TYPE_DICTIONARY:
+				return t
+	return PILOT_TRAITS_DEFAULT
+
+static func pilot_trait(id: String, key: String, default_value: float) -> float:
+	var t = pilot_traits(id)
+	if typeof(t) == TYPE_DICTIONARY and t.has(key):
+		return float(t[key])
+	return default_value
+
+# Compact trait line for the pilot picker cards (mirrors hull_trait_summary).
+static func pilot_summary(id: String) -> String:
+	var t = pilot_traits(id)
+	var parts: Array = []
+	var d := float(t.get("dmg_mult", 1.0)) - 1.0
+	if absf(d) > 0.001:
+		parts.append("DMG %+d%%" % int(round(d * 100.0)))
+	var s := float(t.get("speed_mult", 1.0)) - 1.0
+	if absf(s) > 0.001:
+		parts.append("SPD %+d%%" % int(round(s * 100.0)))
+	var sh := int(round(float(t.get("shield_bonus", 0))))
+	if sh != 0:
+		parts.append("SHIELD %+d" % sh)
+	return "BALANCED" if parts.is_empty() else ", ".join(parts)
+
 func hull_valid(id: String) -> bool:
 	for h in SHIP_HULLS:
 		if str(h["id"]) == id:

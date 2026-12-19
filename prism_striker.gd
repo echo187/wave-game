@@ -25,7 +25,7 @@ var shots_fired := 0      # test seam: aimed shots fired so far
 var spawn_x := 0.0        # P3: dive-arc reference (entry x), set in _ready
 
 func setup(lvl: int) -> void:
-	hp = 4 + (lvl - 1) / 3
+	hp = int(ceil((12.0 + 2.0 * lvl) * 4.0))   # BALANCE2: hits-to-kill model
 
 func _ready() -> void:
 	position = Vector2(Game.WIDTH + 70.0, randf_range(100.0, Game.HEIGHT - 100.0))
@@ -119,10 +119,10 @@ func _draw() -> void:
 func hit_radius() -> float:
 	return 26.0
 
-func check_hit(b: Vector2) -> bool:
+func check_hit(b: Vector2, dmg := 1) -> bool:
 	if b.distance_to(position) < hit_radius():
 		hit_flash = 1.0
-		hp -= 1
+		hp -= maxi(1, dmg)
 		if hp <= 0:
 			active = false
 		return true

@@ -108,7 +108,7 @@ var dot_r := 5.0              # centre white dot radius
 # --- overridable hooks -------------------------------------------------------
 
 func setup(lvl: int) -> void:
-	hp = 80 + lvl * 20
+	hp = int(ceil((14.0 + lvl * 2.0) * 30.0))   # BALANCE2: TTK-vs-player-damage
 	max_hp = hp
 
 # HP colour ramp: [>60%, >30%, <=30%].

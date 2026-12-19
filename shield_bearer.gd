@@ -20,7 +20,7 @@ const CONE_COS := 0.34202014  # cos(70 deg): frontal absorb cone half-angle
 
 func setup(lvl: int) -> void:
 	shield = SHIELD_MAX
-	hp = 4 + (lvl - 1) / 4
+	hp = int(ceil((12.0 + 2.0 * lvl) * 5.0))   # BALANCE2: hits-to-kill model
 
 func _ready() -> void:
 	position = Vector2(Game.WIDTH + 70.0, randf_range(100.0, Game.HEIGHT - 100.0))
@@ -63,7 +63,7 @@ func facing_dir() -> Vector2:
 			return d.normalized()
 	return Vector2.LEFT
 
-func check_hit(b: Vector2) -> bool:
+func check_hit(b: Vector2, dmg := 1) -> bool:
 	if b.distance_to(position) >= hit_radius():
 		return false
 	hit_flash = 1.0
